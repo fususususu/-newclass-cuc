@@ -1,0 +1,10 @@
+<resources>
+    <string name="widget_next_class_title">下一节课</string>
+    <string name="widget_next_class_description">跨日查找下一节课，查看教室和开课倒计时</string>
+    <string name="widget_week_schedule_title">完整周课表</string>
+    <string name="widget_week_schedule_description">查看本周全部七天的课程、教室和节次，可上下滚动</string>
+    <string name="widget_campus_cat_title">校园橘猫</string>
+    <string name="widget_campus_cat_description">陪你上课、自习和休息，点按打开猫咪小屋</string>
+    <string name="widget_campus_weather_title">校园天气</string>
+    <string name="widget_campus_weather_description">查看校园气温、降水概率和最近观测时间</string>
+</resources>

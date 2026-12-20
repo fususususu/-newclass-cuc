@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="pinduoduo"
+        android:icon="@drawable/ic_shortcut_pinduoduo"
+        android:shortcutShortLabel="@string/shortcut_pinduoduo">
+        <intent
+            android:action="com.cuc.newclass.shortcut.pinduoduo"
+            android:targetPackage="com.cuc.newclass"
+            android:targetClass="com.cuc.newclass.CampusShortcutActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="taobao"
+        android:icon="@drawable/ic_shortcut_taobao"
+        android:shortcutShortLabel="@string/shortcut_taobao">
+        <intent
+            android:action="com.cuc.newclass.shortcut.taobao"
+            android:targetPackage="com.cuc.newclass"
+            android:targetClass="com.cuc.newclass.CampusShortcutActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="schedule"
+        android:icon="@drawable/ic_widget_calendar"
+        android:shortcutShortLabel="@string/shortcut_schedule">
+        <intent
+            android:action="com.cuc.newclass.shortcut.schedule"
+            android:targetPackage="com.cuc.newclass"
+            android:targetClass="com.cuc.newclass.CampusShortcutActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="electricity"
+        android:icon="@drawable/ic_widget_bolt"
+        android:shortcutShortLabel="@string/shortcut_electricity">
+        <intent
+            android:action="com.cuc.newclass.shortcut.electricity"
+            android:targetPackage="com.cuc.newclass"
+            android:targetClass="com.cuc.newclass.CampusShortcutActivity" />
+    </shortcut>
+</shortcuts>

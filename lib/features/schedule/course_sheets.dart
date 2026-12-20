@@ -1,0 +1,249 @@
+part of 'schedule_screen.dart';
+
+class _WeekPicker extends StatelessWidget {
+  const _WeekPicker({
+    required this.week,
+    required this.currentWeek,
+    required this.count,
+  });
+  final int week;
+  final int Function() currentWeek;
+  final int count;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final current = currentWeek();
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PageHeader(
+              title: '选择周次',
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, currentWeek()),
+                  child: const Text('回到本周'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (var i = 1; i <= count; i++)
+                  Semantics(
+                    selected: i == week,
+                    label: '第 $i 周',
+                    child: Material(
+                      color: i == week ? c.primary : c.surfaceContainer,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: i == current
+                            ? BorderSide(color: c.primary)
+                            : BorderSide.none,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => Navigator.pop(context, i),
+                        child: SizedBox.square(
+                          dimension: 48,
+                          child: Center(
+                            child: Text(
+                              '$i',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: i == week ? c.onPrimary : c.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showCourseDetails(BuildContext context, Course course, int week) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      sheetAnimationStyle: _sheetMotion(context),
+      builder: (_) => _CourseDetails(course: course, week: week),
+    );
+
+AnimationStyle? _sheetMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : null;
+
+Future<void> _courseMenu(BuildContext context, Course course, int week) async {
+  final details = await showModalBottomSheet<bool>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    sheetAnimationStyle: _sheetMotion(context),
+    builder: (context) {
+      final current = context.watch<SettingsStore>().schedule?.courses;
+      return SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PageHeader(title: course.name, actions: const [CloseButton()]),
+              Text(
+                '第 $week 周 · 周${_days[course.day - 1]} ${course.periodLabel}',
+              ),
+              if (current?.contains(course) == true) ...[
+                ListTile(
+                  leading: const Icon(Icons.info_outline_rounded),
+                  title: const Text('课程详情'),
+                  onTap: () => Navigator.pop(context, true),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.add_task_rounded),
+                  title: const Text('添加作业'),
+                  onTap: () => openCourseTask(context, course),
+                ),
+              ],
+              CourseActions(course: course, week: week),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+  if (details == true && context.mounted) {
+    await showCourseDetails(context, course, week);
+  }
+}
+
+class _CourseDetails extends StatelessWidget {
+  const _CourseDetails({required this.course, required this.week});
+  final Course course;
+  final int week;
+  String get _weeks {
+    final w = [...course.weeks]..sort();
+    if (w.isEmpty) return '每周';
+    if (w.length > 1 && w.last - w.first + 1 == w.length) {
+      return '第 ${w.first}–${w.last} 周';
+    }
+    return '第 ${w.join('、')} 周';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final tone = _courseColors(context, course);
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      StatusBadge(
+                        label:
+                            '周${_days[course.day - 1]}  ${course.periodLabel}',
+                        background: tone.paper,
+                        foreground: tone.ink,
+                      ),
+                      if (course.flag == 'P')
+                        Text('调课', style: TextStyle(color: c.tertiary)),
+                    ],
+                  ),
+                ),
+                const CloseButton(),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(course.name, style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 24),
+            const Divider(),
+            for (final (label, value) in [
+              (
+                '时间',
+                [
+                  course.timeLabel,
+                  course.timeRange,
+                ].where((e) => e.isNotEmpty).join(' · '),
+              ),
+              ('教室', course.room),
+              ('教师', course.teacher),
+              ('周次', _weeks),
+              if (course.movedFromWeek case final int source)
+                ('原周次', '第 $source 周'),
+              ('备注', course.note),
+            ])
+              if (value.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 76,
+                        child: Text(
+                          label,
+                          style: TextStyle(color: c.onSurfaceVariant),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          value,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                      // 协和地图地点未标注前隐藏地图入口。
+                      if (label == '教室' &&
+                          campusPlaces.isNotEmpty &&
+                          value.trim().isNotEmpty &&
+                          value.trim() != '停课')
+                        IconButton(
+                          tooltip: '在校园地图中查看',
+                          icon: const Icon(Icons.map_outlined),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => CampusMapPage(room: value),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 22),
+            if (context.watch<SettingsStore>().schedule?.courses.contains(
+                  course,
+                ) ==
+                true) ...[
+              FilledButton.icon(
+                onPressed: () => openCourseTask(context, course),
+                icon: const Icon(Icons.add_task_rounded),
+                label: const Text('添加作业'),
+              ),
+              const SizedBox(height: 12),
+            ],
+            CourseActions(course: course, week: week),
+          ],
+        ),
+      ),
+    );
+  }
+}

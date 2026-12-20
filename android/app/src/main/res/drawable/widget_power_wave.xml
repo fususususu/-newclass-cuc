@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="488dp"
+    android:height="237dp"
+    android:viewportWidth="488"
+    android:viewportHeight="237">
+    <path
+        android:fillColor="@color/widget_power_wave"
+        android:pathData="M0,52 C113,-1 210,67 331,32 Q433,-4 488,21 V237 H0 Z" />
+</vector>

@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_schedule_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_outline"
+    android:clipToOutline="true">
+    <ImageView
+        android:id="@+id/widget_schedule_photo"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+
+    <LinearLayout
+        android:id="@+id/widget_schedule_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_background"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:id="@+id/widget_schedule_header"
+            android:layout_height="46dp"
+            android:background="@drawable/widget_header_bg">
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:id="@+id/widget_schedule_wave"
+                android:layout_height="7dp"
+                android:layout_gravity="bottom"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_header_wave" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="horizontal"
+                android:paddingStart="11dp"
+                android:paddingEnd="6dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="2"
+                    android:orientation="vertical"
+                    android:paddingTop="4dp">
+
+                    <TextView
+                        android:id="@+id/widget_schedule_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="20dp"
+                        android:gravity="center_vertical"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/widget_schedule_title"
+                        android:textColor="@color/widget_text"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="15dp"
+                        android:orientation="horizontal">
+
+                        <TextClock
+                            android:id="@+id/widget_schedule_date"
+                            android:format12Hour="@string/widget_schedule_date"
+                            android:format24Hour="@string/widget_schedule_date"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="2"
+                            android:autoSizeMaxTextSize="10sp"
+                            android:autoSizeMinTextSize="6dp"
+                            android:autoSizeStepGranularity="0.5dp"
+                            android:autoSizeTextType="uniform"
+                            android:gravity="center_vertical"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="@color/widget_muted" />
+
+                        <TextView
+                            android:id="@+id/widget_schedule_tomorrow_date"
+                            android:visibility="gone"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="2"
+                            android:autoSizeMaxTextSize="10sp"
+                            android:autoSizeMinTextSize="6dp"
+                            android:autoSizeStepGranularity="0.5dp"
+                            android:autoSizeTextType="uniform"
+                            android:gravity="center_vertical"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="@color/widget_muted" />
+
+                        <TextView
+                            android:id="@+id/widget_schedule_remaining"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="2dp"
+                            android:layout_weight="1"
+                            android:autoSizeMaxTextSize="10sp"
+                            android:autoSizeMinTextSize="6dp"
+                            android:autoSizeStepGranularity="0.5dp"
+                            android:autoSizeTextType="uniform"
+                            android:gravity="center_vertical"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="@color/widget_accent"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/widget_schedule_refresh"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/widget_schedule_refresh"
+                    android:scaleType="fitEnd"
+                    android:src="@drawable/widget_reading_cat" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_schedule_timer_row"
+            android:layout_width="match_parent"
+            android:layout_height="16dp"
+            android:layout_marginHorizontal="10dp"
+            android:orientation="horizontal"
+            android:baselineAligned="false"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/widget_schedule_countdown_label"
+                android:layout_width="40dp"
+                android:layout_height="16dp"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="7dp"
+                android:autoSizeStepGranularity="0.5dp"
+                android:autoSizeTextType="uniform"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_accent"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/widget_schedule_clock"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="16dp"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="7dp"
+                android:autoSizeStepGranularity="0.5dp"
+                android:autoSizeTextType="uniform"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_accent"
+                android:textStyle="bold"
+                android:visibility="gone" />
+            <Chronometer
+                android:id="@+id/widget_schedule_countdown"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="16dp"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="7dp"
+                android:autoSizeStepGranularity="0.5dp"
+                android:autoSizeTextType="uniform"
+                android:countDown="true"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_accent"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="9dp">
+
+            <ListView
+                android:id="@android:id/list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:divider="@color/widget_divider"
+                android:dividerHeight="0.5dp"
+                android:footerDividersEnabled="false"
+                android:scrollbars="vertical" />
+
+            <LinearLayout
+                android:id="@+id/widget_schedule_empty"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/widget_schedule_empty_icon"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:background="@drawable/widget_icon_soft"
+                    android:contentDescription="@null"
+                    android:padding="5dp"
+                    android:src="@drawable/ic_widget_calendar" />
+
+                <TextView
+                    android:id="@+id/widget_schedule_empty_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:maxLines="2"
+                    android:text="@string/widget_schedule_unsynced"
+                    android:textColor="@color/widget_muted"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/widget_schedule_updated"
+            android:layout_width="match_parent"
+            android:layout_height="15dp"
+            android:layout_marginHorizontal="12dp"
+            android:layout_marginBottom="5dp"
+            android:autoSizeMaxTextSize="11sp"
+            android:autoSizeMinTextSize="6dp"
+            android:autoSizeStepGranularity="0.5dp"
+            android:autoSizeTextType="uniform"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/widget_muted"
+            android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

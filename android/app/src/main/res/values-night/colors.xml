@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_paper">#31291F</color>
+    <color name="widget_text">#FFF3DF</color>
+    <color name="widget_muted">#D0BCA6</color>
+    <color name="widget_accent">#FFA958</color>
+    <color name="widget_divider">#4C4035</color>
+    <color name="widget_icon_bg">#53422F</color>
+    <color name="widget_on_pill">#FFE6AD</color>
+    <color name="widget_course_card">#30271D</color>
+    <color name="widget_reading_bg">#502E38</color>
+    <color name="widget_on_reading">#FFD3DE</color>
+    <color name="widget_course_blue">#B2C9E9</color>
+    <color name="widget_course_pink">#F5A8BF</color>
+    <color name="widget_course_green">#88D8BB</color>
+    <color name="widget_course_amber">@color/widget_accent</color>
+    <color name="widget_course_blue_bg">#8FB0DC</color>
+    <color name="widget_course_pink_bg">#E98C86</color>
+    <color name="widget_course_green_bg">#82BD97</color>
+    <color name="widget_course_amber_bg">#F5AC55</color>
+    <color name="widget_header">#543D25</color>
+    <color name="widget_header_end">#493722</color>
+    <color name="widget_power_end">#382D1E</color>
+    <color name="widget_power_wave">#503923</color>
+</resources>

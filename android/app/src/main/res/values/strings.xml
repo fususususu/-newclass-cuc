@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">协和课表</string>
+    <string name="widget_schedule_title">今日课表</string>
+    <string name="widget_schedule_date">M/d E</string>
+    <string name="widget_schedule_remaining">余%1$d节</string>
+    <string name="widget_schedule_unsynced">尚未同步课表</string>
+    <string name="widget_schedule_empty">今天没有课程</string>
+    <string name="widget_schedule_ended">今日课程已结束</string>
+    <string name="widget_schedule_description">显示剩余课程和上下课倒计时，可自动切换到明日课表</string>
+    <string name="widget_combined_title">校园综合</string>
+    <string name="widget_combined_description">在同一个组件中查看课表、上下课倒计时和宿舍电量</string>
+    <string name="widget_schedule_tomorrow">明日课表</string>
+    <string name="widget_schedule_total">共%1$d节</string>
+    <string name="widget_schedule_current">上课中</string>
+    <string name="widget_schedule_start">上课</string>
+    <string name="widget_schedule_end">下课</string>
+    <string name="widget_schedule_until_start">距上课</string>
+    <string name="widget_schedule_until_end">距下课</string>
+    <string name="widget_refresh_failed">刷新失败</string>
+    <string name="widget_cached_after_error">刷新失败 · %1$s 缓存</string>
+    <string name="widget_electricity_title">寝室电费</string>
+    <string name="widget_electricity_balance_title">宿舍电量</string>
+    <string name="widget_schedule_updated">%1$s 同步</string>
+    <string name="widget_electricity_unit">度</string>
+    <string name="widget_electricity_none">打开 newclass 查询</string>
+    <string name="widget_electricity_updated">%1$s 查询</string>
+    <string name="widget_electricity_refresh">刷新电费</string>
+    <string name="widget_electricity_description">显示寝室剩余电量</string>
+    <string name="widget_schedule_refresh">刷新课表</string>
+    <string name="widget_value_placeholder">—</string>
+</resources>

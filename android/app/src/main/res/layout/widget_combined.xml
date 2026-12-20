@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:baselineAligned="false"
+    android:orientation="vertical">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+    <include
+        layout="@layout/widget_today_schedule"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginEnd="5dp"
+        android:layout_weight="11" />
+
+    <include
+        layout="@layout/widget_electricity"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="9" />
+    </LinearLayout>
+    <FrameLayout
+        android:id="@+id/widget_extra_root"
+        android:layout_width="match_parent"
+        android:layout_height="70dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/widget_outline"
+        android:clipToOutline="true"
+        android:visibility="gone">
+    <ImageView
+        android:id="@+id/widget_extra_photo"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+        <LinearLayout
+            android:id="@+id/widget_extra_body"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp">
+            <TextView
+                android:id="@+id/widget_extra_weather"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="match_parent"
+                android:paddingHorizontal="3dp"
+                android:gravity="center_vertical"
+                android:ellipsize="end"
+                android:maxLines="3" />
+            <TextView
+                android:id="@+id/widget_extra_tasks"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="match_parent"
+                android:paddingHorizontal="3dp"
+                android:gravity="center_vertical"
+                android:ellipsize="end"
+                android:maxLines="3" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

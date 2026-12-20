@@ -1,0 +1,79 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_week_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:baselineAligned="false">
+    <TextView
+        android:id="@+id/week_cell_0"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="0.65"
+        android:paddingHorizontal="1dp"
+        android:paddingVertical="4dp"
+        android:includeFontPadding="false"
+        android:gravity="center_horizontal" />
+    <TextView
+        android:id="@+id/week_cell_1"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:paddingHorizontal="1dp"
+        android:paddingVertical="4dp"
+        android:includeFontPadding="false"
+        android:gravity="center_horizontal" />
+    <TextView
+        android:id="@+id/week_cell_2"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:paddingHorizontal="1dp"
+        android:paddingVertical="4dp"
+        android:includeFontPadding="false"
+        android:gravity="center_horizontal" />
+    <TextView
+        android:id="@+id/week_cell_3"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:paddingHorizontal="1dp"
+        android:paddingVertical="4dp"
+        android:includeFontPadding="false"
+        android:gravity="center_horizontal" />
+    <TextView
+        android:id="@+id/week_cell_4"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:paddingHorizontal="1dp"
+        android:paddingVertical="4dp"
+        android:includeFontPadding="false"
+        android:gravity="center_horizontal" />
+    <TextView
+        android:id="@+id/week_cell_5"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:paddingHorizontal="1dp"
+        android:paddingVertical="4dp"
+        android:includeFontPadding="false"
+        android:gravity="center_horizontal" />
+    <TextView
+        android:id="@+id/week_cell_6"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:paddingHorizontal="1dp"
+        android:paddingVertical="4dp"
+        android:includeFontPadding="false"
+        android:gravity="center_horizontal" />
+    <TextView
+        android:id="@+id/week_cell_7"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:paddingHorizontal="1dp"
+        android:paddingVertical="4dp"
+        android:includeFontPadding="false"
+        android:gravity="center_horizontal" />
+</LinearLayout>

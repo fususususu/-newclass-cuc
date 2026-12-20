@@ -1,0 +1,12 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:gravity="center"
+    android:padding="8dp"
+    android:textColor="@color/widget_text"
+    android:textStyle="bold"
+    android:autoSizeTextType="uniform"
+    android:autoSizeMinTextSize="8dp"
+    android:autoSizeMaxTextSize="16sp"
+    android:text="下一节课 · 08:00&#10;高等数学 · 教学楼 302" />

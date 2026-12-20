@@ -1,0 +1,15 @@
+name: campus_bridge
+version: 1.0.0
+publish_to: none
+description: Shared Android channel for the app and WorkManager engines.
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.adnogpu.bridge
+        pluginClass: CampusBridgePlugin
