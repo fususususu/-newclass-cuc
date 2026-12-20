@@ -63,7 +63,7 @@ void main() {
     final hexi = DormAreaText.electricityLines(SettingsStore.dormAreaHexi)
         .join();
     expect(hexi, contains('协和'));
-    expect(hexi, contains('尚未接入'));
+    expect(hexi, contains('协和智慧学工'));
 
     expect(
       DormAreaText.logisticsLines(SettingsStore.dormAreaRongyuan).join(),
@@ -71,7 +71,7 @@ void main() {
     );
     expect(
       DormAreaText.logisticsLines(SettingsStore.dormAreaHexi).join(),
-      contains('协和学院后勤'),
+      contains('协和智慧学工'),
     );
   });
 }
