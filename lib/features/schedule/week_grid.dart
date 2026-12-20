@@ -673,7 +673,8 @@ class _CourseBlock extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, bounds) {
             final scaler = MediaQuery.textScalerOf(context);
-            final name = '${course.flag == 'P' ? '调 · ' : ''}${course.name}';
+            final flagLabel = course.flag == 'P' ? '调' : course.flag;
+            final name = '${flagLabel.isEmpty ? '' : '$flagLabel · '}${course.name}';
             final inset = bounds.maxWidth < 58 || name.length > 6 ? 4.0 : 7.0;
             final available = bounds.maxWidth - inset * 2;
             final titleHeight =

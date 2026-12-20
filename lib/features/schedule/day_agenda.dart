@@ -772,8 +772,14 @@ class _AgendaEntryState extends State<_AgendaEntry> {
           Text(course.room, style: muted),
         ],
         if (!hasTime) Text('时间待确认', style: muted),
-        if (course.flag == 'P')
-          Text('调课', style: muted?.copyWith(color: c.tertiary)),
+        if (course.flag.isNotEmpty)
+          Text(
+            course.flag == 'P' ? '调课' : '调停课 ${course.flag}',
+            style: muted?.copyWith(
+              color: c.error,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
       ],
     );
     final accent = Container(

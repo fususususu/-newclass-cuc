@@ -196,6 +196,7 @@ class _MainShellState extends State<_MainShell>
                               tab: destination.campus,
                               onSelected: _selectCampus,
                               active: tab == _MainTab.campus,
+                              onOpenSchedule: () => _select(_MainTab.week),
                             ),
                           )
                         else

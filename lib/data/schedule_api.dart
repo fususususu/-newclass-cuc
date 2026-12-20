@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/models/schedule_data.dart';
 import '../core/schedule/schedule_parser.dart';
+import '../core/schedule/zhengfang_records.dart';
 import '../core/schedule/sync_window.dart';
 import 'cookie_session.dart';
 
@@ -330,6 +331,71 @@ class ScheduleApi {
       throw const ScheduleNetworkException('连接超时，请确认已连接校园网后重试');
     } on ScheduleParseException catch (error) {
       throw ScheduleException(error.message);
+    } catch (_) {
+      throw const ScheduleNetworkException('网络连接失败，请确认已连接校园网后重试');
+    }
+  }
+
+  /// 成绩查询（老正方 xscjcx.aspx）。gnmkdm 按老正方常见值，
+  /// TODO(校园网实测): 协和实际功能码与页面结构待校园网确认。
+  Future<List<GradeRecord>> fetchGrades() async => ZhengfangRecords.parseGrades(
+    await _fetchRecordPage('/xscjcx.aspx', 'N121605'),
+  );
+
+  /// 考试查询（老正方 xskscx.aspx）。gnmkdm 同上，待校园网实测。
+  Future<List<ExamRecord>> fetchExams() async => ZhengfangRecords.parseExams(
+    await _fetchRecordPage('/xskscx.aspx', 'N121604'),
+  );
+
+  /// 复用课表登录会话抓成绩/考试页，服务器故障切换同课表。
+  Future<String> _fetchRecordPage(String path, String gnmkdm) async {
+    Object? lastError;
+    final order = [_base, ...bases.where((base) => base != _base)];
+    for (final base in order) {
+      try {
+        return await _fetchRecordPageFrom(base, path, gnmkdm);
+      } on ScheduleNetworkException catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError ?? const ScheduleNetworkException('网络连接失败，请稍后重试');
+  }
+
+  Future<String> _fetchRecordPageFrom(
+    String base,
+    String path,
+    String gnmkdm,
+  ) async {
+    try {
+      if (_username.isNotEmpty && _encodedName.isEmpty) {
+        await _loadIdentity(base, _username);
+      }
+      final uri = Uri.parse(
+        '$base$path?xh=${Uri.encodeQueryComponent(_username)}'
+        '${_encodedName.isEmpty ? '' : '&xm=$_encodedName'}'
+        '&gnmkdm=$gnmkdm',
+      );
+      final response = await session.get(
+        uri,
+        headers: {'Referer': '$base/xs_main.aspx?xh=$_username'},
+      );
+      final html = _checkedBody(response);
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        throw const ScheduleSessionExpiredException();
+      }
+      if (response.statusCode >= 400) {
+        throw const ScheduleException('教务页面请求失败，请稍后重试');
+      }
+      if (html.contains('请重新登录') ||
+          (session.lastUri?.path.toLowerCase().contains('default') ?? false)) {
+        throw const ScheduleSessionExpiredException();
+      }
+      _base = base;
+      return html;
+    } on ScheduleException {
+      rethrow;
+    } on TimeoutException {
+      throw const ScheduleNetworkException('连接超时，请确认已连接校园网后重试');
     } catch (_) {
       throw const ScheduleNetworkException('网络连接失败，请确认已连接校园网后重试');
     }

@@ -7,14 +7,14 @@ import 'package:provider/provider.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/ui/app_ui.dart';
 import '../../data/pickup_history.dart';
-import '../classrooms/classrooms.dart';
 import '../electricity/dorm_area.dart';
 import '../electricity/electricity_screen.dart';
 import '../pickup/pickup_screen.dart';
-import 'campus_map.dart';
+import '../services/xiehe_services.dart';
 
 enum CampusTab {
   overview('总览'),
+  services('协和服务'),
   electricity('宿舍电费'),
   identity('快递身份码'),
   pickup('外卖查询');
@@ -30,11 +30,15 @@ class CampusScreen extends StatefulWidget {
     required this.tab,
     required this.onSelected,
     required this.active,
+    this.onOpenSchedule,
   });
 
   final CampusTab tab;
   final ValueChanged<CampusTab> onSelected;
   final bool active;
+
+  /// 「协和服务」里点课表时切到主课表页。
+  final VoidCallback? onOpenSchedule;
 
   @override
   State<CampusScreen> createState() => _CampusScreenState();
@@ -88,6 +92,10 @@ class _CampusScreenState extends State<CampusScreen> {
       key: ValueKey(_pickupRevision),
       pickupHistory: _pickupHistory!,
       onSelected: widget.onSelected,
+    ),
+    CampusTab.services => XieheServicesScreen(
+      onOpenSchedule: widget.onOpenSchedule,
+      onOpenElectricity: () => widget.onSelected(CampusTab.electricity),
     ),
     CampusTab.electricity => ElectricityScreen(
       embedded: true,
@@ -249,7 +257,7 @@ class _CampusOverview extends StatelessWidget {
                 Text(
                   dormArea == SettingsStore.dormAreaRongyuan
                       ? '师大每月结算，工行 App 缴费，点开看说明'
-                      : '协和入口待接入，暂以楼栋通知为准',
+                      : '微信「协和智慧学工」小程序办理，点开看说明',
                 )
               else ...[
                 Text(
@@ -277,25 +285,43 @@ class _CampusOverview extends StatelessWidget {
             children: [
               _CampusSummary(
                 accent: colors.secondary,
-                title: '空教室查询（尚未适配协和）',
+                title: '空教室查询',
                 icon: Icons.meeting_room_outlined,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const ClassroomsPage(),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => AlertDialog(
+                    title: const Text('空教室查询'),
+                    content: const Text(
+                      '协和教务系统的空教室查询页需要在校园网内实测确认后才能接入，'
+                      '暂未开放。需要找自习教室时，可先看课表里河西 A/B 教学楼的占用情况，'
+                      '或在微信「协和智慧教务」小程序里查看。',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('知道了'),
+                      ),
+                    ],
                   ),
                 ),
-                details: const [Text('按节次、教学楼和座位数查找')],
+                details: const [Text('协和教务空教室页待校园网实测，暂未开放')],
               ),
               const Divider(height: 1, indent: 68, endIndent: 16),
               _CampusSummary(
                 accent: colors.tertiary,
-                title: '校园地图（尚未适配协和）',
+                title: '校园地图',
                 icon: Icons.map_outlined,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const CampusMapPage(),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => AlertDialog(
+                    title: const Text('校园地图'),
+                    content: const Text('协和校园地图待制作，河西教学楼、榕苑宿舍区位置确认后上线。'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('知道了'),
+                      ),
+                    ],
                   ),
                 ),
                 details: const [Text('协和校园地图待制作')],

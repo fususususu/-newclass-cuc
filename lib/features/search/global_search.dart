@@ -73,8 +73,8 @@ final _shortcuts = <SearchEntry<Widget>>[
   SearchEntry(SearchGroup.campus, '课表变动', '近期教务变更', const ChangesPage(), '调课'),
   SearchEntry(
     SearchGroup.campus,
-    '宿舍电费（尚未适配协和）',
-    '电量与用电历史',
+    '宿舍水电',
+    '河西协和智慧学工 / 榕苑师大系统',
     Scaffold(
       appBar: AppBar(title: const Text('宿舍电费')),
       body: const ElectricityScreen(embedded: true),

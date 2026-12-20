@@ -241,7 +241,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     } on StateError {
       _snack('账号或课表已变化，请重新同步');
     } catch (_) {
-      _snack('同步失败，请稍后重试');
+      _snack('同步失败：教务在校园内网，请连校园网或 VPN 后重试；已同步课表可离线查看');
     } finally {
       if (begun) {
         try {
