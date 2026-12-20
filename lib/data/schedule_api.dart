@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:fast_gbk/fast_gbk.dart';
@@ -146,13 +147,10 @@ class ScheduleApi {
   static final _gbk = GbkCodec(allowMalformed: true);
 
   /// 老正方页面为 GB2312；若服务器已切 UTF-8 则严格 UTF-8 优先。
-  String _decodeBody(http.Response response) {
-    try {
-      return utf8.decode(response.bodyBytes);
-    } on FormatException {
-      return _gbk.decode(response.bodyBytes);
-    }
-  }
+  /// 仅用于小页面（登录/身份）；课表与成绩/考试大页走后台 isolate。
+  String _decodeBody(http.Response response) => decodeZhengfangBytes(
+    Uint8List.fromList(response.bodyBytes),
+  );
 
   String _checkedBody(http.Response response) {
     final body = _decodeBody(response);
@@ -305,26 +303,17 @@ class ScheduleApi {
         uri,
         headers: {'Referer': '$base/xs_main.aspx?xh=$_username'},
       );
-      final html = _checkedBody(response);
-      if (response.statusCode == 401 || response.statusCode == 403) {
-        throw const ScheduleSessionExpiredException();
-      }
-      if (response.statusCode >= 400) {
-        throw const ScheduleException('课表请求失败');
-      }
-      if (!html.contains('星期一') ||
-          !RegExp(r'周[一二三四五六日天]第\d+').hasMatch(html)) {
-        if (html.contains('维护')) throw const ScheduleMaintenanceException();
-        if (RegExp(r'请重新登录|登录状态|用户登录|default2?\.aspx', caseSensitive: false)
-                .hasMatch(html) ||
-            (session.lastUri?.path.toLowerCase().contains('default') ??
-                false)) {
-          throw const ScheduleSessionExpiredException();
-        }
-        throw const ScheduleException('课表页面异常，请稍后重试');
-      }
+      // 课表页体积大（GBK 全文解码 + HTML 解析），放后台 isolate，
+      // 避免同步时阻塞 UI 线程造成卡顿。
+      final bytes = Uint8List.fromList(response.bodyBytes);
+      final status = response.statusCode;
+      final landedOnLogin =
+          session.lastUri?.path.toLowerCase().contains('default') ?? false;
+      final data = await Isolate.run(
+        () => decodeAndParseSchedule(bytes, status, landedOnLogin),
+      );
       _base = base;
-      return ScheduleParser.parse(html);
+      return data;
     } on ScheduleException {
       rethrow;
     } on TimeoutException {
@@ -338,17 +327,23 @@ class ScheduleApi {
 
   /// 成绩查询（老正方 xscjcx.aspx）。gnmkdm 按老正方常见值，
   /// TODO(校园网实测): 协和实际功能码与页面结构待校园网确认。
-  Future<List<GradeRecord>> fetchGrades() async => ZhengfangRecords.parseGrades(
-    await _fetchRecordPage('/xscjcx.aspx', 'N121605'),
-  );
+  Future<List<GradeRecord>> fetchGrades() async {
+    final bytes = await _fetchRecordPage('/xscjcx.aspx', 'N121605');
+    return Isolate.run(
+      () => ZhengfangRecords.parseGrades(decodeZhengfangBytes(bytes)),
+    );
+  }
 
   /// 考试查询（老正方 xskscx.aspx）。gnmkdm 同上，待校园网实测。
-  Future<List<ExamRecord>> fetchExams() async => ZhengfangRecords.parseExams(
-    await _fetchRecordPage('/xskscx.aspx', 'N121604'),
-  );
+  Future<List<ExamRecord>> fetchExams() async {
+    final bytes = await _fetchRecordPage('/xskscx.aspx', 'N121604');
+    return Isolate.run(
+      () => ZhengfangRecords.parseExams(decodeZhengfangBytes(bytes)),
+    );
+  }
 
   /// 复用课表登录会话抓成绩/考试页，服务器故障切换同课表。
-  Future<String> _fetchRecordPage(String path, String gnmkdm) async {
+  Future<Uint8List> _fetchRecordPage(String path, String gnmkdm) async {
     Object? lastError;
     final order = [_base, ...bases.where((base) => base != _base)];
     for (final base in order) {
@@ -361,7 +356,7 @@ class ScheduleApi {
     throw lastError ?? const ScheduleNetworkException('网络连接失败，请稍后重试');
   }
 
-  Future<String> _fetchRecordPageFrom(
+  Future<Uint8List> _fetchRecordPageFrom(
     String base,
     String path,
     String gnmkdm,
@@ -379,19 +374,14 @@ class ScheduleApi {
         uri,
         headers: {'Referer': '$base/xs_main.aspx?xh=$_username'},
       );
-      final html = _checkedBody(response);
-      if (response.statusCode == 401 || response.statusCode == 403) {
-        throw const ScheduleSessionExpiredException();
-      }
-      if (response.statusCode >= 400) {
-        throw const ScheduleException('教务页面请求失败，请稍后重试');
-      }
-      if (html.contains('请重新登录') ||
-          (session.lastUri?.path.toLowerCase().contains('default') ?? false)) {
-        throw const ScheduleSessionExpiredException();
-      }
+      final bytes = Uint8List.fromList(response.bodyBytes);
+      final status = response.statusCode;
+      final landedOnLogin =
+          session.lastUri?.path.toLowerCase().contains('default') ?? false;
+      // 解码与状态校验在后台 isolate 完成，只回传原始字节供解析。
+      await Isolate.run(() => checkRecordPage(bytes, status, landedOnLogin));
       _base = base;
-      return html;
+      return bytes;
     } on ScheduleException {
       rethrow;
     } on TimeoutException {
@@ -459,5 +449,75 @@ class ScheduleApi {
       }
     }
     return buffer.toString();
+  }
+}
+
+final _gbkCodec = GbkCodec(allowMalformed: true);
+final _maintenancePattern = RegExp(
+  r'系统正在维护|系统维护中|正在升级维护|系统升级中|服务暂停|暂停服务|维护期间|系统维护公告|service unavailable|under maintenance|scheduled maintenance',
+  caseSensitive: false,
+);
+
+/// 老正方字节解码：严格 UTF-8 优先，失败回退 GBK。可在后台 isolate 调用。
+String decodeZhengfangBytes(Uint8List bytes) {
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return _gbkCodec.decode(bytes);
+  }
+}
+
+String _checkedZhengfangBody(Uint8List bytes, int statusCode) {
+  final body = decodeZhengfangBytes(bytes);
+  if (statusCode == 408) {
+    throw const ScheduleNetworkException('连接超时，请稍后重试');
+  }
+  if (statusCode >= 500 ||
+      statusCode == 429 ||
+      _maintenancePattern.hasMatch(body)) {
+    throw const ScheduleMaintenanceException();
+  }
+  return body;
+}
+
+/// 课表页解码+校验+解析（后台 isolate 执行，逻辑与原主线程版一致）。
+ScheduleData decodeAndParseSchedule(
+  Uint8List bytes,
+  int statusCode,
+  bool landedOnLogin,
+) {
+  final html = _checkedZhengfangBody(bytes, statusCode);
+  if (statusCode == 401 || statusCode == 403) {
+    throw const ScheduleSessionExpiredException();
+  }
+  if (statusCode >= 400) {
+    throw const ScheduleException('课表请求失败');
+  }
+  if (!html.contains('星期一') ||
+      !RegExp(r'周[一二三四五六日天]第\d+').hasMatch(html)) {
+    if (html.contains('维护')) throw const ScheduleMaintenanceException();
+    if (RegExp(
+          r'请重新登录|登录状态|用户登录|default2?\.aspx',
+          caseSensitive: false,
+        ).hasMatch(html) ||
+        landedOnLogin) {
+      throw const ScheduleSessionExpiredException();
+    }
+    throw const ScheduleException('课表页面异常，请稍后重试');
+  }
+  return ScheduleParser.parse(html);
+}
+
+/// 成绩/考试页解码+状态校验（后台 isolate 执行）。
+void checkRecordPage(Uint8List bytes, int statusCode, bool landedOnLogin) {
+  final html = _checkedZhengfangBody(bytes, statusCode);
+  if (statusCode == 401 || statusCode == 403) {
+    throw const ScheduleSessionExpiredException();
+  }
+  if (statusCode >= 400) {
+    throw const ScheduleException('教务页面请求失败，请稍后重试');
+  }
+  if (html.contains('请重新登录') || landedOnLogin) {
+    throw const ScheduleSessionExpiredException();
   }
 }

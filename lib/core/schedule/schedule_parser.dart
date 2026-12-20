@@ -87,10 +87,12 @@ class ScheduleParser {
 
   /// 课表主表：优先 id=Table1（老正方常见），否则取含星期表头的表。
   static dom.Element? _timetable(dom.Document document) {
+    // table.text 会遍历全部后代节点，每张表只取一次，避免重复全表扫描。
     final byId = document.querySelector('table#Table1');
     if (byId != null && _courseLine.hasMatch(byId.text)) return byId;
     for (final table in document.querySelectorAll('table')) {
-      if (table.text.contains('星期一') && _courseLine.hasMatch(table.text)) {
+      final text = table.text;
+      if (text.contains('星期一') && _courseLine.hasMatch(text)) {
         return table;
       }
     }

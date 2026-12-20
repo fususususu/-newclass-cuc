@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'dart:isolate';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:newclass/data/schedule_api.dart';
 import 'package:newclass/core/schedule/schedule_parser.dart';
 
 // 按协和学院老正方课表结构构造的合成样本（非真实个人数据）。
@@ -91,6 +96,21 @@ void main() {
     expect(
       () => ScheduleParser.parse('<html><body>用户登录</body></html>'),
       throwsA(isA<ScheduleParseException>()),
+    );
+  });
+
+  test('后台 isolate 解码解析与主线程结果一致', () async {
+    final bytes = Uint8List.fromList(utf8.encode(_html));
+    final direct = ScheduleParser.parse(_html);
+    final viaIsolate = await Isolate.run(
+      () => decodeAndParseSchedule(bytes, 200, false),
+    );
+    expect(viaIsolate.semester, direct.semester);
+    expect(viaIsolate.weekCount, direct.weekCount);
+    expect(viaIsolate.notes, direct.notes);
+    expect(
+      viaIsolate.courses.map((c) => (c.name, c.day, c.flag, c.weeks.length)),
+      direct.courses.map((c) => (c.name, c.day, c.flag, c.weeks.length)),
     );
   });
 }
