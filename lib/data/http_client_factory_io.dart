@@ -7,6 +7,6 @@ http.Client createClient(String requestHost) {
   final inner = HttpClient();
   inner.badCertificateCallback = (certificate, host, port) =>
       host == requestHost;
-  inner.connectionTimeout = const Duration(seconds: 20);
+  inner.connectionTimeout = const Duration(seconds: 5);
   return IOClient(inner);
 }

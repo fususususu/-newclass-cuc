@@ -99,6 +99,20 @@ class ScheduleApi {
   final CookieSession session;
 
   String _base = bases.first;
+
+  /// 本次同步内已确认不通的服务器，后续步骤直接跳过，不再重复等超时。
+  final _deadBases = <String>{};
+
+  /// 上次成功服务器优先，其余按序故障切换；已确认不通的排最后。
+  static List<String> orderBases(String preferred, [Set<String> dead = const {}]) {
+    final order = [preferred, ...bases.where((b) => b != preferred)];
+    return [
+      ...order.where((b) => !dead.contains(b)),
+      ...order.where(dead.contains),
+    ];
+  }
+
+  List<String> get _order => orderBases(_base, _deadBases);
   String _viewState = '';
   String _username = '';
   String _encodedName = '';
@@ -167,9 +181,15 @@ class ScheduleApi {
 
   /// 打开登录页（抓 __VIEWSTATE 与会话 Cookie），再拉验证码图片。
   /// 三台服务器依次尝试，网络失败或 5xx 时切换下一台。
-  Future<CaptchaChallenge> fetchCaptcha() async {
+  Future<CaptchaChallenge> fetchCaptcha() => _fetchCaptcha().timeout(
+    const Duration(seconds: 25),
+    onTimeout: () =>
+        throw const ScheduleNetworkException('连接教务超时，请确认已连接校园网后重试'),
+  );
+
+  Future<CaptchaChallenge> _fetchCaptcha() async {
     Object? lastError;
-    for (final base in bases) {
+    for (final base in _order) {
       try {
         final page = await session.get(Uri.parse('$base$_loginPath'));
         final html = _checkedBody(page);
@@ -196,8 +216,10 @@ class ScheduleApi {
       } on ScheduleException catch (error) {
         lastError = error;
       } on TimeoutException {
+        _deadBases.add(base);
         lastError = const ScheduleNetworkException('连接超时，请稍后重试');
       } catch (_) {
+        _deadBases.add(base);
         lastError = const ScheduleNetworkException(
           '网络连接失败，请确认已连接校园网后重试',
         );
@@ -207,6 +229,22 @@ class ScheduleApi {
   }
 
   Future<void> login({
+    required String username,
+    required String password,
+    required String captchaUid,
+    required String answer,
+  }) => _login(
+    username: username,
+    password: password,
+    captchaUid: captchaUid,
+    answer: answer,
+  ).timeout(
+    const Duration(seconds: 20),
+    onTimeout: () =>
+        throw const ScheduleNetworkException('登录教务超时，请确认已连接校园网后重试'),
+  );
+
+  Future<void> _login({
     required String username,
     required String password,
     required String captchaUid,
@@ -273,15 +311,21 @@ class ScheduleApi {
     throw const LoginException('该功能尚未适配协和学院教务');
   }
 
-  Future<ScheduleData> fetchSchedule() async {
+  Future<ScheduleData> fetchSchedule() => _fetchSchedule().timeout(
+    const Duration(seconds: 30),
+    onTimeout: () =>
+        throw const ScheduleNetworkException('拉取课表超时，请确认已连接校园网后重试'),
+  );
+
+  Future<ScheduleData> _fetchSchedule() async {
     Object? lastError;
     // 已登录服务器优先；网络不通时依次尝试其余两台
     // （Cookie 按主机隔离，切换后多半需重新登录，届时抛会话失效）。
-    final order = [_base, ...bases.where((base) => base != _base)];
-    for (final base in order) {
+    for (final base in _order) {
       try {
         return await _fetchScheduleFrom(base);
       } on ScheduleNetworkException catch (error) {
+        _deadBases.add(base);
         lastError = error;
       }
     }
@@ -345,11 +389,11 @@ class ScheduleApi {
   /// 复用课表登录会话抓成绩/考试页，服务器故障切换同课表。
   Future<Uint8List> _fetchRecordPage(String path, String gnmkdm) async {
     Object? lastError;
-    final order = [_base, ...bases.where((base) => base != _base)];
-    for (final base in order) {
+    for (final base in _order) {
       try {
         return await _fetchRecordPageFrom(base, path, gnmkdm);
       } on ScheduleNetworkException catch (error) {
+        _deadBases.add(base);
         lastError = error;
       }
     }

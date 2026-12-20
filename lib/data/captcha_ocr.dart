@@ -28,7 +28,7 @@ class CaptchaOcr {
     }
   }
 
-  static Future<int?> solve(Uint8List imageBytes) async {
+  static Future<String?> solve(Uint8List imageBytes) async {
     if (!isSupported) return null;
     try {
       final texts = await _channel.invokeListMethod<String>('ocrCaptcha', {
@@ -37,10 +37,19 @@ class CaptchaOcr {
       if (texts == null) return null;
       for (final text in texts) {
         final answer = solveText(text);
-        if (answer != null) return answer;
+        if (answer != null) return '$answer';
+        final code = solveCode(text);
+        if (code != null) return code;
       }
     } catch (_) {}
     return null;
+  }
+
+  /// 协和老正方验证码为 4 位字母数字混合，直接提取。
+  @visibleForTesting
+  static String? solveCode(String input) {
+    final cleaned = input.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    return RegExp(r'^[A-Za-z0-9]{4}$').hasMatch(cleaned) ? cleaned : null;
   }
 
   @visibleForTesting

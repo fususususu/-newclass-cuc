@@ -3,12 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/captcha_ocr.dart';
 import '../../data/schedule_api.dart';
 
-Future<int?> showCaptchaSheet(
+Future<String?> showCaptchaSheet(
   BuildContext context,
   CaptchaChallenge challenge, {
   String? notice,
 }) {
-  return showModalBottomSheet<int>(
+  return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     builder: (_) => _CaptchaSheet(challenge: challenge, notice: notice),
@@ -40,16 +40,6 @@ class _CaptchaSheetState extends State<_CaptchaSheet> {
     if (!shown && mounted) setState(() => _expanded = true);
   }
 
-  // The iPhone numeric keyboard does not always expose a minus key.
-  void _toggleSign() {
-    final value = _controller.text.trim();
-    final signed = value.startsWith('-') ? value.substring(1) : '-$value';
-    _controller.value = TextEditingValue(
-      text: signed,
-      selection: TextSelection.collapsed(offset: signed.length),
-    );
-  }
-
   @override
   void dispose() {
     _controller.dispose();
@@ -57,9 +47,9 @@ class _CaptchaSheetState extends State<_CaptchaSheet> {
   }
 
   void _submit() {
-    final value = int.tryParse(_controller.text.trim());
-    if (value == null) {
-      setState(() => _error = '请输入计算结果');
+    final value = _controller.text.trim();
+    if (value.isEmpty) {
+      setState(() => _error = '请输入验证码');
       return;
     }
     Navigator.of(context).pop(value);
@@ -123,13 +113,13 @@ class _CaptchaSheetState extends State<_CaptchaSheet> {
                   child: TextField(
                     controller: _controller,
                     autofocus: true,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      signed: true,
-                    ),
+                    keyboardType: TextInputType.text,
+                    autocorrect: false,
+                    enableSuggestions: false,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => _submit(),
                     decoration: InputDecoration(
-                      labelText: '计算结果',
+                      labelText: '验证码（4 位）',
                       errorText: _error,
                     ),
                   ),
@@ -144,10 +134,6 @@ class _CaptchaSheetState extends State<_CaptchaSheet> {
                     onPressed: _preview,
                     icon: Icon(_expanded ? Icons.zoom_out : Icons.zoom_in),
                     label: Text(_expanded ? '缩小验证码' : '放大验证码'),
-                  ),
-                  TextButton(
-                    onPressed: _toggleSign,
-                    child: const Text('切换正负号'),
                   ),
                 ],
               ),

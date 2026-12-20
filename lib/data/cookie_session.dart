@@ -9,7 +9,7 @@ class CookieSession {
     this.userAgent =
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
         '(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
-    this.timeout = const Duration(seconds: 25),
+    this.timeout = const Duration(seconds: 8),
   }) : _client = client ?? http.Client();
 
   final http.Client _client;
@@ -81,6 +81,13 @@ class CookieSession {
     Map<String, String>? currentForm = form;
     List<int>? currentBodyBytes = bodyBytes;
     final currentHeaders = <String, String>{...?headers};
+    // 单请求总时限（含重定向链），避免每跳各等一个 timeout 叠加。
+    final deadline = DateTime.now().add(const Duration(seconds: 12));
+    Duration remaining() {
+      final left = deadline.difference(DateTime.now());
+      if (left <= Duration.zero) throw TimeoutException('request deadline');
+      return left < timeout ? left : timeout;
+    }
 
     for (var redirect = 0; ; redirect++) {
       final request = http.Request(currentMethod, currentUri)
@@ -110,8 +117,8 @@ class CookieSession {
 
       beforeSend?.call();
       checkUri?.call(currentUri);
-      final streamed = await _client.send(request).timeout(timeout);
-      final bytes = await streamed.stream.toBytes().timeout(timeout);
+      final streamed = await _client.send(request).timeout(remaining());
+      final bytes = await streamed.stream.toBytes().timeout(remaining());
       _captureCookies(
         currentUri,
         streamed.headersSplitValues['set-cookie'] ?? const [],

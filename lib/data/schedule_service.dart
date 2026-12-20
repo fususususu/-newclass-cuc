@@ -185,7 +185,7 @@ class ScheduleService {
       final answer = await CaptchaOcr.solve(challenge.imageBytes);
       if (answer == null) continue;
       try {
-        return await _login(api, lease, challenge, '$answer');
+        return await _login(api, lease, challenge, answer);
       } on CaptchaRejectedException {
         continue;
       }

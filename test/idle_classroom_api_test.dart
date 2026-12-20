@@ -65,7 +65,7 @@ class _Portal {
         store,
         ask,
         client: MockClient(reply),
-        solve: (_) async => automatic ? 4 : null,
+        solve: (_) async => automatic ? '4' : null,
         clock: () => now,
       );
 
@@ -324,7 +324,7 @@ void main() {
 
   test('验证码手动回退，密码错误不重试，不回显服务器消息', () async {
     portal.automatic = false;
-    final manual = portal.api(store, (_, _) async => 4);
+    final manual = portal.api(store, (_, _) async => '4');
     addTearDown(manual.close);
     for (final code in ['PASSERROR', 'UNKNOWN']) {
       portal.override = (r) => r.url.path.endsWith('tickets')

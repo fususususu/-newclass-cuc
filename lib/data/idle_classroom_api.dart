@@ -11,7 +11,7 @@ import 'cookie_session.dart';
 import 'idle_classroom.dart';
 import 'schedule_api.dart';
 
-typedef ClassroomCaptcha = Future<int?> Function(CaptchaChallenge, String?);
+typedef ClassroomCaptcha = Future<String?> Function(CaptchaChallenge, String?);
 
 /// A single page and identity own this session. No timetable cookies, CAS
 /// tickets, mobile tokens or responses are written to disk.
@@ -38,7 +38,7 @@ class IdleClassroomApi {
   final SettingsStore store;
   final ClassroomCaptcha ask;
   final DateTime Function() clock;
-  final Future<int?> Function(Uint8List) solve;
+  final Future<String?> Function(Uint8List) solve;
   final int _revision;
   final String _account;
   late final ScheduleApi _cas;
@@ -89,7 +89,7 @@ class IdleClassroomApi {
           username: _account,
           password: store.password,
           captchaUid: challenge.uid,
-          answer: '$answer',
+          answer: answer,
         );
         final response = await _cas.session.get(
           Uri.parse(_service).replace(queryParameters: {'ticket': ticket}),

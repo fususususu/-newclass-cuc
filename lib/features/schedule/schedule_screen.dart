@@ -72,6 +72,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   int _week = 1;
   DateTime? _selectedDate;
   bool _syncing = false;
+  String _syncStage = '正在同步课表…';
   bool get _showToday => widget.showToday;
 
   DateTime? _lastStart;
@@ -178,7 +179,14 @@ class _ScheduleScreenState extends State<ScheduleScreen>
 
   Future<void> _sync() async {
     if (_syncing) return;
-    setState(() => _syncing = true);
+    final stopwatch = Stopwatch()..start();
+    setState(() {
+      _syncing = true;
+      _syncStage = '连接教务…';
+    });
+    void stage(String text) {
+      if (mounted) setState(() => _syncStage = text);
+    }
     var begun = false;
     var succeeded = false;
     var cancelled = false;
@@ -195,11 +203,13 @@ class _ScheduleScreenState extends State<ScheduleScreen>
       await _scheduleService.begin();
       begun = true;
       try {
+        stage('拉取课表…');
         var data = await _scheduleService.trySilentSync();
         const limit = ScheduleService.maxCaptchaAttempts;
         String? notice;
         for (var attempt = 0; data == null && attempt < limit; attempt++) {
           if (!mounted || revision != _store.revision) return;
+          stage('连接教务，获取验证码…');
           final challenge = await _scheduleService.fetchCaptcha();
           if (!mounted || revision != _store.revision) return;
           final automatic = CaptchaOcr.isSupported && attempt < limit - 1;
@@ -211,10 +221,11 @@ class _ScheduleScreenState extends State<ScheduleScreen>
             cancelled = true;
             return;
           }
+          stage('登录并拉取课表…');
           try {
             data = await _scheduleService.loginAndSync(
               challenge: challenge,
-              answer: '$answer',
+              answer: answer,
             );
           } on CaptchaRejectedException {
             notice = '验证码错误，请重新输入';
@@ -232,7 +243,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
         await _scheduleService.confirm(review);
       }
       succeeded = true;
-      _snack('课表已同步');
+      _snack('课表已同步（${stopwatch.elapsed.inSeconds} 秒）');
     } on SchedulePausedException catch (error) {
       cancelled = true;
       _snack(error.message);
@@ -367,7 +378,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (_syncing)
-                    const LoadingPlaceholder(label: '正在同步课表…')
+                    LoadingPlaceholder(label: _syncStage)
                   else ...[
                     Text('尚未同步课表', style: theme.textTheme.titleMedium),
                     const SizedBox(height: 8),

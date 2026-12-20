@@ -112,7 +112,7 @@ class _ClassroomsState extends State<_Classrooms> {
     super.dispose();
   }
 
-  Future<int?> _ask(CaptchaChallenge challenge, String? notice) async {
+  Future<String?> _ask(CaptchaChallenge challenge, String? notice) async {
     if (!mounted) return null;
     return showCaptchaSheet(context, challenge, notice: notice);
   }
