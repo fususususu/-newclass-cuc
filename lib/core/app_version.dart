@@ -31,7 +31,7 @@ class AppVersion {
       if (isIOS) {
         final version = await iosBundle();
         final edition = version.extended ? '增强版' : '标准版';
-        return 'newclass ${version.name} (${version.code}) · $edition';
+        return '协和 ${version.name} (${version.code}) · $edition';
       }
       if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
         return 'newclass';
@@ -43,9 +43,9 @@ class AppVersion {
       if (name.isEmpty) return 'newclass';
       final code = result?['code'];
       if (code is num) {
-        return 'newclass $name (${code.toInt()})';
+        return '协和 $name (${code.toInt()})';
       }
-      return 'newclass $name';
+      return '协和 $name';
     } catch (_) {
       return 'newclass';
     }

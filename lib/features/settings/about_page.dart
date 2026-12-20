@@ -12,7 +12,7 @@ class AboutPage extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('关于 NewClass')),
+      appBar: AppBar(title: const Text('关于协和')),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -37,7 +37,7 @@ class AboutPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          'NewClass',
+                          '协和',
                           style: theme.textTheme.headlineMedium?.copyWith(
                             color: scheme.onPrimaryContainer,
                             fontWeight: FontWeight.w800,
@@ -54,7 +54,7 @@ class AboutPage extends StatelessWidget {
                         FutureBuilder<String>(
                           future: AppVersion.label(),
                           builder: (context, snapshot) => Text(
-                            snapshot.data ?? 'newclass',
+                            snapshot.data ?? '协和',
                             style: theme.textTheme.labelLarge?.copyWith(
                               color: scheme.onPrimaryContainer,
                             ),
@@ -102,7 +102,7 @@ class AboutPage extends StatelessWidget {
                         Text('关于这个应用', style: theme.textTheme.titleMedium),
                         const SizedBox(height: 8),
                         Text(
-                          'NewClass 用于查看课表、上下课倒计时、宿舍电费和校园生活信息。应用免费、开源、无广告。',
+                          '协和用于查看课表、上下课倒计时、宿舍电费和校园生活信息。应用免费、开源、无广告。',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
                             height: 1.55,
@@ -115,7 +115,7 @@ class AboutPage extends StatelessWidget {
                 const SizedBox(height: 20),
                 Center(
                   child: Text(
-                    '感谢每一位使用和反馈 NewClass 的同学',
+                    '感谢每一位使用和反馈协和的同学',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),

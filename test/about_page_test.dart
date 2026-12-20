@@ -20,9 +20,9 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: AboutPage()));
     await tester.pumpAndSettle();
 
-    expect(find.text('关于 NewClass'), findsOneWidget);
-    expect(find.text('NewClass'), findsOneWidget);
-    expect(find.text('newclass 1.8.0 (37)'), findsOneWidget);
+    expect(find.text('关于协和'), findsOneWidget);
+    expect(find.text('协和'), findsOneWidget);
+    expect(find.text('协和 1.8.0 (37)'), findsOneWidget);
     expect(find.text('adnogpu'), findsOneWidget);
     expect(find.text('福建师范大学协和学院'), findsOneWidget);
     expect(find.text('学生独立开发 · 第三方应用'), findsOneWidget);

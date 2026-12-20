@@ -154,7 +154,7 @@ void main() {
     (tester) async {
       final service = UpdateService(client: client());
       addTearDown(service.close);
-      expect(await AppVersion.label(), 'newclass 1.5.0 (31) · 增强版');
+      expect(await AppVersion.label(), '协和 1.5.0 (31) · 增强版');
       expect((await service.currentVersion()).extended, isTrue);
       await expectLater(service.fetchLatest(), throwsA(isA<UpdateException>()));
       await expectLater(service.check(), throwsA(isA<UpdateException>()));

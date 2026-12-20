@@ -248,14 +248,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 builder: (context, snapshot) => _SettingsRow(
                   icon: Icons.system_update_alt_rounded,
                   label: '检查更新',
-                  value: snapshot.data ?? 'newclass',
+                  value: snapshot.data ?? '协和',
                   onTap: () => openUpdateCenter(context),
                 ),
               ),
               separator,
               _SettingsRow(
                 icon: Icons.info_outline_rounded,
-                label: '关于 NewClass',
+                label: '关于协和',
                 value: '作者 · adnogpu',
                 onTap: () => Navigator.push(
                   context,
@@ -455,7 +455,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             const SectionLabel(text: '手动添加'),
             const SizedBox(height: 4),
-            Text('长按桌面空白处 → 添加小部件 → newclass → $name'),
+            Text('长按桌面空白处 → 添加小部件 → 协和 → $name'),
             const SizedBox(height: 16),
             Text(
               '小米 / Redmi 权限设置',

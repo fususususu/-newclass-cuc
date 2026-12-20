@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">协和课表</string>
+    <string name="app_name">协和</string>
     <string name="widget_schedule_title">今日课表</string>
     <string name="widget_schedule_date">M/d E</string>
     <string name="widget_schedule_remaining">余%1$d节</string>

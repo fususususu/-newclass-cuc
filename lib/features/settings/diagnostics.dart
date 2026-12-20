@@ -9,8 +9,8 @@ const _channel = MethodChannel('newclass/native');
 const _unknown = '无法检测';
 const _guides = {
   '小米 / Redmi / POCO':
-      '设置 → 应用设置 → 授权管理 → 后台自启动。允许 newclass 自启动，再到应用信息 → 省电策略，选择「无限制」。',
-  'OPPO / 一加 / realme': '设置 → 应用 → 自启动管理，允许 newclass 自启动。再到电池 → 应用耗电管理，允许后台活动。',
+      '设置 → 应用设置 → 授权管理 → 后台自启动。允许协和自启动，再到应用信息 → 省电策略，选择「无限制」。',
+  'OPPO / 一加 / realme': '设置 → 应用 → 自启动管理，允许协和自启动。再到电池 → 应用耗电管理，允许后台活动。',
   'vivo / iQOO': '设置 → 应用与权限 → 权限管理 → 自启动，允许 newclass。再到电池 → 后台耗电管理，允许后台高耗电。',
   '荣耀': '设置 → 应用 → 应用启动管理，找到 newclass，关闭自动管理，手动允许自启动、关联启动和后台活动。',
   '华为': '手机管家 → 应用启动管理，找到 newclass，改为手动管理，允许自动启动、关联启动和后台活动。检查电池设置中的省电模式。',
@@ -126,7 +126,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage>
     );
     if (!mounted || opened == true) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('无法打开，请到系统设置 → 应用 → newclass 手动查看')),
+      const SnackBar(content: Text('无法打开，请到系统设置 → 应用 → 协和手动查看')),
     );
   }
 
@@ -301,7 +301,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage>
           initiallyExpanded: brand == matched,
           children: [_note(_guides[brand]!)],
         ),
-      _row('应用信息', '查看 newclass 的权限、电池和后台活动设置', target: 'app'),
+      _row('应用信息', '查看协和的权限、电池和后台活动设置', target: 'app'),
     ]);
   }
 

@@ -261,7 +261,7 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
       child: ValueListenableBuilder<String>(
         valueListenable: appPalette,
         builder: (_, palette, _) => MaterialApp(
-          title: 'newclass',
+          title: '协和',
           debugShowCheckedModeBanner: false,
           navigatorKey: _navigatorKey,
           theme: AppTheme.light(palette),

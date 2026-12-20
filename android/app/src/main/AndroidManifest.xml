@@ -12,10 +12,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove"/>
     <application
         android:allowBackup="false"
-        android:label="协和课表"
+        android:label="协和"
         android:networkSecurityConfig="@xml/network_security_config"
         android:name=".CampusApplication"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
             android:exported="true"
