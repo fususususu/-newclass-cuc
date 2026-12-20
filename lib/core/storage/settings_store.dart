@@ -134,6 +134,7 @@ class SettingsStore extends ChangeNotifier {
   static const scheduleKey = 'cache.schedule';
   static const semesterStartKey = 'settings.semester_start';
   static const semesterStartForKey = 'settings.semester_start_for';
+  static const semesterStartManualKey = 'settings.semester_start_manual';
   static const scheduleAutoSyncAttemptKey = 'cache.schedule_auto_sync_attempt';
   static const scheduleAutoSyncInterval = Duration(hours: 24);
 
@@ -388,8 +389,10 @@ class SettingsStore extends ChangeNotifier {
     final base = originalSchedule ?? (edits.isEmpty ? null : _emptyTerm());
     semesterStart = readSemesterStart(_prefs);
     final term = _prefs.getString(semesterStartForKey);
-    if (base != null &&
-        (semesterStart == null || (term != base.semester && term != ''))) {
+    final manual = _prefs.getBool(semesterStartManualKey) ?? false;
+    if (base != null && (!manual || term != base.semester)) {
+      // 非手动校准时开学日永远按校历推算，同步课表不重置周次，
+      // 也自愈旧版误存的「同步当周为第一周」。
       semesterStart = SemesterCalendar.defaultStart(base.semester);
     }
     if (startOverride != null) semesterStart = startOverride;
@@ -733,6 +736,7 @@ class SettingsStore extends ChangeNotifier {
   });
 
   Future<void> setSemesterStart(DateTime date) => _write(() async {
+    await _prefs.setBool(semesterStartManualKey, true);
     originalSchedule = _readOriginal();
     _mergeSchedule(startOverride: SemesterCalendar.mondayOf(date));
     await _persistTerm();
@@ -907,6 +911,7 @@ class SettingsStore extends ChangeNotifier {
     semesterStart = null;
     await _prefs.remove(semesterStartKey);
     await _prefs.remove(semesterStartForKey);
+    await _prefs.remove(semesterStartManualKey);
     await widgets?.setError(schedule: true, failed: false);
     await _publishSchedule();
     await _prefs.remove(scheduleKey);

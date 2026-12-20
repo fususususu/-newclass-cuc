@@ -104,8 +104,8 @@ void main() {
 
     await store.saveSchedule(_schedule());
     expect(store.schedule?.semester, '2026-2027-1');
-    expect(store.semesterStart, DateTime(2026, 9, 7));
-    expect(store.currentWeek(DateTime(2026, 11, 25)), 12);
+    expect(store.semesterStart, DateTime(2026, 8, 31));
+    expect(store.currentWeek(DateTime(2026, 11, 25)), 13);
 
     await store.setSemesterStart(DateTime(2026, 11, 20));
     expect(store.semesterStart, DateTime(2026, 11, 16));

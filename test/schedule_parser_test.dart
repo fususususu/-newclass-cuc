@@ -126,7 +126,7 @@ void main() {
   test('default semester start matches the current term', () {
     expect(
       SemesterCalendar.defaultStart('2026-2027-1'),
-      DateTime(2026, 9, 7),
+      DateTime(2026, 8, 31),
     );
     expect(
       SemesterCalendar.defaultStart('2026-2027-2'),
@@ -135,9 +135,9 @@ void main() {
     expect(
       SemesterCalendar.weekForDate(
         DateTime(2026, 11, 25),
-        DateTime(2026, 9, 7),
+        DateTime(2026, 8, 31),
       ),
-      12,
+      13,
     );
   });
 }

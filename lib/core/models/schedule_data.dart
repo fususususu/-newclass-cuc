@@ -135,15 +135,29 @@ class ScheduleData {
 class SemesterCalendar {
   const SemesterCalendar._();
 
-  /// Fall term starts around the first Monday on/after Sep 5, spring term
-  /// around the first Monday on/after Feb 20. It can be overridden in settings.
-  static DateTime defaultStart(String semester) {
-    final match = RegExp(r'^(\d{4})-(\d{4})-([12])$').firstMatch(semester);
-    if (match == null) return mondayOf(DateTime.now());
-    final year = int.parse(match.group(1)!);
+  /// 协和校历已知学期开学上课日；未知学年按 8 月底/2 月下旬估算。
+  /// 周次永远由开学日推算，绝不把同步当周当作第 1 周。
+  static const _knownStarts = {
+    '2026-2027-1': (2026, 8, 31),
+    '2026-2027-2': (2027, 2, 22),
+  };
+
+  static DateTime defaultStart(String semester, {DateTime? now}) {
+    final known = _knownStarts[semester];
+    if (known != null) return DateTime(known.$1, known.$2, known.$3);
+    var match = RegExp(r'^(\d{4})-(\d{4})-([12])$').firstMatch(semester);
+    if (match == null) {
+      // 学期解析失败时按当前日期所属学期推算，仍不用本周冒充开学周。
+      final today = now ?? DateTime.now();
+      final year = today.month >= 8 ? today.year : today.year - 1;
+      final term = today.month >= 8 || today.month == 1 ? 1 : 2;
+      match = RegExp(r'^(\d{4})-(\d{4})-([12])$')
+          .firstMatch('$year-${year + 1}-$term');
+    }
+    final year = int.parse(match!.group(1)!);
     final term = match.group(3)!;
-    final base = term == '1' ? DateTime(year, 9, 5) : DateTime(year + 1, 2, 20);
-    return mondayOnOrAfter(base);
+    final base = term == '1' ? DateTime(year, 8, 31) : DateTime(year + 1, 2, 22);
+    return mondayOf(base);
   }
 
   static DateTime mondayOf(DateTime date) {
