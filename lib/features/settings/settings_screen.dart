@@ -13,6 +13,7 @@ import '../../core/widgets/widget_data.dart';
 import '../../core/widgets/planner_bridge.dart';
 import '../../theme/appearance.dart';
 import '../backup/backup.dart';
+import '../electricity/dorm_area.dart';
 import '../schedule/cat_profile.dart';
 import '../schedule/home_layout.dart';
 import '../schedule/schedule_preferences.dart';
@@ -80,6 +81,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 label: '宿舍房间号',
                 value: store.roomNo,
                 onTap: () => _editRoom(context, store),
+              ),
+              separator,
+              _SettingsRow(
+                icon: Icons.apartment_rounded,
+                accent: scheme.tertiary,
+                label: '宿舍区',
+                value: DormAreaText.label(store.dormArea),
+                onTap: () => _pickDormArea(context, store),
               ),
               separator,
               _SettingsRow(
@@ -347,6 +356,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (value == null || !context.mounted) return;
     if (value == store.roomNo) return;
     await store.updateRoomNo(value);
+  }
+
+  Future<void> _pickDormArea(BuildContext context, SettingsStore store) async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final area in const [
+              SettingsStore.dormAreaHexi,
+              SettingsStore.dormAreaRongyuan,
+            ])
+              ListTile(
+                leading: Icon(
+                  area == SettingsStore.dormAreaRongyuan
+                      ? Icons.school_outlined
+                      : Icons.apartment_rounded,
+                ),
+                title: Text(DormAreaText.label(area)),
+                subtitle: Text(
+                  area == SettingsStore.dormAreaRongyuan
+                      ? '水电与后勤走师大系统'
+                      : '水电与后勤走协和系统',
+                ),
+                trailing: store.dormArea == area
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () => Navigator.of(sheetContext).pop(area),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    await store.setDormArea(picked);
   }
 
   Future<void> _pickSemesterStart(

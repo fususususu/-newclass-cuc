@@ -8,6 +8,7 @@ import '../../core/storage/settings_store.dart';
 import '../../core/ui/app_ui.dart';
 import '../../data/pickup_history.dart';
 import '../classrooms/classrooms.dart';
+import '../electricity/dorm_area.dart';
 import '../electricity/electricity_screen.dart';
 import '../pickup/pickup_screen.dart';
 import 'campus_map.dart';
@@ -225,6 +226,7 @@ class _CampusOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final balance = context.select((SettingsStore store) => store.balance);
+    final dormArea = context.select((SettingsStore store) => store.dormArea);
     final degree = balance?.displayDegree ?? '';
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -237,12 +239,18 @@ class _CampusOverview extends StatelessWidget {
         Card(
           clipBehavior: Clip.antiAlias,
           child: _CampusSummary(
-            title: '剩余电量（尚未适配协和）',
+            title: dormArea == SettingsStore.dormAreaRongyuan
+                ? '宿舍水电 · 榕苑（师大系统）'
+                : '宿舍水电 · 河西（协和系统）',
             icon: Icons.bolt_rounded,
             onTap: () => onSelected(CampusTab.electricity),
             details: [
               if (balance == null)
-                const Text('暂无电量记录')
+                Text(
+                  dormArea == SettingsStore.dormAreaRongyuan
+                      ? '师大每月结算，工行 App 缴费，点开看说明'
+                      : '协和入口待接入，暂以楼栋通知为准',
+                )
               else ...[
                 Text(
                   '${degree.isEmpty ? '—' : degree} 度',
@@ -255,6 +263,12 @@ class _CampusOverview extends StatelessWidget {
               ],
             ],
           ),
+        ),
+        const SizedBox(height: 14),
+        DormAreaInfoCard(
+          title: DormAreaText.logisticsTitle(dormArea),
+          lines: DormAreaText.logisticsLines(dormArea),
+          icon: Icons.home_work_outlined,
         ),
         const SizedBox(height: 14),
         Card(

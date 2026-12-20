@@ -126,6 +126,9 @@ class SettingsStore extends ChangeNotifier {
   List<ScheduleChangeBatch> changeHistory = const [];
 
   static const roomNoKey = 'settings.room_no';
+  static const dormAreaKey = 'settings.dorm_area';
+  static const dormAreaHexi = 'hexi';
+  static const dormAreaRongyuan = 'rongyuan';
   static const roomRefKey = 'cache.room_ref';
   static const balanceKey = 'cache.balance';
   static const scheduleKey = 'cache.schedule';
@@ -140,6 +143,12 @@ class SettingsStore extends ChangeNotifier {
   String account = '';
   String password = '';
   String roomNo = '';
+
+  /// 宿舍区：'hexi' 河西（协和校区）/ 'rongyuan' 榕苑（师大旗山校区）。
+  /// 两片宿舍的水电与后勤走不同系统，电费页与校园页据此区分说明。
+  String dormArea = dormAreaHexi;
+
+  bool get isRongyuan => dormArea == dormAreaRongyuan;
   RoomRef? resolvedRoom;
   ElectricityBalance? balance;
   ScheduleData? schedule;
@@ -541,6 +550,7 @@ class SettingsStore extends ChangeNotifier {
     }
     _revision = _prefs.getInt(_identityRevision) ?? 0;
     roomNo = readRoomNo(_prefs);
+    dormArea = readDormArea(_prefs);
     _loadElectricity();
     _undo.clear();
     _reloadSchedule();
@@ -805,6 +815,14 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   });
 
+  Future<void> setDormArea(String value) => _write(() async {
+    if (value != dormAreaHexi && value != dormAreaRongyuan) return;
+    if (value == dormArea) return;
+    dormArea = value;
+    await _prefs.setString(dormAreaKey, dormArea);
+    notifyListeners();
+  });
+
   DateTime? get scheduleAutoSyncAttempt =>
       DateTime.tryParse(_prefs.getString(scheduleAutoSyncAttemptKey) ?? '');
 
@@ -974,6 +992,11 @@ class SettingsStore extends ChangeNotifier {
 
   static String readRoomNo(SharedPreferences prefs) =>
       prefs.getString(roomNoKey) ?? '';
+
+  static String readDormArea(SharedPreferences prefs) =>
+      prefs.getString(dormAreaKey) == dormAreaRongyuan
+      ? dormAreaRongyuan
+      : dormAreaHexi;
 
   static DateTime? readSemesterStart(SharedPreferences prefs) =>
       DateTime.tryParse(prefs.getString(semesterStartKey) ?? '');

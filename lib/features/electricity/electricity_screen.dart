@@ -8,6 +8,7 @@ import '../../core/ui/app_ui.dart';
 import '../../core/storage/settings_store.dart';
 import '../../data/electricity_api.dart';
 import '../../data/electricity_service.dart';
+import 'dorm_area.dart';
 import 'widgets/electricity_history_card.dart';
 import 'widgets/electricity_summary_card.dart';
 
@@ -107,9 +108,14 @@ class _ElectricityScreenState extends State<ElectricityScreen>
     } on AmbiguousRoomException catch (error) {
       await _chooseBuilding(error);
     } on ElectricityNetworkException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      // 协和电量尚未接入时静默，不在打开页面时弹报错横幅。
+      if (mounted && !error.message.contains('尚未适配')) {
+        setState(() => _error = error.message);
+      }
     } on ElectricityException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted && !error.message.contains('尚未适配')) {
+        setState(() => _error = error.message);
+      }
     } catch (_) {
       if (mounted) setState(() => _error = '查询失败，请稍后重试');
     } finally {
@@ -218,6 +224,18 @@ class _ElectricityScreenState extends State<ElectricityScreen>
                 const PageHeader(title: '寝室电费'),
                 const SizedBox(height: 20),
               ],
+              const DormAreaSelector(),
+              const SizedBox(height: 12),
+              DormAreaInfoCard(
+                title: DormAreaText.electricityTitle(
+                  context.watch<SettingsStore>().dormArea,
+                ),
+                lines: DormAreaText.electricityLines(
+                  context.watch<SettingsStore>().dormArea,
+                ),
+                icon: Icons.bolt_rounded,
+              ),
+              const SizedBox(height: 12),
               ElectricitySummaryCard(
                 balance: balance,
                 room: room,
