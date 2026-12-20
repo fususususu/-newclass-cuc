@@ -63,7 +63,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
           '或在微信「协和学院智慧教务」小程序查看。';
     } on SchedulePausedException {
       _error =
-          '夜间暂停访问教务系统，请白天再试，'
+          '教务系统暂时不可用，请稍后重试，'
           '或在微信「协和学院智慧教务」小程序查看。';
     } on ScheduleException catch (error) {
       _error =
