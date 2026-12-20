@@ -1,0 +1,75 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - name: Generate placeholder icons
+        run: |
+          pip install --quiet pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image, ImageDraw
+          sizes = {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}
+          for dpi, s in sizes.items():
+              d = f"android/app/src/main/res/mipmap-{dpi}"
+              os.makedirs(d, exist_ok=True)
+              img = Image.new("RGB", (s, s), (30, 100, 200))
+              ImageDraw.Draw(img).text((s//3, s//3), "协", fill="white")
+              img.save(f"{d}/ic_launcher.png")
+              img.save(f"{d}/ic_launcher_foreground.png")
+          os.makedirs("assets", exist_ok=True)
+          Image.new("RGB", (800, 600), (240, 240, 240)).save("assets/campus_map.webp")
+          d = "android/app/src/main/res/drawable-nodpi"
+          os.makedirs(d, exist_ok=True)
+          for name in ("widget_power_cat", "widget_reading_cat"):
+              Image.new("RGBA", (200, 200), (0, 0, 0, 0)).save(f"{d}/{name}.webp")
+          PY
+          mkdir -p android/app/src/main/assets/captcha
+          curl -fsSL -o android/app/src/main/assets/captcha/ddddocr.onnx \
+            https://raw.githubusercontent.com/adnogpu/newclass/main/android/app/src/main/assets/captcha/ddddocr.onnx
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test (adapted suites)
+        run: flutter test test/zhengfang_parser_test.dart test/campus_calendar_test.dart
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: newclass-cuc-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
