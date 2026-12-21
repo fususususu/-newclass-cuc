@@ -235,6 +235,7 @@ class _CampusOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     final balance = context.select((SettingsStore store) => store.balance);
     final dormArea = context.select((SettingsStore store) => store.dormArea);
+    final dormBuilding = context.select((SettingsStore store) => store.dormBuilding);
     final degree = balance?.displayDegree ?? '';
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -247,9 +248,7 @@ class _CampusOverview extends StatelessWidget {
         Card(
           clipBehavior: Clip.antiAlias,
           child: _CampusSummary(
-            title: dormArea == SettingsStore.dormAreaRongyuan
-                ? '宿舍水电 · 榕苑（师大系统）'
-                : '宿舍水电 · 河西（协和系统）',
+            title: '宿舍水电 · ${DormAreaText.electricityTitle(dormArea, dormBuilding)}',
             icon: Icons.bolt_rounded,
             onTap: () => onSelected(CampusTab.electricity),
             details: [
@@ -274,7 +273,7 @@ class _CampusOverview extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         DormAreaInfoCard(
-          title: DormAreaText.logisticsTitle(dormArea),
+          title: DormAreaText.logisticsTitle(dormArea, dormBuilding),
           lines: DormAreaText.logisticsLines(dormArea),
           icon: Icons.home_work_outlined,
         ),

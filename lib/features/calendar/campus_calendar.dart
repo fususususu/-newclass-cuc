@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:provider/provider.dart';
+
+import '../../core/storage/settings_store.dart';
 import '../../core/ui/app_ui.dart';
 import '../../core/widgets/planner_bridge.dart';
 import 'calendar_data.dart';
@@ -131,7 +134,13 @@ class _CalendarPageState extends State<CalendarPage> {
   @override
   void initState() {
     super.initState();
-    unawaited(_calendar.load());
+    unawaited(
+      _calendar.load().then((_) async {
+        if (await _calendar.shouldAutoRefresh()) {
+          await _calendar.refresh(force: true);
+        }
+      }),
+    );
   }
 
   void _notice(String message) {
@@ -145,7 +154,15 @@ class _CalendarPageState extends State<CalendarPage> {
     setState(() => _busy = true);
     try {
       await _calendar.refresh(force: true);
-      _notice(_calendar.failed ? '更新失败，继续使用本地校历' : '校历已更新');
+      final termStart = _calendar.official?.termStart;
+      if (termStart != null && mounted) {
+        await context.read<SettingsStore>().applyOfficialTermStart(termStart);
+      }
+      _notice(
+        _calendar.official != null
+            ? '已从协和官网更新校历'
+            : '官网暂未更新到，继续使用本地校历',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -333,7 +350,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   ),
                 const SizedBox(height: 16),
                 Text(
-                  '来源：福建师范大学协和学院校历（待学院官网校历确认）\n节假日和调休安排以学院通知为准。\n${_calendar.failed ? '更新失败，使用' : ''}${_calendar.updated == null ? '内置校历' : '缓存校历 · 发布于 ${dateKey(_calendar.updated!)}'}',
+                  '${_calendar.sourceLabel}\n官网入口：https://cuc.fjnu.edu.cn/jw/\n节假日和调休安排以学院通知为准。',
                   style: theme.textTheme.bodySmall,
                 ),
               ],

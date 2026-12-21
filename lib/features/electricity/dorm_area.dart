@@ -9,8 +9,27 @@ abstract final class DormAreaText {
   static String label(String area) =>
       area == SettingsStore.dormAreaRongyuan ? '榕苑（师大）' : '河西（协和）';
 
-  static String electricityTitle(String area) =>
-      area == SettingsStore.dormAreaRongyuan ? '榕苑水电 · 师大系统' : '河西水电 · 协和系统';
+  static List<String> buildings(String area) =>
+      area == SettingsStore.dormAreaRongyuan
+      ? [for (var i = 1; i <= 15; i++) '榕$i']
+      : [for (var i = 1; i <= 10; i++) '河西$i#'];
+
+  static String electricityTitle(String area, [String building = '']) {
+    final system = area == SettingsStore.dormAreaRongyuan ? '师大系统' : '协和智慧学工';
+    final place = building.isEmpty
+        ? (area == SettingsStore.dormAreaRongyuan ? '榕苑' : '河西')
+        : building;
+    return '$place水电 · $system';
+  }
+
+  static String dormLabel(String area, String building, String room) {
+    final parts = [
+      label(area),
+      if (building.isNotEmpty) building,
+      if (room.isNotEmpty) '$room室',
+    ];
+    return parts.join(' · ');
+  }
 
   static List<String> electricityLines(String area) =>
       area == SettingsStore.dormAreaRongyuan
@@ -27,8 +46,10 @@ abstract final class DormAreaText {
           '小程序绑定的是微信身份，本应用无法直接读取里面的电量数据。',
         ];
 
-  static String logisticsTitle(String area) =>
-      area == SettingsStore.dormAreaRongyuan ? '宿舍后勤 · 师大' : '宿舍后勤 · 协和';
+  static String logisticsTitle(String area, [String building = '']) =>
+      building.isEmpty
+      ? (area == SettingsStore.dormAreaRongyuan ? '宿舍后勤 · 师大' : '宿舍后勤 · 协和')
+      : '$building后勤 · ${area == SettingsStore.dormAreaRongyuan ? '师大' : '协和'}';
 
   static List<String> logisticsLines(String area) =>
       area == SettingsStore.dormAreaRongyuan
@@ -65,6 +86,98 @@ class DormAreaSelector extends StatelessWidget {
       selected: {store.dormArea},
       onSelectionChanged: (selection) => store.setDormArea(selection.first),
     );
+  }
+}
+
+/// 宿舍三级选择：区 → 楼栋 → 房间号（可选填）。
+class DormSelector extends StatelessWidget {
+  const DormSelector({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<SettingsStore>();
+    final buildings = DormAreaText.buildings(store.dormArea);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const DormAreaSelector(),
+        const SizedBox(height: 12),
+        Text(
+          store.isRongyuan ? '楼栋（榕1–榕15）' : '楼栋（以实际楼栋为准）',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final building in buildings)
+              ChoiceChip(
+                label: Text(building),
+                selected: store.dormBuilding == building,
+                onSelected: (_) => store.setDormBuilding(building),
+              ),
+            ActionChip(
+              label: const Text('自定义'),
+              onPressed: () => _customBuilding(context, store),
+            ),
+          ],
+        ),
+        if (store.dormBuilding.isEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            '还没选楼栋，选好后水电与后勤说明会按你的楼栋显示。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        const SizedBox(height: 12),
+        TextFormField(
+          key: ValueKey('dorm-room-${store.dormArea}-${store.dormBuilding}'),
+          initialValue: store.dormRoom,
+          decoration: const InputDecoration(
+            labelText: '房间号（可选填）',
+            hintText: '如 301',
+            border: OutlineInputBorder(),
+          ),
+          onFieldSubmitted: store.setDormRoom,
+          onChanged: (value) {
+            if (value.trim().isEmpty) store.setDormRoom('');
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _customBuilding(
+    BuildContext context,
+    SettingsStore store,
+  ) async {
+    final controller = TextEditingController(text: store.dormBuilding);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('自定义楼栋'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '如 河西4# / 榕7'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    if (value != null && value.isNotEmpty) {
+      await store.setDormBuilding(value);
+    }
   }
 }
 

@@ -127,6 +127,8 @@ class SettingsStore extends ChangeNotifier {
 
   static const roomNoKey = 'settings.room_no';
   static const dormAreaKey = 'settings.dorm_area';
+  static const dormBuildingKey = 'settings.dorm_building';
+  static const dormRoomKey = 'settings.dorm_room';
   static const dormAreaHexi = 'hexi';
   static const dormAreaRongyuan = 'rongyuan';
   static const roomRefKey = 'cache.room_ref';
@@ -150,6 +152,8 @@ class SettingsStore extends ChangeNotifier {
   String dormArea = dormAreaHexi;
 
   bool get isRongyuan => dormArea == dormAreaRongyuan;
+  String dormBuilding = '';
+  String dormRoom = '';
   RoomRef? resolvedRoom;
   ElectricityBalance? balance;
   ScheduleData? schedule;
@@ -554,6 +558,8 @@ class SettingsStore extends ChangeNotifier {
     _revision = _prefs.getInt(_identityRevision) ?? 0;
     roomNo = readRoomNo(_prefs);
     dormArea = readDormArea(_prefs);
+    dormBuilding = _prefs.getString(dormBuildingKey) ?? '';
+    dormRoom = _prefs.getString(dormRoomKey) ?? '';
     _loadElectricity();
     _undo.clear();
     _reloadSchedule();
@@ -744,6 +750,18 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   });
 
+  /// 官网校历开学日：非手动校准时优先采用，手动值不被覆盖。
+  Future<void> applyOfficialTermStart(DateTime date) => _write(() async {
+    if (_prefs.getBool(semesterStartManualKey) ?? false) return;
+    final monday = SemesterCalendar.mondayOf(date);
+    if (semesterStart == monday) return;
+    originalSchedule = _readOriginal();
+    _mergeSchedule(startOverride: monday);
+    await _persistTerm();
+    await _publishSchedule();
+    notifyListeners();
+  });
+
   Future<void> saveSetup({
     required String account,
     required String password,
@@ -823,7 +841,33 @@ class SettingsStore extends ChangeNotifier {
     if (value != dormAreaHexi && value != dormAreaRongyuan) return;
     if (value == dormArea) return;
     dormArea = value;
+    dormBuilding = '';
     await _prefs.setString(dormAreaKey, dormArea);
+    await _prefs.remove(dormBuildingKey);
+    notifyListeners();
+  });
+
+  Future<void> setDormBuilding(String value) => _write(() async {
+    final trimmed = value.trim();
+    if (trimmed == dormBuilding) return;
+    dormBuilding = trimmed;
+    if (trimmed.isEmpty) {
+      await _prefs.remove(dormBuildingKey);
+    } else {
+      await _prefs.setString(dormBuildingKey, trimmed);
+    }
+    notifyListeners();
+  });
+
+  Future<void> setDormRoom(String value) => _write(() async {
+    final trimmed = value.trim();
+    if (trimmed == dormRoom) return;
+    dormRoom = trimmed;
+    if (trimmed.isEmpty) {
+      await _prefs.remove(dormRoomKey);
+    } else {
+      await _prefs.setString(dormRoomKey, trimmed);
+    }
     notifyListeners();
   });
 

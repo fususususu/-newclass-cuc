@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/widgets/planner_bridge.dart';
 import 'calendar_data.dart';
+import 'official_calendar.dart';
 
 // TODO(待配置): 协和版校历数据源尚未建立，远程更新已禁用，
   // 不再拉取原校 calendar-data。建好协和校历 feed 后填回 URL。
@@ -60,6 +61,10 @@ class CalendarStore extends ChangeNotifier {
   List<CalendarEvent> _custom = [];
   DateTime? updated;
   bool failed = false;
+  OfficialCalendarResult? official;
+  String get sourceLabel => official != null
+      ? '来源：协和官网教务部 · 更新于 ${dateKey(official!.fetchedAt)}'
+      : '内置校历（官网暂未更新到）';
   bool _loaded = false;
   Future<void>? _loading;
   Future<void>? _refreshing;
@@ -205,6 +210,15 @@ class CalendarStore extends ChangeNotifier {
     }
   }
 
+  /// 打开校历页时是否该查官网（距上次尝试满 1 天）。
+  Future<bool> shouldAutoRefresh() async {
+    final prefs = await SharedPreferences.getInstance();
+    final attempt = prefs.getInt(_attemptKey);
+    if (attempt == null) return true;
+    return clock().millisecondsSinceEpoch - attempt >=
+        const Duration(days: 1).inMilliseconds;
+  }
+
   Future<void> refresh({bool force = false}) =>
       _refreshing ??= _refresh(force).whenComplete(() => _refreshing = null);
 
@@ -237,6 +251,15 @@ class CalendarStore extends ChangeNotifier {
     }
     try {
       await prefs.setInt(_attemptKey, now.millisecondsSinceEpoch);
+      try {
+        official = await fetchOfficialCalendar(clock: clock);
+        await prefs.setInt(_successKey, now.millisecondsSinceEpoch);
+        failed = false;
+        await _changed();
+        return;
+      } catch (_) {
+        official = null;
+      }
       await prefs.remove(_successKey);
       final raw = await download();
       final feed = CalendarFeed.decode(raw);

@@ -224,11 +224,12 @@ class _ElectricityScreenState extends State<ElectricityScreen>
                 const PageHeader(title: '寝室电费'),
                 const SizedBox(height: 20),
               ],
-              const DormAreaSelector(),
+              const DormSelector(),
               const SizedBox(height: 12),
               DormAreaInfoCard(
                 title: DormAreaText.electricityTitle(
                   context.watch<SettingsStore>().dormArea,
+                  context.watch<SettingsStore>().dormBuilding,
                 ),
                 lines: DormAreaText.electricityLines(
                   context.watch<SettingsStore>().dormArea,

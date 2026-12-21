@@ -86,8 +86,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SettingsRow(
                 icon: Icons.apartment_rounded,
                 accent: scheme.tertiary,
-                label: '宿舍区',
-                value: DormAreaText.label(store.dormArea),
+                label: '宿舍',
+                value: DormAreaText.dormLabel(store.dormArea, store.dormBuilding, store.dormRoom),
                 onTap: () => _pickDormArea(context, store),
               ),
               separator,
@@ -359,39 +359,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _pickDormArea(BuildContext context, SettingsStore store) async {
-    final picked = await showModalBottomSheet<String>(
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final area in const [
-              SettingsStore.dormAreaHexi,
-              SettingsStore.dormAreaRongyuan,
-            ])
-              ListTile(
-                leading: Icon(
-                  area == SettingsStore.dormAreaRongyuan
-                      ? Icons.school_outlined
-                      : Icons.apartment_rounded,
-                ),
-                title: Text(DormAreaText.label(area)),
-                subtitle: Text(
-                  area == SettingsStore.dormAreaRongyuan
-                      ? '水电与后勤走师大系统'
-                      : '水电与后勤走协和系统',
-                ),
-                trailing: store.dormArea == area
-                    ? const Icon(Icons.check_rounded)
-                    : null,
-                onTap: () => Navigator.of(sheetContext).pop(area),
-              ),
-          ],
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            16 + MediaQuery.of(sheetContext).viewInsets.bottom,
+          ),
+          child: const SingleChildScrollView(child: DormSelector()),
         ),
       ),
     );
-    if (picked == null) return;
-    await store.setDormArea(picked);
   }
 
   Future<void> _pickSemesterStart(
