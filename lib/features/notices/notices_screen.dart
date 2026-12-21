@@ -5,8 +5,13 @@ import 'dart:isolate';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'attachment_viewer.dart';
+import 'notice_attachments.dart';
 import 'notice_seed.dart';
 import 'notices.dart';
+
+/// 全局附件缓存（文档目录），通知页与详情页共用。
+final noticeAttachmentStore = NoticeAttachmentStore();
 
 /// 缓存 JSON 解码+排序放 isolate，进页面/切来源不卡主线程。
 ({List<NoticeItem> items, DateTime? latest}) _decodeNoticeCache(
@@ -211,6 +216,10 @@ class _NoticesScreenState extends State<NoticesScreen> {
             (b.date ?? DateTime(2000)).compareTo(a.date ?? DateTime(2000)),
       );
       final added = result.items.where((e) => !before.contains(e.id)).length;
+      // 后台附带下载附件（12 月通知、限额、已下载跳过），不阻塞前台。
+      if (display.isNotEmpty) {
+        unawaited(noticeAttachmentStore.prefetch(display).catchError((_) => 0));
+      }
       final allFailed = result.failures == sources.length;
       setState(() {
         // 结果为空不清空已有列表（种子/缓存），避免越更新越空白。
@@ -333,6 +342,39 @@ class _NoticesScreenState extends State<NoticesScreen> {
     if (_selected == _allId) await _load();
   }
 
+  Future<void> _showAttachmentCache() async {
+    final total = await noticeAttachmentStore.totalSize();
+    if (!mounted) return;
+    final clear = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('附件缓存'),
+        content: Text(
+          '已下载附件共 ${formatBytes(total)}。更新通知时会自动后台下载'
+          '12 月通知的附件（单个不超过 20 MB），点击即可在 App 内打开'
+          'Word/Excel/PPT。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('关闭'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('清理附件缓存'),
+          ),
+        ],
+      ),
+    );
+    if (clear == true) {
+      await noticeAttachmentStore.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('附件缓存已清理')));
+      }
+    }
+  }
+
   Future<void> _open(NoticeItem item) async {
     setState(() => _read = {..._read, item.id});
     // 已读记录封顶，避免无限增长。
@@ -378,6 +420,11 @@ class _NoticesScreenState extends State<NoticesScreen> {
       appBar: AppBar(
         title: Text(unread > 0 ? '通知（$unread 未读）' : '通知'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.storage_rounded),
+            tooltip: '附件缓存',
+            onPressed: _showAttachmentCache,
+          ),
           IconButton(
             icon: const Icon(Icons.tune_rounded),
             tooltip: '订阅来源',
@@ -694,11 +741,12 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
                   i--;
                   if (i < attachmentEntries.length) {
                     final entry = attachmentEntries[i];
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.attach_file_rounded),
-                      title: Text(entry.key),
-                      subtitle: Text(entry.value),
+                    return _AttachmentTile(
+                      key: ValueKey(entry.value),
+                      attachment: AttachmentRef(
+                        name: entry.key,
+                        url: entry.value,
+                      ),
                     );
                   }
                   i -= attachmentEntries.length;
@@ -739,6 +787,167 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+/// 附件行：显示已下载标记与大小；点击秒开（未下载先下载再开），
+/// docx/xlsx/pptx/txt/csv 在 App 内打开，其余交系统应用。
+class _AttachmentTile extends StatefulWidget {
+  const _AttachmentTile({super.key, required this.attachment});
+  final AttachmentRef attachment;
+
+  @override
+  State<_AttachmentTile> createState() => _AttachmentTileState();
+}
+
+class _AttachmentTileState extends State<_AttachmentTile> {
+  CachedAttachment? _cached;
+  bool _downloading = false;
+  double? _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    noticeAttachmentStore.cached(widget.attachment).then((c) {
+      if (mounted && c != null) setState(() => _cached = c);
+    });
+  }
+
+  IconData get _icon => switch (widget.attachment.kind) {
+    AttachmentKind.word => Icons.description_rounded,
+    AttachmentKind.excel => Icons.table_chart_rounded,
+    AttachmentKind.ppt => Icons.slideshow_rounded,
+    AttachmentKind.pdf => Icons.picture_as_pdf_rounded,
+    AttachmentKind.image => Icons.image_rounded,
+    AttachmentKind.archive => Icons.folder_zip_rounded,
+    _ => Icons.attach_file_rounded,
+  };
+
+  Future<CachedAttachment?> _ensureDownloaded() async {
+    if (_cached != null) return _cached;
+    setState(() {
+      _downloading = true;
+      _progress = null;
+    });
+    try {
+      final cached = await noticeAttachmentStore.download(
+        widget.attachment,
+        onProgress: (received, total) {
+          if (mounted && total != null && total > 0) {
+            setState(() => _progress = received / total);
+          }
+        },
+      );
+      if (mounted) setState(() => _cached = cached);
+      return cached;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('附件下载失败：$e')));
+      }
+      return null;
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Future<void> _open() async {
+    final cached = await _ensureDownloaded();
+    if (cached == null || !mounted) return;
+    if (widget.attachment.viewableInApp) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AttachmentViewerScreen(cached: cached),
+        ),
+      );
+    } else {
+      final ok = await openAttachmentExternally(cached);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('没有可打开这个附件的应用')));
+      }
+    }
+  }
+
+  Future<void> _menu() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.open_in_new_rounded),
+              title: const Text('用其他应用打开'),
+              onTap: () => Navigator.pop(context, 'external'),
+            ),
+            if (_cached != null)
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded),
+                title: const Text('删除已下载附件'),
+                onTap: () => Navigator.pop(context, 'delete'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'delete') {
+      await noticeAttachmentStore.remove(widget.attachment);
+      if (mounted) setState(() => _cached = null);
+    } else if (action == 'external') {
+      final cached = await _ensureDownloaded();
+      if (cached != null && mounted) {
+        final ok = await openAttachmentExternally(cached);
+        if (!ok && mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('没有可打开这个附件的应用')));
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ref = widget.attachment;
+    final subtitle = _downloading
+        ? '下载中…${_progress == null ? '' : ' ${(_progress! * 100).round()}%'}'
+        : _cached != null
+        ? '已下载 · ${formatBytes(_cached!.size)} · '
+              '${ref.viewableInApp ? '点击在 App 内打开' : '点击用其他应用打开'}'
+        : ref.viewableInApp
+        ? '点击下载并在 App 内打开'
+        : '点击下载并用其他应用打开';
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(_icon),
+      title: Text(ref.name),
+      subtitle: Text(
+        subtitle,
+        style: _cached != null
+            ? TextStyle(color: theme.colorScheme.primary)
+            : null,
+      ),
+      trailing: _downloading
+          ? SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                value: _progress,
+              ),
+            )
+          : _cached != null
+          ? Icon(
+              Icons.check_circle_rounded,
+              size: 20,
+              color: theme.colorScheme.primary,
+            )
+          : const Icon(Icons.download_rounded, size: 20),
+      onTap: _downloading ? null : _open,
+      onLongPress: _downloading ? null : _menu,
     );
   }
 }

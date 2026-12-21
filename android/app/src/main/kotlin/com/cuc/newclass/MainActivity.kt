@@ -92,6 +92,9 @@ class MainActivity : FlutterActivity() {
                         }.getOrDefault(false))
                     }
                     "saveExport" -> saveExport(call.argument("name"), call.argument("bytes"), result)
+                    "openFile" -> result.success(
+                        openFile(call.argument("path"), call.argument("mime")),
+                    )
                     "openAppSettings" -> {
                         try {
                             val intent = Intent(
@@ -114,6 +117,28 @@ class MainActivity : FlutterActivity() {
     }
 
     private var exportRequest: Pair<ByteArray, MethodChannel.Result>? = null
+
+    /// 用系统其他应用打开已下载附件（.doc/.xls/.pdf 等）。
+    /// 文件位于缓存目录，经 FileProvider 授权读取后发 ACTION_VIEW。
+    private fun openFile(path: String?, mime: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        val file = java.io.File(path)
+        if (!file.exists()) return false
+        return runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime ?: "*/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(Intent.createChooser(intent, "打开附件"))
+            true
+        }.getOrDefault(false)
+    }
 
     private fun saveExport(name: String?, bytes: ByteArray?, result: MethodChannel.Result) {
         val mime = when (name?.substringAfterLast('.')) {
