@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 
@@ -55,6 +56,19 @@ class _NoticesScreenState extends State<NoticesScreen> {
   bool _loading = true;
   String? _error;
   DateTime? _cachedAt;
+  NoticeCancelToken? _cancelToken;
+  int _loadGen = 0;
+  int _doneColumns = 0;
+  int _totalColumns = 0;
+  int _elapsedSec = 0;
+  Timer? _elapsedTimer;
+
+  @override
+  void dispose() {
+    _cancelToken?.cancel();
+    _elapsedTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -99,23 +113,52 @@ class _NoticesScreenState extends State<NoticesScreen> {
     });
   }
 
-  /// 后台抓取全部来源，完成后一次性刷新列表；前台只显示缓存+「更新中…」。
-  /// 返回新增条数（失败返回 -1）。
-  Future<int> _load() async {
-    if (_loading && _items.isNotEmpty) return -1;
+  /// 后台抓取全部来源，完成后一次性刷新列表；前台只显示缓存+进度。
+  /// 全程 60 秒总超时、可取消；无论成功/失败/超时/取消，
+  /// _loading 都在 finally 复位，不会永远「更新中」。
+  Future<({int added, bool cancelled, bool timedOut})> _load() async {
+    _cancelToken?.cancel();
+    final gen = ++_loadGen;
+    final token = NoticeCancelToken();
+    _cancelToken = token;
     await _showCache();
-    if (!mounted) return -1;
+    if (!mounted || gen != _loadGen) {
+      return (added: -1, cancelled: true, timedOut: false);
+    }
     final before = _items.map((e) => e.id).toSet();
+    final sources = _activeSources;
     setState(() {
       _loading = true;
       _error = null;
+      _doneColumns = 0;
+      _totalColumns = sources.fold<int>(0, (n, s) => n + s.columns.length);
+      _elapsedSec = 0;
+    });
+    _elapsedTimer?.cancel();
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && gen == _loadGen && _loading) {
+        setState(() => _elapsedSec++);
+      }
     });
     try {
-      final result = await fetchAllNotices(_activeSources);
-      if (!mounted) return -1;
+      final result = await fetchAllNotices(
+        sources,
+        cancelToken: token,
+        onProgress: (done, total) {
+          if (mounted && gen == _loadGen) {
+            setState(() {
+              _doneColumns = done;
+              _totalColumns = total;
+            });
+          }
+        },
+      );
+      if (!mounted || gen != _loadGen) {
+        return (added: -1, cancelled: true, timedOut: result.timedOut);
+      }
       final prefs = _prefs;
-      // 只覆盖更新成功的来源缓存；失败来源保留旧缓存并继续显示，
-      // 部分成功不丢数据（已过滤 12 月前）。
+      // 只覆盖更新成功的来源缓存；失败/超时/取消的来源保留旧缓存并
+      // 继续显示，部分成功不丢数据（已过滤 12 月前）。
       final cachedBySource = <String, List<NoticeItem>>{};
       for (final item in _items) {
         cachedBySource.putIfAbsent(item.sourceId, () => []).add(item);
@@ -140,40 +183,57 @@ class _NoticesScreenState extends State<NoticesScreen> {
             (b.date ?? DateTime(2000)).compareTo(a.date ?? DateTime(2000)),
       );
       final added = result.items.where((e) => !before.contains(e.id)).length;
-      final allFailed = result.failures == _activeSources.length;
+      final allFailed = result.failures == sources.length;
       setState(() {
-        _loading = false;
         _items = display;
         if (!allFailed) _cachedAt = DateTime.now();
-        _error = result.errorSummary == null
+        _error = result.cancelled
+            ? '已取消更新，显示已有通知'
+            : result.timedOut
+            ? '更新超时（60 秒），已显示更新到的部分，未完成的来源保留旧通知'
+            : result.errorSummary == null
             ? null
             : allFailed
             ? '更新失败（${result.errorSummary}），检查网络后点「立即更新」重试'
             : '部分来源更新失败（${result.errorSummary}），其余已更新';
       });
-      return allFailed ? -1 : added;
+      return (
+        added: allFailed && !result.timedOut ? -1 : added,
+        cancelled: result.cancelled,
+        timedOut: result.timedOut,
+      );
     } catch (e) {
-      if (!mounted) return -1;
+      if (!mounted || gen != _loadGen) {
+        return (added: -1, cancelled: true, timedOut: false);
+      }
       setState(() {
-        _loading = false;
         _error = '更新失败（${classifyNoticeError(e).message}），检查网络后点「立即更新」重试';
       });
-      return -1;
+      return (added: -1, cancelled: false, timedOut: false);
+    } finally {
+      if (gen == _loadGen) {
+        _elapsedTimer?.cancel();
+        if (mounted && _loading) setState(() => _loading = false);
+      }
     }
   }
 
   Future<void> _updateNow() async {
     if (_loading) return;
-    final added = await _load();
+    final result = await _load();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          added < 0
+          result.cancelled
+              ? '已取消更新'
+              : result.timedOut
+              ? '更新超时，已显示更新到的部分'
+              : result.added < 0
               ? '更新失败，请检查网络后重试'
-              : added == 0
+              : result.added == 0
               ? '已是最新，没有新通知'
-              : '更新完成，新增 $added 条通知',
+              : '更新完成，新增 ${result.added} 条通知',
         ),
       ),
     );
@@ -338,16 +398,27 @@ class _NoticesScreenState extends State<NoticesScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.refresh_rounded),
-                    label: Text(_loading ? '更新中…' : '立即更新'),
+                    label: Text(
+                      _loading
+                          ? '更新中… $_doneColumns/$_totalColumns 个栏目 · 已用 $_elapsedSec 秒'
+                          : '立即更新',
+                    ),
                   ),
                 ),
+                if (_loading) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () => _cancelToken?.cancel(),
+                    child: const Text('取消'),
+                  ),
+                ],
               ],
             ),
           ),
           if (_loading && _items.isNotEmpty)
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text('更新中…后台抓取完成后自动刷新'),
+              child: Text('后台抓取完成后自动刷新，最长 60 秒，可点取消'),
             ),
           if (_error != null)
             Padding(
@@ -373,9 +444,15 @@ class _NoticesScreenState extends State<NoticesScreen> {
             ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: _load,
+              onRefresh: () async {
+                await _load();
+              },
               child: _loading && _items.isEmpty
-                  ? const Center(child: Text('更新中…'))
+                  ? Center(
+                      child: Text(
+                        '更新中… $_doneColumns/$_totalColumns 个栏目 · 已用 $_elapsedSec 秒',
+                      ),
+                    )
                   : _items.isEmpty
                   ? ListView(
                       children: const [

@@ -4,10 +4,24 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:newclass/features/notices/notices.dart';
+import 'package:newclass/features/notices/notices_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   fetchTests();
+  testWidgets('通知页更新结束后状态复位，不永远更新中', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MaterialApp(home: NoticesScreen()));
+    // 测试环境 HttpClient 返回 400，抓取应快速失败并复位。
+    for (var i = 0; i < 50; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      if (find.text('立即更新').evaluate().isNotEmpty) break;
+    }
+    expect(find.text('立即更新'), findsOneWidget);
+    expect(find.textContaining('更新中'), findsNothing);
+  });
   test('通知来源配置完整且栏目 URL 已确认', () {
     expect(NoticeSources.all.map((s) => s.id), [
       'jw',
@@ -37,11 +51,7 @@ void main() {
 <li><a href='/glx/2026/1201/c654a46000/page.htm'>无标题属性的通知</a></li>
 </ul>''';
     final items = parseNoticeList(html, NoticeSources.byId('glx'));
-    expect(items.map((e) => e.title), [
-      '较新的通知',
-      '转专业考核结果通知',
-      '无标题属性的通知',
-    ]);
+    expect(items.map((e) => e.title), ['较新的通知', '转专业考核结果通知', '无标题属性的通知']);
     expect(items.first.date, DateTime(2026, 12, 18));
     // 无日期文本时用 URL 中的日期
     expect(items.last.date, DateTime(2026, 12, 1));
@@ -63,7 +73,9 @@ void main() {
     expect(body.paragraphs, contains('请点击附件下载。'));
     expect(body.paragraphs, contains('第二段 内容'));
     expect(body.paragraphs.join(), isNot(contains('页脚')));
-    expect(body.images, ['https://cuc.fjnu.edu.cn/_upload/article/images/a.jpg']);
+    expect(body.images, [
+      'https://cuc.fjnu.edu.cn/_upload/article/images/a.jpg',
+    ]);
     expect(body.attachments.keys, ['安排表.xls']);
   });
 
@@ -131,10 +143,10 @@ void fetchTests() {
       }
       return http.Response('err', 503);
     });
-    final result = await fetchAllNotices(
-      [NoticeSources.byId('jw'), NoticeSources.byId('jfx')],
-      client: client,
-    );
+    final result = await fetchAllNotices([
+      NoticeSources.byId('jw'),
+      NoticeSources.byId('jfx'),
+    ], client: client);
     expect(result.failures, 1);
     expect(result.items.map((e) => e.title), contains('教务通知'));
     expect(result.errorSummary, contains('经济与法学系'));
@@ -151,10 +163,7 @@ void fetchTests() {
       if (running > peak) peak = running;
       await Future<void>.delayed(const Duration(milliseconds: 100));
       running--;
-      return http.Response.bytes(
-        utf8.encode(_listHtml('777', '通知')),
-        200,
-      );
+      return http.Response.bytes(utf8.encode(_listHtml('777', '通知')), 200);
     });
     await fetchAllNotices(NoticeSources.all, client: client);
     expect(peak, lessThanOrEqualTo(noticeMaxConcurrent));
@@ -170,7 +179,88 @@ void fetchTests() {
       classifyNoticeError(http.ClientException('x')).kind,
       NoticeErrorKind.connect,
     );
-    expect(noticeRequestTimeout, const Duration(seconds: 20));
+    expect(noticeRequestTimeout, const Duration(seconds: 12));
+    expect(noticeUpdateTimeout, const Duration(seconds: 60));
     expect(utf8.decode([0xe6, 0x95, 0x99]), '教');
+  });
+
+  test('总超时到点结束并保留已更新部分，不无限等待', () async {
+    final client = MockClient((request) async {
+      if (request.url.path.startsWith('/jw/')) {
+        return http.Response.bytes(utf8.encode(_listHtml('777', '教务通知')), 200);
+      }
+      // 其他来源挂死：永不返回。
+      await Completer<void>().future;
+      return http.Response('never', 200);
+    });
+    final sw = Stopwatch()..start();
+    final result = await fetchAllNotices(
+      [NoticeSources.byId('jw'), NoticeSources.byId('jfx')],
+      client: client,
+      totalTimeout: const Duration(milliseconds: 400),
+    );
+    sw.stop();
+    expect(sw.elapsed, lessThan(const Duration(seconds: 5)));
+    expect(result.timedOut, isTrue);
+    expect(result.cancelled, isFalse);
+    expect(result.items.map((e) => e.title), contains('教务通知'));
+    expect(result.failures, 1);
+    expect(result.results.last.error?.kind, NoticeErrorKind.timeout);
+    expect(result.doneColumns, lessThan(result.totalColumns));
+  });
+
+  test('取消令牌立即结束更新并标记 cancelled', () async {
+    final client = MockClient((request) async {
+      await Completer<void>().future;
+      return http.Response('never', 200);
+    });
+    final token = NoticeCancelToken();
+    final future = fetchAllNotices(
+      [NoticeSources.byId('jw')],
+      client: client,
+      cancelToken: token,
+      totalTimeout: const Duration(seconds: 30),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    token.cancel();
+    final result = await future.timeout(const Duration(seconds: 5));
+    expect(result.cancelled, isTrue);
+    expect(result.timedOut, isFalse);
+    expect(result.failures, 1);
+    expect(result.results.single.error?.kind, NoticeErrorKind.cancelled);
+  });
+
+  test('进度回调逐栏目递增到总数', () async {
+    final client = MockClient(
+      (request) async =>
+          http.Response.bytes(utf8.encode(_listHtml('777', '通知')), 200),
+    );
+    final progress = <(int, int)>[];
+    final result = await fetchAllNotices(
+      [NoticeSources.byId('jw'), NoticeSources.byId('jfx')],
+      client: client,
+      onProgress: (done, total) => progress.add((done, total)),
+    );
+    expect(result.totalColumns, 3);
+    expect(progress.map((e) => e.$1), [1, 2, 3]);
+    expect(progress.every((e) => e.$2 == 3), isTrue);
+  });
+
+  test('HTTP 错误不重试，超时才重试', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      return http.Response('err', 503);
+    });
+    final single = NoticeSource(
+      id: 'jfx',
+      name: '经济与法学系',
+      columns: [NoticeSources.byId('jfx').columns.first],
+    );
+    await expectLater(
+      fetchNotices(single, client: client),
+      throwsA(isA<NoticeFetchException>()),
+    );
+    expect(calls, 1);
   });
 }

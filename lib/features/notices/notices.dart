@@ -7,8 +7,7 @@ import 'package:http/http.dart' as http;
 /// 只保留 2026 年 12 月起的通知，更早的不显示、不缓存（用户要求）。
 final noticeCutoff = DateTime(2026, 12, 1);
 
-bool noticeKept(DateTime? date) =>
-    date == null || !date.isBefore(noticeCutoff);
+bool noticeKept(DateTime? date) => date == null || !date.isBefore(noticeCutoff);
 
 /// 通知栏目（一个来源可有多个栏目，如教务部教学公告+教学动态）。
 class NoticeColumn {
@@ -152,7 +151,10 @@ class NoticeItem {
 
 String _absUrl(String href) {
   if (href.startsWith('http://') || href.startsWith('https://')) {
-    return href.replaceFirst('http://cuc.fjnu.edu.cn', 'https://cuc.fjnu.edu.cn');
+    return href.replaceFirst(
+      'http://cuc.fjnu.edu.cn',
+      'https://cuc.fjnu.edu.cn',
+    );
   }
   return 'https://cuc.fjnu.edu.cn${href.startsWith('/') ? '' : '/'}$href';
 }
@@ -304,8 +306,8 @@ NoticeBody parseNoticeBody(String html) {
     final href = m.group(2)!;
     var name = _cleanText(m.group(4)!.replaceAll(RegExp(r'<[^>]+>'), ''));
     if (name.isEmpty) {
-      name = sudyTitle.firstMatch('${m.group(1)} ${m.group(3)}')?.group(1) ??
-          '';
+      name =
+          sudyTitle.firstMatch('${m.group(1)} ${m.group(3)}')?.group(1) ?? '';
     }
     if (name.isEmpty) continue;
     final isFile =
@@ -353,14 +355,28 @@ const _ua =
     'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 '
     '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
-/// 单请求超时。官网实测每页约 1.5–2.3 秒（2026-12-21），手机网络
-/// 加 DNS/TLS 后 10 秒不够用，放宽到 20 秒并失败重试一次。
-const noticeRequestTimeout = Duration(seconds: 20);
+/// 单请求超时。官网实测每页约 1.5–2.3 秒（2026-12-21），12 秒
+/// 足够慢网络；此前 20 秒+重试、12 栏目 3 并行最坏要等约 160 秒，
+/// 用户以为卡死。超时/连接失败才重试一次，另有全程总闸兜底。
+const noticeRequestTimeout = Duration(seconds: 12);
+
+/// 一次更新全程总超时：到点结束并显示已更新到的部分，状态必复位。
+const noticeUpdateTimeout = Duration(seconds: 60);
 
 /// 同时最多 3 个栏目请求，避免多来源全并行压垮站点/手机网络。
 const noticeMaxConcurrent = 3;
 
-enum NoticeErrorKind { timeout, connect, http, unknown }
+/// 更新取消令牌：点「取消」或切来源时取消正在进行的抓取。
+class NoticeCancelToken {
+  final _done = Completer<void>();
+  bool get isCancelled => _done.isCompleted;
+  Future<void> get whenCancelled => _done.future;
+  void cancel() {
+    if (!_done.isCompleted) _done.complete();
+  }
+}
+
+enum NoticeErrorKind { timeout, connect, http, cancelled, unknown }
 
 /// 带分类的抓取错误，提示里能看出是超时、连不上还是官网返回错误码。
 class NoticeFetchException implements Exception {
@@ -376,35 +392,53 @@ NoticeFetchException classifyNoticeError(Object error) {
   if (error is NoticeFetchException) return error;
   final text = error.toString();
   if (text.contains('TimeoutException')) {
-    return const NoticeFetchException(
-      NoticeErrorKind.timeout,
-      '连接官网超时（网络太慢）',
-    );
+    return const NoticeFetchException(NoticeErrorKind.timeout, '连接官网超时（网络太慢）');
   }
   if (text.contains('SocketException') ||
       text.contains('ClientException') ||
       text.contains('HandshakeException') ||
       text.contains('Connection')) {
-    return const NoticeFetchException(
-      NoticeErrorKind.connect,
-      '连不上官网（检查网络）',
-    );
+    return const NoticeFetchException(NoticeErrorKind.connect, '连不上官网（检查网络）');
   }
   return NoticeFetchException(NoticeErrorKind.unknown, '更新失败：$text');
 }
 
-/// 简单信号量：限流并行。
+const _cancelledError = NoticeFetchException(
+  NoticeErrorKind.cancelled,
+  '已取消更新',
+);
+
+/// 简单信号量：限流并行。排队等待时被取消立即退出，不占名额。
 class _Semaphore {
   _Semaphore(this.max);
   final int max;
   var _running = 0;
   final _waiters = <Completer<void>>[];
 
-  Future<T> run<T>(Future<T> Function() task) async {
+  Future<T> run<T>(
+    Future<T> Function() task, {
+    NoticeCancelToken? cancelToken,
+  }) async {
+    if (cancelToken?.isCancelled ?? false) throw _cancelledError;
     if (_running >= max) {
       final waiter = Completer<void>();
       _waiters.add(waiter);
-      await waiter.future;
+      try {
+        await Future.any([
+          waiter.future,
+          if (cancelToken != null)
+            cancelToken.whenCancelled.then<void>((_) {
+              throw _cancelledError;
+            }),
+        ]);
+      } catch (_) {
+        _waiters.remove(waiter);
+        // 恰好被放行又取消：把名额转给下一个排队者，避免名额泄漏。
+        if (waiter.isCompleted && _waiters.isNotEmpty) {
+          _waiters.removeAt(0).complete();
+        }
+        rethrow;
+      }
     }
     _running++;
     try {
@@ -419,15 +453,15 @@ class _Semaphore {
 /// 抓取上下文：全程共用一个连接（复用 TLS）、限流、Cookie 复用。
 /// 实测官网不带 Cookie 也能抓，但会 Set-Cookie，带上更像正常浏览器。
 class _FetchContext {
-  _FetchContext(this.client);
+  _FetchContext(this.client, {this.cancelToken});
   final http.Client client;
+  final NoticeCancelToken? cancelToken;
   final semaphore = _Semaphore(noticeMaxConcurrent);
   final cookies = <String, String>{};
 
   Map<String, String> headers(String referer) => {
     'User-Agent': _ua,
-    'Accept':
-        'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Accept-Language': 'zh-CN,zh;q=0.9',
     'Referer': referer,
     if (cookies.isNotEmpty)
@@ -445,16 +479,21 @@ class _FetchContext {
   }
 }
 
-Future<String> _getOnce(
-  _FetchContext ctx,
-  String url,
-  String referer,
-) async {
+Future<String> _getOnce(_FetchContext ctx, String url, String referer) async {
+  if (ctx.cancelToken?.isCancelled ?? false) throw _cancelledError;
   final http.Response response;
   try {
-    response = await ctx.client
+    final request = ctx.client
         .get(Uri.parse(url), headers: ctx.headers(referer))
         .timeout(noticeRequestTimeout);
+    response = ctx.cancelToken == null
+        ? await request
+        : await Future.any([
+            request,
+            ctx.cancelToken!.whenCancelled.then<http.Response>((_) {
+              throw _cancelledError;
+            }),
+          ]);
   } catch (e) {
     throw classifyNoticeError(e);
   }
@@ -469,17 +508,26 @@ Future<String> _getOnce(
   return utf8.decode(response.bodyBytes, allowMalformed: true);
 }
 
-/// 失败自动重试 1 次（4xx 不重试，重试也没用）。
+/// 失败自动重试 1 次，只对超时/连接失败（HTTP 错误与取消不重试）。
 Future<String> _get(_FetchContext ctx, String url, String referer) async {
   try {
     return await _getOnce(ctx, url, referer);
   } on NoticeFetchException catch (e) {
-    if (e.kind == NoticeErrorKind.http &&
-        (e.statusCode ?? 0) >= 400 &&
-        (e.statusCode ?? 0) < 500) {
+    if (e.kind != NoticeErrorKind.timeout &&
+        e.kind != NoticeErrorKind.connect) {
       rethrow;
     }
-    await Future<void>.delayed(const Duration(milliseconds: 800));
+    final delay = Future<void>.delayed(const Duration(milliseconds: 800));
+    if (ctx.cancelToken != null) {
+      await Future.any([
+        delay,
+        ctx.cancelToken!.whenCancelled.then<void>((_) {
+          throw _cancelledError;
+        }),
+      ]);
+    } else {
+      await delay;
+    }
     return _getOnce(ctx, url, referer);
   }
 }
@@ -503,6 +551,7 @@ class NoticeSourceResult {
 }
 
 /// 独立函数跑 isolate，避免闭包捕获含 Completer 的抓取上下文导致发送失败。
+/// 解析加 5 秒超时：isolate 万一不返回也不能让更新永远「更新中」。
 Future<List<NoticeItem>> _parseSourceInIsolate(
   NoticeSource source,
   List<(NoticeColumn, String)> pages,
@@ -512,71 +561,155 @@ Future<List<NoticeItem>> _parseSourceInIsolate(
     all.addAll(parseNoticeList(html, source, col));
   }
   return sortNotices(all);
-});
+}).timeout(const Duration(seconds: 5));
 
-Future<NoticeSourceResult> _fetchSource(
-  _FetchContext ctx,
-  NoticeSource source,
-) async {
-  final pages = await Future.wait(
-    source.columns.map(
-      (col) => ctx.semaphore.run(() async {
-        try {
-          return (col, await _get(ctx, col.listUrl, _refererFor(source)), null);
-        } on NoticeFetchException catch (e) {
-          return (col, null, e);
-        }
-      }),
-    ),
-  );
-  final errors = [for (final p in pages) if (p.$3 != null) p.$3!];
-  if (errors.length == pages.length) {
-    return NoticeSourceResult(
-      source: source,
-      items: const [],
-      error: errors.first,
-    );
-  }
-  final items = await _parseSourceInIsolate(source, [
-    for (final (col, html, _) in pages)
-      if (html != null) (col, html),
-  ]);
-  return NoticeSourceResult(source: source, items: items);
-}
+typedef _ColumnOutcome = ({
+  NoticeColumn column,
+  String? html,
+  NoticeFetchException? error,
+});
 
 /// 后台抓取一个来源的全部栏目并合并；全部栏目失败抛带分类的错误。
 Future<List<NoticeItem>> fetchNotices(
   NoticeSource source, {
   http.Client? client,
+  NoticeCancelToken? cancelToken,
+  Duration totalTimeout = noticeUpdateTimeout,
+  void Function(int done, int total)? onProgress,
 }) async {
-  final own = client == null;
-  final ctx = _FetchContext(client ?? http.Client());
-  try {
-    final result = await _fetchSource(ctx, source);
-    if (!result.ok) throw result.error!;
-    return result.items;
-  } finally {
-    if (own) ctx.client.close();
-  }
+  final result = await fetchAllNotices(
+    [source],
+    client: client,
+    cancelToken: cancelToken,
+    totalTimeout: totalTimeout,
+    onProgress: onProgress,
+  );
+  final r = result.results.single;
+  if (!r.ok) throw r.error!;
+  return r.items;
 }
 
 /// 后台抓取多个来源：共用连接、限流并行、部分成功保留成功来源数据。
-/// 返回合并列表、按来源结果（写缓存/保留旧缓存用）与错误摘要。
+///
+/// 全程有总超时（默认 60 秒）与取消：到点/取消立即结束，返回已抓到
+/// 的部分，未完成的来源记为超时/取消错误，不会无限「更新中」。
+/// [onProgress] 每完成一个栏目回调一次（已完成数, 栏目总数），
+/// 列表仍由调用方在全部结束后一次性刷新。
 Future<
   ({
     List<NoticeItem> items,
     List<NoticeSourceResult> results,
     int failures,
     String? errorSummary,
+    bool timedOut,
+    bool cancelled,
+    int doneColumns,
+    int totalColumns,
   })
 >
-fetchAllNotices(List<NoticeSource> sources, {http.Client? client}) async {
+fetchAllNotices(
+  List<NoticeSource> sources, {
+  http.Client? client,
+  NoticeCancelToken? cancelToken,
+  Duration totalTimeout = noticeUpdateTimeout,
+  void Function(int done, int total)? onProgress,
+}) async {
   final own = client == null;
-  final ctx = _FetchContext(client ?? http.Client());
+  final ctx = _FetchContext(client ?? http.Client(), cancelToken: cancelToken);
+  final totalColumns = sources.fold<int>(0, (n, s) => n + s.columns.length);
+  var doneColumns = 0;
+  var finished = false;
+  final outcomes = <String, List<_ColumnOutcome>>{
+    for (final s in sources) s.id: [],
+  };
   try {
-    final results = await Future.wait(
-      sources.map((s) => _fetchSource(ctx, s)),
+    final tasks = <Future<void>>[
+      for (final source in sources)
+        for (final col in source.columns)
+          () async {
+            _ColumnOutcome outcome;
+            try {
+              final html = await ctx.semaphore.run(
+                () => _get(ctx, col.listUrl, _refererFor(source)),
+                cancelToken: cancelToken,
+              );
+              outcome = (column: col, html: html, error: null);
+            } on NoticeFetchException catch (e) {
+              outcome = (column: col, html: null, error: e);
+            } catch (e) {
+              outcome = (
+                column: col,
+                html: null,
+                error: classifyNoticeError(e),
+              );
+            }
+            outcomes[source.id]!.add(outcome);
+            doneColumns++;
+            if (!finished) onProgress?.call(doneColumns, totalColumns);
+          }(),
+    ];
+    var timedOut = false;
+    final stop = Completer<void>();
+    final timer = Timer(totalTimeout, () {
+      timedOut = true;
+      if (!stop.isCompleted) stop.complete();
+    });
+    unawaited(
+      cancelToken?.whenCancelled.then((_) {
+            if (!stop.isCompleted) stop.complete();
+          }) ??
+          Future<void>.value(),
     );
+    await Future.any([Future.wait(tasks), stop.future]);
+    timer.cancel();
+    finished = true;
+    final cancelled = cancelToken?.isCancelled ?? false;
+    // 只用已完成的栏目组装结果；未完成的来源记超时/取消，部分成功照常显示。
+    final results = <NoticeSourceResult>[];
+    for (final source in sources) {
+      final done = outcomes[source.id]!;
+      final pages = [
+        for (final o in done)
+          if (o.html != null) (o.column, o.html!),
+      ];
+      if (pages.isNotEmpty) {
+        try {
+          final items = await _parseSourceInIsolate(source, pages);
+          results.add(NoticeSourceResult(source: source, items: items));
+          continue;
+        } catch (_) {
+          results.add(
+            NoticeSourceResult(
+              source: source,
+              items: const [],
+              error: const NoticeFetchException(
+                NoticeErrorKind.unknown,
+                '通知解析超时',
+              ),
+            ),
+          );
+          continue;
+        }
+      }
+      final errors = [
+        for (final o in done)
+          if (o.error != null) o.error!,
+      ];
+      final incomplete = done.length < source.columns.length;
+      results.add(
+        NoticeSourceResult(
+          source: source,
+          items: const [],
+          error: cancelled
+              ? _cancelledError
+              : timedOut && incomplete
+              ? const NoticeFetchException(NoticeErrorKind.timeout, '更新超时')
+              : errors.isNotEmpty
+              ? errors.first
+              : const NoticeFetchException(NoticeErrorKind.unknown, '更新失败'),
+        ),
+      );
+    }
     final merged = sortNotices([for (final r in results) ...r.items]);
     final failed = results.where((r) => !r.ok).toList();
     return (
@@ -586,8 +719,14 @@ fetchAllNotices(List<NoticeSource> sources, {http.Client? client}) async {
       errorSummary: failed.isEmpty
           ? null
           : failed.map((r) => '${r.source.name}：${r.error!.message}').join('；'),
+      timedOut: timedOut,
+      cancelled: cancelled,
+      doneColumns: doneColumns,
+      totalColumns: totalColumns,
     );
   } finally {
+    finished = true;
+    // 关闭自有连接中止未完成的请求，避免后台继续占网络。
     if (own) ctx.client.close();
   }
 }
@@ -597,7 +736,8 @@ Future<NoticeBody> fetchNoticeBody(String url, {http.Client? client}) async {
   final ctx = _FetchContext(client ?? http.Client());
   try {
     final html = await _get(ctx, url, 'https://cuc.fjnu.edu.cn/');
-    return await Isolate.run(() => parseNoticeBody(html));
+    return await Isolate.run(() => parseNoticeBody(html))
+        .timeout(const Duration(seconds: 10));
   } finally {
     if (own) ctx.client.close();
   }
