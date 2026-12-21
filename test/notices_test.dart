@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:newclass/features/notices/notice_seed.dart';
 import 'package:newclass/features/notices/notices.dart';
 import 'package:newclass/features/notices/notices_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -263,4 +264,39 @@ void fetchTests() {
     );
     expect(calls, 1);
   });
+  test('真实官网列表结构解析（2026-12-21 实测样本）', () {
+    const html = """
+<li><span class="link">【教学公告】</span><a href='/jw/2026/1221/c777a47034/page.htm' target='_blank' title='2026-2027学年第二学期2026级大学体育网上选课通知'>2026-2027学年第二学期2026级大学体育网上选课通知</a><span>2026-12-21</span></li>
+<li><span class="link">【教学公告】</span><a href='/jw/2026/1124/c777a46000/page.htm' target='_blank' title='11月旧通知'>11月旧通知</a><span>2026-11-24</span></li>
+""";
+    final items = parseNoticeList(html, NoticeSources.byId('jw'));
+    expect(items.length, 1);
+    expect(items.first.date, DateTime(2026, 12, 21));
+    expect(items.first.title, contains('体育网上选课'));
+  });
+
+  test('内置种子非空且全为12月起', () {
+    expect(noticeSeed, isNotEmpty);
+    expect(noticeSeed.every((e) => noticeKept(e.date)), isTrue);
+    expect(noticeSeed.any((e) => e.sourceId == 'jw'), isTrue);
+  });
+
+  test('https失败降级http重试', () async {
+    final urls = <String>[];
+    final client = MockClient((request) async {
+      urls.add(request.url.toString());
+      if (request.url.scheme == 'https') {
+        throw http.ClientException('tls boom');
+      }
+      return http.Response(
+        "<li><a href='/jw/2026/1221/c777a47034/page.htm' title='选课通知'>选课通知</a><span>2026-12-21</span></li>",
+        200,
+        headers: {'content-type': 'text/html; charset=utf-8'},
+      );
+    });
+    final items = await fetchNotices(NoticeSources.byId('jw'), client: client);
+    expect(items, isNotEmpty);
+    expect(urls.any((u) => u.startsWith('http://cuc.fjnu.edu.cn')), isTrue);
+  });
+
 }

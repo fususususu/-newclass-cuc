@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'notice_seed.dart';
 import 'notices.dart';
 
 /// 缓存 JSON 解码+排序放 isolate，进页面/切来源不卡主线程。
@@ -55,6 +56,9 @@ class _NoticesScreenState extends State<NoticesScreen> {
   List<NoticeItem> _items = const [];
   bool _loading = true;
   String? _error;
+
+  /// 上次更新诊断：栏目成功数/解析条数/显示条数，截图即可定位。
+  String? _diag;
   DateTime? _cachedAt;
   NoticeCancelToken? _cancelToken;
   int _loadGen = 0;
@@ -103,7 +107,19 @@ class _NoticesScreenState extends State<NoticesScreen> {
       for (final source in _activeSources)
         ?prefs.getString('notices.cache.${source.id}'),
     ];
-    if (raws.isEmpty) return;
+    if (raws.isEmpty) {
+      // 无缓存先显示内置种子（官网 12 月通知快照），页面永不空白；
+      // 网络更新成功后会被真实数据覆盖。
+      final activeIds = _activeSources.map((s) => s.id).toSet();
+      final seed = sortNotices([
+        for (final e in noticeSeed)
+          if (activeIds.contains(e.sourceId)) e,
+      ]);
+      if (seed.isNotEmpty && mounted && token == _cacheToken) {
+        setState(() => _items = seed);
+      }
+      return;
+    }
     final decoded = await Isolate.run(() => _decodeNoticeCache(raws));
     // 期间已切来源/已拿到网络数据则丢弃过期缓存结果。
     if (!mounted || token != _cacheToken) return;
@@ -152,6 +168,18 @@ class _NoticesScreenState extends State<NoticesScreen> {
             });
           }
         },
+        // 每完成一个栏目立即合并显示，不等全部抓完。
+        onColumnItems: (source, items) {
+          if (!mounted || gen != _loadGen || items.isEmpty) return;
+          final merged = sortNotices([
+            for (final e in _items)
+              if (!(e.sourceId == source.id &&
+                  items.any((n) => n.columnName == e.columnName)))
+                e,
+            ...items,
+          ]);
+          setState(() => _items = merged);
+        },
       );
       if (!mounted || gen != _loadGen) {
         return (added: -1, cancelled: true, timedOut: result.timedOut);
@@ -185,7 +213,12 @@ class _NoticesScreenState extends State<NoticesScreen> {
       final added = result.items.where((e) => !before.contains(e.id)).length;
       final allFailed = result.failures == sources.length;
       setState(() {
-        _items = display;
+        // 结果为空不清空已有列表（种子/缓存），避免越更新越空白。
+        if (display.isNotEmpty) _items = display;
+        _diag =
+            '诊断：栏目 ${result.doneColumns}/${result.totalColumns} 完成 · '
+            '解析 ${result.items.length} 条 · 显示 ${display.length} 条 · '
+            '失败来源 ${result.failures} 个';
         if (!allFailed) _cachedAt = DateTime.now();
         _error = result.cancelled
             ? '已取消更新，显示已有通知'
@@ -419,6 +452,16 @@ class _NoticesScreenState extends State<NoticesScreen> {
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text('后台抓取完成后自动刷新，最长 60 秒，可点取消'),
+            ),
+          if (_diag != null && !_loading)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                _diag!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.outline,
+                ),
+              ),
             ),
           if (_error != null)
             Padding(

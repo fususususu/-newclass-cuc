@@ -509,6 +509,8 @@ Future<String> _getOnce(_FetchContext ctx, String url, String referer) async {
 }
 
 /// 失败自动重试 1 次，只对超时/连接失败（HTTP 错误与取消不重试）。
+/// https 连不上时降级 http 再试：官网 http 可用且 App 已放行
+/// fjnu.edu.cn 明文，手机网络 TLS 握手失败时这是有效兜底。
 Future<String> _get(_FetchContext ctx, String url, String referer) async {
   try {
     return await _getOnce(ctx, url, referer);
@@ -528,7 +530,10 @@ Future<String> _get(_FetchContext ctx, String url, String referer) async {
     } else {
       await delay;
     }
-    return _getOnce(ctx, url, referer);
+    final fallback = url.startsWith('https://cuc.fjnu.edu.cn')
+        ? url.replaceFirst('https://', 'http://')
+        : url;
+    return _getOnce(ctx, fallback, referer);
   }
 }
 
@@ -613,6 +618,10 @@ fetchAllNotices(
   NoticeCancelToken? cancelToken,
   Duration totalTimeout = noticeUpdateTimeout,
   void Function(int done, int total)? onProgress,
+
+  /// 每完成一个栏目立即回调该栏目解析出的条目，前台先显示已到的，
+  /// 不等全部栏目抓完（官网慢时不再长时间空白加载）。
+  void Function(NoticeSource source, List<NoticeItem> items)? onColumnItems,
 }) async {
   final own = client == null;
   final ctx = _FetchContext(client ?? http.Client(), cancelToken: cancelToken);
@@ -645,7 +654,21 @@ fetchAllNotices(
             }
             outcomes[source.id]!.add(outcome);
             doneColumns++;
-            if (!finished) onProgress?.call(doneColumns, totalColumns);
+            if (!finished) {
+              onProgress?.call(doneColumns, totalColumns);
+              if (outcome.html != null && onColumnItems != null) {
+                try {
+                  final items = parseNoticeList(
+                    outcome.html!,
+                    source,
+                    outcome.column,
+                  );
+                  onColumnItems(source, items);
+                } catch (_) {
+                  // 流式显示失败不影响最终合并结果。
+                }
+              }
+            }
           }(),
     ];
     var timedOut = false;
