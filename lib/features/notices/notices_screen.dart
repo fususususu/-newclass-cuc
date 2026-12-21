@@ -66,7 +66,8 @@ class _NoticesScreenState extends State<NoticesScreen> {
           latest = at;
         }
         for (final e in decoded['items'] as List? ?? const []) {
-          items.add(NoticeItem.fromJson(e as Map<String, dynamic>));
+          final item = NoticeItem.fromJson(e as Map<String, dynamic>);
+          if (noticeKept(item.date)) items.add(item);
         }
       } catch (_) {
         // 缓存损坏忽略，等网络刷新。
@@ -81,64 +82,73 @@ class _NoticesScreenState extends State<NoticesScreen> {
     });
   }
 
-  Future<void> _load() async {
+  /// 后台抓取全部来源，完成后一次性刷新列表；前台只显示缓存+「更新中…」。
+  /// 返回新增条数（失败返回 -1）。
+  Future<int> _load() async {
+    if (_loading && _items.isNotEmpty) return -1;
     _showCache();
+    final before = _items.map((e) => e.id).toSet();
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final results = await Future.wait(
-        _activeSources.map((s) async {
-          try {
-            return (s, await fetchNotices(s), null);
-          } catch (e) {
-            return (s, const <NoticeItem>[], e);
-          }
-        }),
-      );
-      if (!mounted) return;
+      final result = await fetchAllNotices(_activeSources);
+      if (!mounted) return -1;
       final prefs = _prefs;
-      final items = <NoticeItem>[];
-      var failures = 0;
-      for (final (source, list, error) in results) {
-        if (error != null) {
-          failures++;
-          continue;
-        }
-        items.addAll(list);
+      // 按来源写缓存（已过滤 12 月前），旧缓存直接覆盖清理。
+      for (final source in _activeSources) {
+        final mine = result.items.where((e) => e.sourceId == source.id);
+        if (mine.isEmpty && result.failures > 0) continue;
         await prefs?.setString(
           'notices.cache.${source.id}',
           jsonEncode({
             'at': DateTime.now().toIso8601String(),
-            'items': list.map((e) => e.toJson()).toList(),
+            'items': mine.map((e) => e.toJson()).toList(),
           }),
         );
       }
-      items.sort((a, b) => (b.date ?? DateTime(2000)).compareTo(
-        a.date ?? DateTime(2000),
-      ));
+      final added = result.items.where((e) => !before.contains(e.id)).length;
       setState(() {
         _loading = false;
-        if (items.isNotEmpty) {
-          _items = items;
+        if (result.items.isNotEmpty || result.failures == 0) {
+          _items = result.items;
           _cachedAt = DateTime.now();
         }
-        if (failures == results.length) {
+        if (result.failures == _activeSources.length) {
           _error = _items.isEmpty
-              ? '官网暂时打不开，检查网络后下拉重试'
-              : '刷新失败，显示的是上次缓存';
-        } else if (failures > 0) {
-          _error = '有 $failures 个来源刷新失败，其余已更新';
+              ? '官网暂时打不开，检查网络后点「立即更新」重试'
+              : '更新失败，显示的是上次缓存';
+        } else if (result.failures > 0) {
+          _error = '有 ${result.failures} 个来源更新失败，其余已更新';
         }
       });
+      return result.failures == _activeSources.length ? -1 : added;
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted) return -1;
       setState(() {
         _loading = false;
-        _error = _items.isEmpty ? '官网暂时打不开，检查网络后下拉重试' : '刷新失败，显示的是上次缓存';
+        _error = _items.isEmpty ? '官网暂时打不开，检查网络后点「立即更新」重试' : '更新失败，显示的是上次缓存';
       });
+      return -1;
     }
+  }
+
+  Future<void> _updateNow() async {
+    if (_loading) return;
+    final added = await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          added < 0
+              ? '更新失败，请检查网络后重试'
+              : added == 0
+              ? '已是最新，没有新通知'
+              : '更新完成，新增 $added 条通知',
+        ),
+      ),
+    );
   }
 
   Future<void> _select(String id) async {
@@ -275,6 +285,31 @@ class _NoticesScreenState extends State<NoticesScreen> {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _loading ? null : _updateNow,
+                    icon: _loading
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh_rounded),
+                    label: Text(_loading ? '更新中…' : '立即更新'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_loading && _items.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('更新中…后台抓取完成后自动刷新'),
+            ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
@@ -301,7 +336,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
             child: RefreshIndicator(
               onRefresh: _load,
               child: _loading && _items.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: Text('更新中…'))
                   : _items.isEmpty
                   ? ListView(
                       children: const [
@@ -352,7 +387,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
                             ),
                           ),
                           subtitle: Text(
-                            '${source.name} · ${source.columnName} · ${_dateText(item.date)}',
+                            '${source.name} · ${item.columnName.isEmpty ? source.columnName : item.columnName} · ${_dateText(item.date)}',
                           ),
                           trailing: const Icon(
                             Icons.chevron_right_rounded,
@@ -405,23 +440,12 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
             );
           }
           final body = snapshot.data!;
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            children: [
-              Text(
-                widget.item.title,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+          final blocks = <Widget>[
+            if (body.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text('这条通知正文在官网以附件/链接形式发布，请查看下方附件或原文链接。'),
               ),
-              const SizedBox(height: 8),
-              Text(
-                '${source.name} · ${source.columnName}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.outline,
-                ),
-              ),
-              const SizedBox(height: 16),
               for (final p in body.paragraphs)
                 if (p != widget.item.title)
                   Padding(
@@ -436,6 +460,7 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Image.network(
                     image,
+                    cacheWidth: 1080,
                     fit: BoxFit.contain,
                     errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
@@ -451,6 +476,17 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
                     subtitle: SelectableText(entry.value),
                   ),
               ],
+              if (body.links.isNotEmpty) ...[
+                const Divider(),
+                Text('相关链接', style: theme.textTheme.titleMedium),
+                for (final entry in body.links.entries)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.link_rounded),
+                    title: Text(entry.key),
+                    subtitle: SelectableText(entry.value),
+                  ),
+              ],
               const SizedBox(height: 16),
               SelectableText(
                 '原文：${widget.item.url}',
@@ -458,7 +494,33 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
                   color: theme.colorScheme.outline,
                 ),
               ),
-            ],
+          ];
+          return ListView.builder(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            itemCount: blocks.length + 3,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Text(
+                  widget.item.title,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                );
+              }
+              if (index == 1) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 16),
+                  child: Text(
+                    '${source.name} · ${widget.item.columnName.isEmpty ? source.columnName : widget.item.columnName}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.outline,
+                    ),
+                  ),
+                );
+              }
+              if (index == 2) return const SizedBox.shrink();
+              return blocks[index - 3];
+            },
           );
         },
       ),

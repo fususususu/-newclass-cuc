@@ -60,4 +60,27 @@ void main() {
     expect(body.images, ['https://cuc.fjnu.edu.cn/_upload/article/images/a.jpg']);
     expect(body.attachments.keys, ['安排表.xls']);
   });
+
+  test('教务部含教学公告与教学动态，12月前通知过滤', () {
+    final jw = NoticeSources.byId('jw');
+    expect(jw.columns.map((c) => c.name), ['教学公告', '教学动态']);
+    const html = """
+<a href='/jw/2026/1216/c777a1/page.htm' title='12月通知'>x</a><span>2026-12-16</span>
+<a href='/jw/2026/1124/c777a2/page.htm' title='11月通知'>x</a><span>2026-11-24</span>
+""";
+    final items = parseNoticeList(html, jw, jw.columns.first);
+    expect(items.map((e) => e.title), ['12月通知']);
+    expect(items.single.columnName, '教学公告');
+  });
+
+  test('附件型正文：sudyfile 标题与页脚截断', () {
+    const html = """
+<div class='wp_articlecontent'><p>请点击附件</p>
+<a href="/_upload/article/files/a/b.xls" sudyfile-attr="{'title':'考试安排表.xls'}"><span></span></a></div>
+<!--End||Container--><footer>教育部 闽ICP备05000146号</footer>""";
+    final body = parseNoticeBody(html);
+    expect(body.paragraphs, contains('请点击附件'));
+    expect(body.paragraphs.join(), isNot(contains('教育部')));
+    expect(body.attachments.keys, ['考试安排表.xls']);
+  });
 }
