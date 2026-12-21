@@ -10,7 +10,7 @@ import 'calendar_data.dart';
 import 'official_calendar.dart';
 
 // TODO(待配置): 协和版校历数据源尚未建立，远程更新已禁用，
-  // 不再拉取原校 calendar-data。建好协和校历 feed 后填回 URL。
+// 不再拉取原校 calendar-data。建好协和校历 feed 后填回 URL。
 const _feedUrl = '';
 
 Future<String> _download() async {
@@ -59,6 +59,20 @@ class CalendarStore extends ChangeNotifier {
     builtInYear['year'] as int: CalendarYear.read(builtInYear),
   };
   List<CalendarEvent> _custom = [];
+  // 排序后的全量事件缓存：build 里反复 events() 不再重复合并+排序。
+  List<CalendarEvent>? _eventsCache;
+  int _revision = 0;
+
+  /// 数据版本：页面据此 memoize 分组结果，版本不变不重算。
+  int get revision => _revision;
+
+  @override
+  void notifyListeners() {
+    _revision++;
+    _eventsCache = null;
+    super.notifyListeners();
+  }
+
   DateTime? updated;
   bool failed = false;
   OfficialCalendarResult? official;
@@ -85,19 +99,18 @@ class CalendarStore extends ChangeNotifier {
       .any((event) => event.kind == EventKind.vacation && event.active(day));
 
   List<CalendarEvent> events(DateTime day, {bool includePast = false}) {
-    final result = [
-      for (final year in years.values) ...year.events,
-      ..._custom,
+    final all = _eventsCache ??=
+        [for (final year in years.values) ...year.events, ..._custom]
+          ..sort((a, b) {
+            final order = a.date.compareTo(b.date);
+            if (order != 0) return order;
+            return b.kind.index.compareTo(a.kind.index);
+          });
+    if (includePast) return all;
+    return [
+      for (final event in all)
+        if (daysBetween(day, event.end) >= 0) event,
     ];
-    if (!includePast) {
-      result.removeWhere((event) => daysBetween(day, event.end) < 0);
-    }
-    result.sort((a, b) {
-      final order = a.date.compareTo(b.date);
-      if (order != 0) return order;
-      return b.kind.index.compareTo(a.kind.index);
-    });
-    return result;
   }
 
   void _apply(CalendarFeed feed) {

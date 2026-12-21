@@ -130,6 +130,35 @@ class CalendarPage extends StatefulWidget {
 
 class _CalendarPageState extends State<CalendarPage> {
   bool _busy = false;
+  // 分组结果 memoize：store 版本或日期不变时 build 不重算。
+  int _memoRevision = -1;
+  DateTime? _memoDay;
+  Map<EventKind, List<CalendarEvent>> _grouped = const {};
+  List<CalendarEvent> _past = const [];
+  CalendarEvent? _vacation;
+  CalendarEvent? _opening;
+
+  void _memoize(DateTime today) {
+    if (_memoRevision == _calendar.revision && _memoDay == today) return;
+    _memoRevision = _calendar.revision;
+    _memoDay = today;
+    final all = _calendar.events(today, includePast: true);
+    final grouped = <EventKind, List<CalendarEvent>>{};
+    final past = <CalendarEvent>[];
+    for (final e in all) {
+      if (e.end.isBefore(today)) {
+        past.add(e);
+      } else {
+        grouped.putIfAbsent(e.kind, () => []).add(e);
+      }
+    }
+    _grouped = grouped;
+    _past = past.reversed.toList();
+    _vacation = grouped[EventKind.vacation]
+        ?.where((e) => e.active(today))
+        .firstOrNull;
+    _opening = grouped[EventKind.opening]?.firstOrNull;
+  }
 
   @override
   void initState() {
@@ -158,11 +187,7 @@ class _CalendarPageState extends State<CalendarPage> {
       if (termStart != null && mounted) {
         await context.read<SettingsStore>().applyOfficialTermStart(termStart);
       }
-      _notice(
-        _calendar.official != null
-            ? '已从协和官网更新校历'
-            : '官网暂未更新到，继续使用本地校历',
-      );
+      _notice(_calendar.official != null ? '已从协和官网更新校历' : '官网暂未更新到，继续使用本地校历');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -225,27 +250,20 @@ class _CalendarPageState extends State<CalendarPage> {
         builder: (context, _) {
           final now = DateTime.now();
           final today = localDay(now);
-          final all = _calendar.events(today, includePast: true);
-          final active = all.where((e) => !e.end.isBefore(today));
-          final past = all
-              .where((e) => e.end.isBefore(today))
-              .toList()
-              .reversed;
+          _memoize(today);
+          final past = _past;
           final theme = Theme.of(context);
           // years 为空时（理论上不应发生）页面只展示自定义倒计时。
-          final year = _calendar.years.values
-              .where((year) => !today.isBefore(DateTime(year.year, 9)))
-              .lastOrNull ??
+          final year =
+              _calendar.years.values
+                  .where((year) => !today.isBefore(DateTime(year.year, 9)))
+                  .lastOrNull ??
               _calendar.years.values.firstOrNull;
           final term = (year?.terms ?? const <SchoolTerm>[])
               .where((t) => !today.isBefore(t.start) && !today.isAfter(t.end))
               .firstOrNull;
-          final vacation = active
-              .where((e) => e.kind == EventKind.vacation && e.active(today))
-              .firstOrNull;
-          final opening = active
-              .where((e) => e.kind == EventKind.opening)
-              .firstOrNull;
+          final vacation = _vacation;
+          final opening = _opening;
           final week = term == null
               ? null
               : daysBetween(term.start, today) ~/ 7 + 1;
@@ -304,15 +322,14 @@ class _CalendarPageState extends State<CalendarPage> {
                 ]) ...[
                   SectionLabel(text: label),
                   const SizedBox(height: 6),
-                  if (active.any((e) => kinds.contains(e.kind)))
+                  if (kinds.any((k) => _grouped[k]?.isNotEmpty ?? false))
                     Card(
                       margin: EdgeInsets.zero,
                       child: Column(
                         children: [
-                          for (final e in active.where(
-                            (e) => kinds.contains(e.kind),
-                          ))
-                            _tile(e, today),
+                          for (final kind in kinds)
+                            for (final e in _grouped[kind] ?? const [])
+                              _tile(e, today),
                         ],
                       ),
                     )

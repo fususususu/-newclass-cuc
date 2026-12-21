@@ -25,9 +25,29 @@ class _RecordsScreenState extends State<RecordsScreen> {
   String? _error;
   List<GradeRecord> _grades = const [];
   List<ExamRecord> _exams = const [];
+  // 统计/倒计时在数据到达时算一次，build 只查表，避免滚动/重建时重复解析。
+  List<GradeSummary> _summaries = const [];
+  List<String> _gradeMetas = const [];
+  List<String> _examMetas = const [];
+  List<String?> _examCountdowns = const [];
+  int _nearestExam = -1;
 
   bool get _isGrades => widget.kind == RecordsKind.grades;
   String get _title => _isGrades ? '成绩查询' : '考试安排';
+
+  static String _gradeMeta(GradeRecord grade) => [
+    if (grade.year.isNotEmpty) grade.year,
+    if (grade.term.isNotEmpty) '第${grade.term}学期',
+    if (grade.nature.isNotEmpty) grade.nature,
+    if (grade.credit.isNotEmpty) '${grade.credit} 学分',
+    if (grade.gradePoint.isNotEmpty) '绩点 ${grade.gradePoint}',
+  ].join(' · ');
+
+  static String _examMeta(ExamRecord exam) => [
+    if (exam.time.isNotEmpty) exam.time,
+    if (exam.place.isNotEmpty) exam.place,
+    if (exam.seat.isNotEmpty) '座位 ${exam.seat}',
+  ].join(' · ');
 
   @override
   void initState() {
@@ -50,9 +70,18 @@ class _RecordsScreenState extends State<RecordsScreen> {
       api = ScheduleApi()..importCookiesJson(raw);
       if (_isGrades) {
         _grades = await api.fetchGrades();
+        _summaries = summarizeGrades(_grades);
+        _gradeMetas = [for (final grade in _grades) _gradeMeta(grade)];
       } else {
         // 排序一次即可，build 不再重复解析考试时间。
-        _exams = sortExams(await api.fetchExams(), widget.now());
+        final now = widget.now();
+        _exams = sortExams(await api.fetchExams(), now);
+        _nearestExam = nearestExamIndex(_exams, now);
+        _examMetas = [for (final exam in _exams) _examMeta(exam)];
+        _examCountdowns = [
+          for (final exam in _exams)
+            examCountdownLabel(parseExamDateTime(exam.time), now),
+        ];
       }
       if ((_isGrades ? _grades.isEmpty : _exams.isEmpty) && mounted) {
         _error =
@@ -130,32 +159,31 @@ class _RecordsScreenState extends State<RecordsScreen> {
       );
     }
     if (_isGrades) {
-      final summaries = summarizeGrades(_grades);
+      final summaries = _summaries;
       return ListView.separated(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         itemCount: _grades.length + summaries.length,
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
           if (index < summaries.length) {
-            return _GradeSummaryCard(summary: summaries[index]);
+            return RepaintBoundary(
+              child: _GradeSummaryCard(summary: summaries[index]),
+            );
           }
-          final grade = _grades[index - summaries.length];
-          final meta = [
-            if (grade.year.isNotEmpty) grade.year,
-            if (grade.term.isNotEmpty) '第${grade.term}学期',
-            if (grade.nature.isNotEmpty) grade.nature,
-            if (grade.credit.isNotEmpty) '${grade.credit} 学分',
-            if (grade.gradePoint.isNotEmpty) '绩点 ${grade.gradePoint}',
-          ].join(' · ');
-          return Card(
-            child: ListTile(
-              title: Text(grade.courseName),
-              subtitle: meta.isEmpty ? null : Text(meta),
-              trailing: Text(
-                grade.score.isEmpty ? '—' : grade.score,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w700,
+          final gradeIndex = index - summaries.length;
+          final grade = _grades[gradeIndex];
+          final meta = _gradeMetas[gradeIndex];
+          return RepaintBoundary(
+            child: Card(
+              child: ListTile(
+                title: Text(grade.courseName),
+                subtitle: meta.isEmpty ? null : Text(meta),
+                trailing: Text(
+                  grade.score.isEmpty ? '—' : grade.score,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
@@ -163,52 +191,51 @@ class _RecordsScreenState extends State<RecordsScreen> {
         },
       );
     }
-    final now = widget.now();
-    final nearest = nearestExamIndex(_exams, now);
+    final nearest = _nearestExam;
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       itemCount: _exams.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final exam = _exams[index];
-        final countdown = examCountdownLabel(parseExamDateTime(exam.time), now);
+        final countdown = _examCountdowns[index];
         final ended = countdown == '已结束';
-        final meta = [
-          if (exam.time.isNotEmpty) exam.time,
-          if (exam.place.isNotEmpty) exam.place,
-          if (exam.seat.isNotEmpty) '座位 ${exam.seat}',
-        ].join(' · ');
+        final meta = _examMetas[index];
         final dim = theme.colorScheme.onSurfaceVariant;
-        return Card(
-          color: index == nearest ? theme.colorScheme.primaryContainer : null,
-          child: ListTile(
-            leading: Icon(
-              Icons.assignment_outlined,
-              color: ended ? dim : theme.colorScheme.primary,
-            ),
-            title: Text(
-              exam.courseName,
-              style: ended ? TextStyle(color: dim) : null,
-            ),
-            subtitle: meta.isEmpty ? null : Text(meta),
-            trailing: countdown == null
-                ? null
-                : Chip(
-                    visualDensity: VisualDensity.compact,
-                    label: Text(
-                      index == nearest && !ended
-                          ? '最近一场 · $countdown'
-                          : countdown,
+        return RepaintBoundary(
+          child: Card(
+            color: index == nearest ? theme.colorScheme.primaryContainer : null,
+            child: ListTile(
+              leading: Icon(
+                Icons.assignment_outlined,
+                color: ended ? dim : theme.colorScheme.primary,
+              ),
+              title: Text(
+                exam.courseName,
+                style: ended ? TextStyle(color: dim) : null,
+              ),
+              subtitle: meta.isEmpty ? null : Text(meta),
+              trailing: countdown == null
+                  ? null
+                  : Chip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(
+                        index == nearest && !ended
+                            ? '最近一场 · $countdown'
+                            : countdown,
+                      ),
+                      labelStyle: theme.textTheme.labelMedium?.copyWith(
+                        color: ended
+                            ? dim
+                            : theme.colorScheme.onPrimaryContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      backgroundColor: ended
+                          ? theme.colorScheme.surfaceContainerHighest
+                          : theme.colorScheme.primaryContainer,
+                      side: BorderSide.none,
                     ),
-                    labelStyle: theme.textTheme.labelMedium?.copyWith(
-                      color: ended ? dim : theme.colorScheme.onPrimaryContainer,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    backgroundColor: ended
-                        ? theme.colorScheme.surfaceContainerHighest
-                        : theme.colorScheme.primaryContainer,
-                    side: BorderSide.none,
-                  ),
+            ),
           ),
         );
       },

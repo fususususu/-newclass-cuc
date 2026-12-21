@@ -1,9 +1,35 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'notices.dart';
+
+/// 缓存 JSON 解码+排序放 isolate，进页面/切来源不卡主线程。
+({List<NoticeItem> items, DateTime? latest}) _decodeNoticeCache(
+  List<String> raws,
+) {
+  final items = <NoticeItem>[];
+  DateTime? latest;
+  for (final raw in raws) {
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final at = DateTime.tryParse(decoded['at'] as String? ?? '');
+      if (at != null && (latest == null || at.isAfter(latest))) latest = at;
+      for (final e in decoded['items'] as List? ?? const []) {
+        final item = NoticeItem.fromJson(e as Map<String, dynamic>);
+        if (noticeKept(item.date)) items.add(item);
+      }
+    } catch (_) {
+      // 缓存损坏忽略，等网络刷新。
+    }
+  }
+  items.sort(
+    (a, b) => (b.date ?? DateTime(2000)).compareTo(a.date ?? DateTime(2000)),
+  );
+  return (items: items, latest: latest);
+}
 
 /// 通知页：教务部 + 各系通知，可切换/订阅来源，未读红点，缓存离线可看。
 class NoticesScreen extends StatefulWidget {
@@ -14,6 +40,8 @@ class NoticesScreen extends StatefulWidget {
 }
 
 class _NoticesScreenState extends State<NoticesScreen> {
+  static final _sourceById = {for (final s in NoticeSources.all) s.id: s};
+
   static const _kLastSource = 'notices.last_source';
   static const _kSubscribed = 'notices.subscribed';
   static const _kRead = 'notices.read_ids';
@@ -51,34 +79,23 @@ class _NoticesScreenState extends State<NoticesScreen> {
       ? NoticeSources.all.where((s) => _subscribed.contains(s.id)).toList()
       : [NoticeSources.byId(_selected)];
 
-  void _showCache() {
+  int _cacheToken = 0;
+
+  Future<void> _showCache() async {
     final prefs = _prefs;
     if (prefs == null) return;
-    final items = <NoticeItem>[];
-    DateTime? latest;
-    for (final source in _activeSources) {
-      final raw = prefs.getString('notices.cache.${source.id}');
-      if (raw == null) continue;
-      try {
-        final decoded = jsonDecode(raw) as Map<String, dynamic>;
-        final at = DateTime.tryParse(decoded['at'] as String? ?? '');
-        if (at != null && (latest == null || at.isAfter(latest))) {
-          latest = at;
-        }
-        for (final e in decoded['items'] as List? ?? const []) {
-          final item = NoticeItem.fromJson(e as Map<String, dynamic>);
-          if (noticeKept(item.date)) items.add(item);
-        }
-      } catch (_) {
-        // 缓存损坏忽略，等网络刷新。
-      }
-    }
-    items.sort((a, b) => (b.date ?? DateTime(2000)).compareTo(
-      a.date ?? DateTime(2000),
-    ));
+    final token = ++_cacheToken;
+    final raws = [
+      for (final source in _activeSources)
+        ?prefs.getString('notices.cache.${source.id}'),
+    ];
+    if (raws.isEmpty) return;
+    final decoded = await Isolate.run(() => _decodeNoticeCache(raws));
+    // 期间已切来源/已拿到网络数据则丢弃过期缓存结果。
+    if (!mounted || token != _cacheToken) return;
     setState(() {
-      _items = items;
-      _cachedAt = latest;
+      _items = decoded.items;
+      _cachedAt = decoded.latest;
     });
   }
 
@@ -86,7 +103,8 @@ class _NoticesScreenState extends State<NoticesScreen> {
   /// 返回新增条数（失败返回 -1）。
   Future<int> _load() async {
     if (_loading && _items.isNotEmpty) return -1;
-    _showCache();
+    await _showCache();
+    if (!mounted) return -1;
     final before = _items.map((e) => e.id).toSet();
     setState(() {
       _loading = true;
@@ -138,8 +156,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
       if (!mounted) return -1;
       setState(() {
         _loading = false;
-        _error =
-            '更新失败（${classifyNoticeError(e).message}），检查网络后点「立即更新」重试';
+        _error = '更新失败（${classifyNoticeError(e).message}），检查网络后点「立即更新」重试';
       });
       return -1;
     }
@@ -206,10 +223,8 @@ class _NoticesScreenState extends State<NoticesScreen> {
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: FilledButton(
-                    onPressed: () => Navigator.pop(
-                      context,
-                      temp.isEmpty ? {'jw'} : temp,
-                    ),
+                    onPressed: () =>
+                        Navigator.pop(context, temp.isEmpty ? {'jw'} : temp),
                     child: const Text('保存'),
                   ),
                 ),
@@ -249,10 +264,23 @@ class _NoticesScreenState extends State<NoticesScreen> {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
+  List<NoticeItem>? _unreadItems;
+  Set<String>? _unreadRead;
+  int _unreadCount = 0;
+
+  int get _unread {
+    if (!identical(_unreadItems, _items) || !identical(_unreadRead, _read)) {
+      _unreadItems = _items;
+      _unreadRead = _read;
+      _unreadCount = _items.where((e) => !_read.contains(e.id)).length;
+    }
+    return _unreadCount;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final unread = _items.where((e) => !_read.contains(e.id)).length;
+    final unread = _unread;
     return Scaffold(
       appBar: AppBar(
         title: Text(unread > 0 ? '通知（$unread 未读）' : '通知'),
@@ -375,7 +403,9 @@ class _NoticesScreenState extends State<NoticesScreen> {
                         }
                         final item = _items[index];
                         final isUnread = !_read.contains(item.id);
-                        final source = NoticeSources.byId(item.sourceId);
+                        final source =
+                            _sourceById[item.sourceId] ??
+                            NoticeSources.all.first;
                         return ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: isUnread
@@ -451,87 +481,141 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
             );
           }
           final body = snapshot.data!;
-          final blocks = <Widget>[
-            if (body.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 12),
-                child: Text('这条通知正文在官网以附件/链接形式发布，请查看下方附件或原文链接。'),
-              ),
-              for (final p in body.paragraphs)
-                if (p != widget.item.title)
-                  Padding(
+          // 段落过滤一次；itemBuilder 按需构建，不预先造全部
+          // SelectableText/Image（长通知进页面不再卡一帧）。
+          final paragraphs = [
+            for (final p in body.paragraphs)
+              if (p != widget.item.title) p,
+          ];
+          final attachmentEntries = body.attachments.entries.toList();
+          final linkEntries = body.links.entries.toList();
+          // 0 标题 / 1 来源 / 2 空正文提示 / 段落 / 图片 / 附件 / 链接 / 原文
+          final emptyHint = body.isEmpty ? 1 : 0;
+          final attachHead = attachmentEntries.isEmpty ? 0 : 1;
+          final linkHead = linkEntries.isEmpty ? 0 : 1;
+          final total =
+              2 +
+              emptyHint +
+              paragraphs.length +
+              body.images.length +
+              attachHead +
+              attachmentEntries.length +
+              linkHead +
+              linkEntries.length +
+              1;
+          return SelectionArea(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+              itemCount: total,
+              itemBuilder: (context, index) {
+                var i = index;
+                if (i == 0) {
+                  return Text(
+                    widget.item.title,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  );
+                }
+                i--;
+                if (i == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 16),
+                    child: Text(
+                      '${source.name} · ${widget.item.columnName.isEmpty ? source.columnName : widget.item.columnName}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.outline,
+                      ),
+                    ),
+                  );
+                }
+                i--;
+                if (emptyHint == 1) {
+                  if (i == 0) {
+                    return const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Text('这条通知正文在官网以附件/链接形式发布，请查看下方附件或原文链接。'),
+                    );
+                  }
+                  i--;
+                }
+                if (i < paragraphs.length) {
+                  return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: SelectableText(
-                      p,
+                    child: Text(
+                      paragraphs[i],
                       style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
                     ),
-                  ),
-              for (final image in body.images)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Image.network(
-                    image,
-                    cacheWidth: 1080,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                  ),
-                ),
-              if (body.attachments.isNotEmpty) ...[
-                const Divider(),
-                Text('附件', style: theme.textTheme.titleMedium),
-                for (final entry in body.attachments.entries)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.attach_file_rounded),
-                    title: Text(entry.key),
-                    subtitle: SelectableText(entry.value),
-                  ),
-              ],
-              if (body.links.isNotEmpty) ...[
-                const Divider(),
-                Text('相关链接', style: theme.textTheme.titleMedium),
-                for (final entry in body.links.entries)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.link_rounded),
-                    title: Text(entry.key),
-                    subtitle: SelectableText(entry.value),
-                  ),
-              ],
-              const SizedBox(height: 16),
-              SelectableText(
-                '原文：${widget.item.url}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.outline,
-                ),
-              ),
-          ];
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            itemCount: blocks.length + 3,
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return Text(
-                  widget.item.title,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                );
-              }
-              if (index == 1) {
+                  );
+                }
+                i -= paragraphs.length;
+                if (i < body.images.length) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Image.network(
+                      body.images[i],
+                      cacheWidth: 1080,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  );
+                }
+                i -= body.images.length;
+                if (attachHead == 1) {
+                  if (i == 0) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Divider(),
+                        Text('附件', style: theme.textTheme.titleMedium),
+                      ],
+                    );
+                  }
+                  i--;
+                  if (i < attachmentEntries.length) {
+                    final entry = attachmentEntries[i];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.attach_file_rounded),
+                      title: Text(entry.key),
+                      subtitle: Text(entry.value),
+                    );
+                  }
+                  i -= attachmentEntries.length;
+                }
+                if (linkHead == 1) {
+                  if (i == 0) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Divider(),
+                        Text('相关链接', style: theme.textTheme.titleMedium),
+                      ],
+                    );
+                  }
+                  i--;
+                  if (i < linkEntries.length) {
+                    final entry = linkEntries[i];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.link_rounded),
+                      title: Text(entry.key),
+                      subtitle: Text(entry.value),
+                    );
+                  }
+                  i -= linkEntries.length;
+                }
                 return Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 16),
+                  padding: const EdgeInsets.only(top: 16),
                   child: Text(
-                    '${source.name} · ${widget.item.columnName.isEmpty ? source.columnName : widget.item.columnName}',
+                    '原文：${widget.item.url}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.outline,
                     ),
                   ),
                 );
-              }
-              if (index == 2) return const SizedBox.shrink();
-              return blocks[index - 3];
-            },
+              },
+            ),
           );
         },
       ),

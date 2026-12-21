@@ -84,22 +84,42 @@ class _CampusScreenState extends State<CampusScreen> {
     });
   }
 
-  Widget _buildPage(CampusTab tab) => switch (tab) {
-    CampusTab.overview => _CampusOverview(
-      key: ValueKey(_pickupRevision),
-      pickupHistory: _pickupHistory!,
-      onSelected: widget.onSelected,
-    ),
-    CampusTab.services => XieheServicesScreen(
-      onOpenSchedule: widget.onOpenSchedule,
-    ),
-    CampusTab.identity => const _CampusIdentity(),
-    CampusTab.pickup => PickupScreen(
-      key: ValueKey(_pickupRevision),
-      embedded: true,
-      onHistoryChanged: _refreshPickupHistory,
-    ),
-  };
+  // 页面实例缓存：切 tab 时 IndexedStack 其余已访问页拿到同一 widget
+  // 实例直接跳过重建，不再整页 rebuild。overview/pickup 随 revision 失效。
+  final _pageCache = <CampusTab, Widget>{};
+  int? _pageCacheRevision;
+  Future<List<PickupHistoryEntry>>? _pageCacheHistory;
+
+  Widget _buildPage(CampusTab tab) {
+    if (_pageCacheRevision != _pickupRevision ||
+        !identical(_pageCacheHistory, _pickupHistory)) {
+      _pageCacheRevision = _pickupRevision;
+      _pageCacheHistory = _pickupHistory;
+      _pageCache.remove(CampusTab.overview);
+      _pageCache.remove(CampusTab.pickup);
+    }
+    return _pageCache.putIfAbsent(
+      tab,
+      () => RepaintBoundary(
+        child: switch (tab) {
+          CampusTab.overview => _CampusOverview(
+            key: ValueKey(_pickupRevision),
+            pickupHistory: _pickupHistory!,
+            onSelected: widget.onSelected,
+          ),
+          CampusTab.services => XieheServicesScreen(
+            onOpenSchedule: widget.onOpenSchedule,
+          ),
+          CampusTab.identity => const _CampusIdentity(),
+          CampusTab.pickup => PickupScreen(
+            key: ValueKey(_pickupRevision),
+            embedded: true,
+            onHistoryChanged: _refreshPickupHistory,
+          ),
+        },
+      ),
+    );
+  }
 
   Widget _buildTab(CampusTab tab, ThemeData theme) {
     final selected = widget.tab == tab;
