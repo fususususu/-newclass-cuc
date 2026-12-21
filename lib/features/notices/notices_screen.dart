@@ -1,0 +1,467 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'notices.dart';
+
+/// 通知页：教务部 + 各系通知，可切换/订阅来源，未读红点，缓存离线可看。
+class NoticesScreen extends StatefulWidget {
+  const NoticesScreen({super.key});
+
+  @override
+  State<NoticesScreen> createState() => _NoticesScreenState();
+}
+
+class _NoticesScreenState extends State<NoticesScreen> {
+  static const _kLastSource = 'notices.last_source';
+  static const _kSubscribed = 'notices.subscribed';
+  static const _kRead = 'notices.read_ids';
+  static const _allId = 'all';
+
+  SharedPreferences? _prefs;
+  String _selected = 'jw';
+  Set<String> _subscribed = {'jw'};
+  Set<String> _read = {};
+  List<NoticeItem> _items = const [];
+  bool _loading = true;
+  String? _error;
+  DateTime? _cachedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _prefs = prefs;
+      _selected = prefs.getString(_kLastSource) ?? 'jw';
+      _subscribed = (prefs.getStringList(_kSubscribed) ?? ['jw']).toSet();
+      if (_subscribed.isEmpty) _subscribed = {'jw'};
+      _read = (prefs.getStringList(_kRead) ?? []).toSet();
+    });
+    await _load();
+  }
+
+  List<NoticeSource> get _activeSources => _selected == _allId
+      ? NoticeSources.all.where((s) => _subscribed.contains(s.id)).toList()
+      : [NoticeSources.byId(_selected)];
+
+  void _showCache() {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    final items = <NoticeItem>[];
+    DateTime? latest;
+    for (final source in _activeSources) {
+      final raw = prefs.getString('notices.cache.${source.id}');
+      if (raw == null) continue;
+      try {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        final at = DateTime.tryParse(decoded['at'] as String? ?? '');
+        if (at != null && (latest == null || at.isAfter(latest))) {
+          latest = at;
+        }
+        for (final e in decoded['items'] as List? ?? const []) {
+          items.add(NoticeItem.fromJson(e as Map<String, dynamic>));
+        }
+      } catch (_) {
+        // 缓存损坏忽略，等网络刷新。
+      }
+    }
+    items.sort((a, b) => (b.date ?? DateTime(2000)).compareTo(
+      a.date ?? DateTime(2000),
+    ));
+    setState(() {
+      _items = items;
+      _cachedAt = latest;
+    });
+  }
+
+  Future<void> _load() async {
+    _showCache();
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait(
+        _activeSources.map((s) async {
+          try {
+            return (s, await fetchNotices(s), null);
+          } catch (e) {
+            return (s, const <NoticeItem>[], e);
+          }
+        }),
+      );
+      if (!mounted) return;
+      final prefs = _prefs;
+      final items = <NoticeItem>[];
+      var failures = 0;
+      for (final (source, list, error) in results) {
+        if (error != null) {
+          failures++;
+          continue;
+        }
+        items.addAll(list);
+        await prefs?.setString(
+          'notices.cache.${source.id}',
+          jsonEncode({
+            'at': DateTime.now().toIso8601String(),
+            'items': list.map((e) => e.toJson()).toList(),
+          }),
+        );
+      }
+      items.sort((a, b) => (b.date ?? DateTime(2000)).compareTo(
+        a.date ?? DateTime(2000),
+      ));
+      setState(() {
+        _loading = false;
+        if (items.isNotEmpty) {
+          _items = items;
+          _cachedAt = DateTime.now();
+        }
+        if (failures == results.length) {
+          _error = _items.isEmpty
+              ? '官网暂时打不开，检查网络后下拉重试'
+              : '刷新失败，显示的是上次缓存';
+        } else if (failures > 0) {
+          _error = '有 $failures 个来源刷新失败，其余已更新';
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = _items.isEmpty ? '官网暂时打不开，检查网络后下拉重试' : '刷新失败，显示的是上次缓存';
+      });
+    }
+  }
+
+  Future<void> _select(String id) async {
+    if (_selected == id) return;
+    setState(() => _selected = id);
+    await _prefs?.setString(_kLastSource, id);
+    await _load();
+  }
+
+  Future<void> _editSubscriptions() async {
+    final result = await showModalBottomSheet<Set<String>>(
+      context: context,
+      builder: (context) {
+        var temp = {..._subscribed};
+        return StatefulBuilder(
+          builder: (context, setSheetState) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ListTile(
+                  title: Text('订阅的通知来源'),
+                  subtitle: Text('「全部订阅」里合并显示这些来源'),
+                ),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final s in NoticeSources.all)
+                        CheckboxListTile(
+                          title: Text(s.name),
+                          subtitle: Text(s.columnName),
+                          value: temp.contains(s.id),
+                          onChanged: (v) => setSheetState(() {
+                            if (v == true) {
+                              temp.add(s.id);
+                            } else {
+                              temp.remove(s.id);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(
+                      context,
+                      temp.isEmpty ? {'jw'} : temp,
+                    ),
+                    child: const Text('保存'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (result == null || !mounted) return;
+    setState(() => _subscribed = result);
+    await _prefs?.setStringList(_kSubscribed, result.toList());
+    if (_selected == _allId) await _load();
+  }
+
+  Future<void> _open(NoticeItem item) async {
+    setState(() => _read = {..._read, item.id});
+    // 已读记录封顶，避免无限增长。
+    final kept = _read.toList();
+    await _prefs?.setStringList(
+      _kRead,
+      kept.length > 500 ? kept.sublist(kept.length - 500) : kept,
+    );
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => NoticeDetailScreen(item: item)),
+    );
+  }
+
+  String _dateText(DateTime? date) {
+    if (date == null) return '';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final diff = today.difference(DateTime(date.year, date.month, date.day));
+    if (diff.inDays == 0) return '今天';
+    if (diff.inDays == 1) return '昨天';
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final unread = _items.where((e) => !_read.contains(e.id)).length;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(unread > 0 ? '通知（$unread 未读）' : '通知'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.tune_rounded),
+            tooltip: '订阅来源',
+            onPressed: _editSubscriptions,
+          ),
+          IconButton(
+            icon: const Icon(Icons.done_all_rounded),
+            tooltip: '全部已读',
+            onPressed: () async {
+              setState(() => _read = {..._read, ..._items.map((e) => e.id)});
+              await _prefs?.setStringList(_kRead, _read.toList());
+            },
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          SizedBox(
+            height: 52,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              children: [
+                ChoiceChip(
+                  label: const Text('全部订阅'),
+                  selected: _selected == _allId,
+                  onSelected: (_) => _select(_allId),
+                ),
+                for (final s in NoticeSources.all) ...[
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: Text(s.name),
+                    selected: _selected == s.id,
+                    onSelected: (_) => _select(s.id),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 16,
+                    color: theme.colorScheme.error,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _error!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _load,
+              child: _loading && _items.isEmpty
+                  ? const Center(child: CircularProgressIndicator())
+                  : _items.isEmpty
+                  ? ListView(
+                      children: const [
+                        SizedBox(height: 120),
+                        Center(child: Text('暂无通知，下拉刷新')),
+                      ],
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                      itemCount: _items.length + 1,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        if (index == _items.length) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(
+                              _cachedAt == null
+                                  ? '来源：协和官网'
+                                  : '来源：协和官网 · 更新于 ${_dateText(_cachedAt)}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.outline,
+                              ),
+                            ),
+                          );
+                        }
+                        final item = _items[index];
+                        final isUnread = !_read.contains(item.id);
+                        final source = NoticeSources.byId(item.sourceId);
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: isUnread
+                              ? Container(
+                                  width: 8,
+                                  height: 8,
+                                  margin: const EdgeInsets.only(top: 8),
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.error,
+                                    shape: BoxShape.circle,
+                                  ),
+                                )
+                              : const SizedBox(width: 8),
+                          title: Text(
+                            item.title,
+                            style: TextStyle(
+                              fontWeight: isUnread
+                                  ? FontWeight.w700
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${source.name} · ${source.columnName} · ${_dateText(item.date)}',
+                          ),
+                          trailing: const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                          ),
+                          onTap: () => _open(item),
+                        );
+                      },
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class NoticeDetailScreen extends StatefulWidget {
+  const NoticeDetailScreen({super.key, required this.item});
+  final NoticeItem item;
+
+  @override
+  State<NoticeDetailScreen> createState() => _NoticeDetailScreenState();
+}
+
+class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
+  late final Future<NoticeBody> _future = fetchNoticeBody(widget.item.url);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final source = NoticeSources.byId(widget.item.sourceId);
+    return Scaffold(
+      appBar: AppBar(title: Text('${source.name}通知')),
+      body: FutureBuilder<NoticeBody>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError || snapshot.data == null) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: SelectableText(
+                  '正文加载失败，可复制链接到浏览器查看：\n${widget.item.url}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+          final body = snapshot.data!;
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            children: [
+              Text(
+                widget.item.title,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${source.name} · ${source.columnName}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+              const SizedBox(height: 16),
+              for (final p in body.paragraphs)
+                if (p != widget.item.title)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: SelectableText(
+                      p,
+                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
+                    ),
+                  ),
+              for (final image in body.images)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Image.network(
+                    image,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              if (body.attachments.isNotEmpty) ...[
+                const Divider(),
+                Text('附件', style: theme.textTheme.titleMedium),
+                for (final entry in body.attachments.entries)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.attach_file_rounded),
+                    title: Text(entry.key),
+                    subtitle: SelectableText(entry.value),
+                  ),
+              ],
+              const SizedBox(height: 16),
+              SelectableText(
+                '原文：${widget.item.url}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

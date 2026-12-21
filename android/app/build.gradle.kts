@@ -48,20 +48,13 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        // 体积优化：只打包 arm64-v8a（2017 年后安卓机基本都是 arm64，
-        // Flutter 引擎 + ONNX Runtime 的 armeabi-v7a/x86_64 .so 占了
-        // 通用包大半体积）。代价：纯 32 位设备装不上。
-        // 回退：删掉下面 ndk 块即恢复三 ABI 通用包。
-        ndk {
-            abiFilters += "arm64-v8a"
-        }
     }
 
+    // Keep all three ABIs in one APK. Android extracts the device's libraries at install time.
+    // 2026-12-21：优化批的 arm64-only + useLegacyPackaging=false 已回退，
+    // 恢复 run12 成功形态，优先保证打包；体积优化日后单独一批验证。
     packaging {
-        // false = .so 压缩存放在 APK 内、直接映射加载（minSdk 26 支持），
-        // APK 明显更小、安装更快；true = 安装时解压、APK 内不压缩。
-        // 若某机型出现 native 库加载异常，改回 true 即可回退。
-        jniLibs.useLegacyPackaging = false
+        jniLibs.useLegacyPackaging = true
     }
 
     buildTypes {
@@ -76,7 +69,7 @@ android {
             // 后 Build release APK 失败（Analyze/Test 均过）。R8 首次启用最常见
             // 失败是插件引用可选/缺失类报 missing class，或 shrinkResources
             // 与动态资源引用冲突；无日志正文无法定位到具体类。
-            // 先回退保证能打包（arm64-only 的体积收益保留，约省 20MB）；
+            // 先回退保证能打包（体积优化全部放弃）；
             // proguard-rules.pro 已补宽松 dontwarn/keep，日后拿到 R8 日志
             // 再单独开启验证，不要与其它改动同批上线。
             isMinifyEnabled = false

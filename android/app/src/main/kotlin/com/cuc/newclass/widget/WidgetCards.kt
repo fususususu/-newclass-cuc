@@ -140,12 +140,3 @@ internal object WidgetCards {
     }
 
 }
-        val low = values.minOrNull() ?: 0.0
-        val span = ((values.maxOrNull() ?: low) - low).coerceAtLeast(0.01)
-        fun x(i: Int) = 6f + 348f * i / values.lastIndex
-        fun y(i: Int) = 57f - ((values[i] - low) / span).toFloat() * 50f
-        for (i in 1..values.lastIndex) canvas.drawLine(x(i - 1), y(i - 1), x(i), y(i), paint)
-        canvas.drawCircle(x(values.lastIndex), y(values.lastIndex), 5f, paint)
-        return bitmap
-    }
-}

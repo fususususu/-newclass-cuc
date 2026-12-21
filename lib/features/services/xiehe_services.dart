@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../calendar/campus_calendar.dart';
+import '../notices/notices_screen.dart';
 import 'records_screen.dart';
 
 /// 「协和服务」：只放 App 内能直接查看/办理的功能。
 /// 只能去微信小程序办理的事项不在这里列入口。
-enum XieheServiceAction { schedule, grades, exams, calendar }
+enum XieheServiceAction { schedule, grades, exams, calendar, notices }
 
 class XieheServiceItem {
   const XieheServiceItem({
@@ -44,6 +45,12 @@ abstract final class XieheServices {
       action: XieheServiceAction.exams,
     ),
     XieheServiceItem(
+      title: '通知',
+      subtitle: '教务部与各系通知，可选订阅，未读提醒',
+      icon: Icons.notifications_outlined,
+      action: XieheServiceAction.notices,
+    ),
+    XieheServiceItem(
       title: '校历',
       subtitle: '2026–2027 学年校历与假期倒计时',
       icon: Icons.event_note_outlined,
@@ -67,6 +74,10 @@ class XieheServicesScreen extends StatelessWidget {
         Navigator.of(
           context,
         ).push(MaterialPageRoute<void>(builder: (_) => const CalendarPage()));
+      case XieheServiceAction.notices:
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const NoticesScreen()),
+        );
       case XieheServiceAction.grades:
         Navigator.of(context).push(
           MaterialPageRoute<void>(
