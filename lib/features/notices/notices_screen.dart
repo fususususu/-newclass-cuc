@@ -96,39 +96,50 @@ class _NoticesScreenState extends State<NoticesScreen> {
       final result = await fetchAllNotices(_activeSources);
       if (!mounted) return -1;
       final prefs = _prefs;
-      // 按来源写缓存（已过滤 12 月前），旧缓存直接覆盖清理。
-      for (final source in _activeSources) {
-        final mine = result.items.where((e) => e.sourceId == source.id);
-        if (mine.isEmpty && result.failures > 0) continue;
-        await prefs?.setString(
-          'notices.cache.${source.id}',
-          jsonEncode({
-            'at': DateTime.now().toIso8601String(),
-            'items': mine.map((e) => e.toJson()).toList(),
-          }),
-        );
+      // 只覆盖更新成功的来源缓存；失败来源保留旧缓存并继续显示，
+      // 部分成功不丢数据（已过滤 12 月前）。
+      final cachedBySource = <String, List<NoticeItem>>{};
+      for (final item in _items) {
+        cachedBySource.putIfAbsent(item.sourceId, () => []).add(item);
       }
+      final display = <NoticeItem>[];
+      for (final r in result.results) {
+        if (r.ok) {
+          display.addAll(r.items);
+          await prefs?.setString(
+            'notices.cache.${r.source.id}',
+            jsonEncode({
+              'at': DateTime.now().toIso8601String(),
+              'items': r.items.map((e) => e.toJson()).toList(),
+            }),
+          );
+        } else {
+          display.addAll(cachedBySource[r.source.id] ?? const []);
+        }
+      }
+      display.sort(
+        (a, b) =>
+            (b.date ?? DateTime(2000)).compareTo(a.date ?? DateTime(2000)),
+      );
       final added = result.items.where((e) => !before.contains(e.id)).length;
+      final allFailed = result.failures == _activeSources.length;
       setState(() {
         _loading = false;
-        if (result.items.isNotEmpty || result.failures == 0) {
-          _items = result.items;
-          _cachedAt = DateTime.now();
-        }
-        if (result.failures == _activeSources.length) {
-          _error = _items.isEmpty
-              ? '官网暂时打不开，检查网络后点「立即更新」重试'
-              : '更新失败，显示的是上次缓存';
-        } else if (result.failures > 0) {
-          _error = '有 ${result.failures} 个来源更新失败，其余已更新';
-        }
+        _items = display;
+        if (!allFailed) _cachedAt = DateTime.now();
+        _error = result.errorSummary == null
+            ? null
+            : allFailed
+            ? '更新失败（${result.errorSummary}），检查网络后点「立即更新」重试'
+            : '部分来源更新失败（${result.errorSummary}），其余已更新';
       });
-      return result.failures == _activeSources.length ? -1 : added;
-    } catch (_) {
+      return allFailed ? -1 : added;
+    } catch (e) {
       if (!mounted) return -1;
       setState(() {
         _loading = false;
-        _error = _items.isEmpty ? '官网暂时打不开，检查网络后点「立即更新」重试' : '更新失败，显示的是上次缓存';
+        _error =
+            '更新失败（${classifyNoticeError(e).message}），检查网络后点「立即更新」重试';
       });
       return -1;
     }

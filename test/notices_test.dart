@@ -1,7 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:newclass/features/notices/notices.dart';
 
 void main() {
+  fetchTests();
   test('通知来源配置完整且栏目 URL 已确认', () {
     expect(NoticeSources.all.map((s) => s.id), [
       'jw',
@@ -82,5 +88,89 @@ void main() {
     expect(body.paragraphs, contains('请点击附件'));
     expect(body.paragraphs.join(), isNot(contains('教育部')));
     expect(body.attachments.keys, ['考试安排表.xls']);
+  });
+}
+
+String _listHtml(String col, String title) =>
+    "<a href='/jw/2026/1216/c${col}a1/page.htm' title='$title'>x</a>"
+    '<span>2026-12-16</span>';
+
+void fetchTests() {
+  test('抓取失败自动重试1次后成功，请求带浏览器头', () async {
+    var calls = 0;
+    Map<String, String>? seenHeaders;
+    final client = MockClient((request) async {
+      calls++;
+      seenHeaders = request.headers;
+      if (calls == 1) throw http.ClientException('boom');
+      return http.Response.bytes(
+        utf8.encode(_listHtml('777', '重试成功通知')),
+        200,
+        headers: {'set-cookie': 'sid=abc; Path=/'},
+      );
+    });
+    final jw = NoticeSources.byId('jw');
+    // 只测单栏目来源避免第二栏目干扰计数
+    final single = NoticeSource(
+      id: 'jw',
+      name: '教务部',
+      columns: [jw.columns.first],
+    );
+    final items = await fetchNotices(single, client: client);
+    expect(calls, 2);
+    expect(items.single.title, '重试成功通知');
+    expect(seenHeaders?['User-Agent'], contains('Mozilla'));
+    expect(seenHeaders?['Accept-Language'], contains('zh-CN'));
+    expect(seenHeaders?['Referer'], 'https://cuc.fjnu.edu.cn/jw/main.htm');
+  });
+
+  test('部分来源失败保留成功来源数据并给出错误分类', () async {
+    final client = MockClient((request) async {
+      if (request.url.path.startsWith('/jw/')) {
+        return http.Response.bytes(utf8.encode(_listHtml('777', '教务通知')), 200);
+      }
+      return http.Response('err', 503);
+    });
+    final result = await fetchAllNotices(
+      [NoticeSources.byId('jw'), NoticeSources.byId('jfx')],
+      client: client,
+    );
+    expect(result.failures, 1);
+    expect(result.items.map((e) => e.title), contains('教务通知'));
+    expect(result.errorSummary, contains('经济与法学系'));
+    expect(result.errorSummary, contains('503'));
+    expect(result.results.first.ok, isTrue);
+    expect(result.results.last.ok, isFalse);
+  });
+
+  test('并发限流：同时最多3个请求', () async {
+    var running = 0;
+    var peak = 0;
+    final client = MockClient((request) async {
+      running++;
+      if (running > peak) peak = running;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      running--;
+      return http.Response.bytes(
+        utf8.encode(_listHtml('777', '通知')),
+        200,
+      );
+    });
+    await fetchAllNotices(NoticeSources.all, client: client);
+    expect(peak, lessThanOrEqualTo(noticeMaxConcurrent));
+    expect(peak, greaterThan(1));
+  });
+
+  test('错误分类：超时/连接/HTTP', () {
+    expect(
+      classifyNoticeError(TimeoutException('x')).kind,
+      NoticeErrorKind.timeout,
+    );
+    expect(
+      classifyNoticeError(http.ClientException('x')).kind,
+      NoticeErrorKind.connect,
+    );
+    expect(noticeRequestTimeout, const Duration(seconds: 20));
+    expect(utf8.decode([0xe6, 0x95, 0x99]), '教');
   });
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 
@@ -349,81 +350,255 @@ NoticeBody parseNoticeBody(String html) {
 }
 
 const _ua =
-    'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
-    'Chrome/120.0 Mobile Safari/537.36';
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
-Future<String> _get(http.Client client, String url) async {
-  final response = await client
-      .get(Uri.parse(url), headers: const {'User-Agent': _ua})
-      .timeout(const Duration(seconds: 10));
+/// 单请求超时。官网实测每页约 1.5–2.3 秒（2026-12-21），手机网络
+/// 加 DNS/TLS 后 10 秒不够用，放宽到 20 秒并失败重试一次。
+const noticeRequestTimeout = Duration(seconds: 20);
+
+/// 同时最多 3 个栏目请求，避免多来源全并行压垮站点/手机网络。
+const noticeMaxConcurrent = 3;
+
+enum NoticeErrorKind { timeout, connect, http, unknown }
+
+/// 带分类的抓取错误，提示里能看出是超时、连不上还是官网返回错误码。
+class NoticeFetchException implements Exception {
+  const NoticeFetchException(this.kind, this.message, {this.statusCode});
+  final NoticeErrorKind kind;
+  final String message;
+  final int? statusCode;
+  @override
+  String toString() => message;
+}
+
+NoticeFetchException classifyNoticeError(Object error) {
+  if (error is NoticeFetchException) return error;
+  final text = error.toString();
+  if (text.contains('TimeoutException')) {
+    return const NoticeFetchException(
+      NoticeErrorKind.timeout,
+      '连接官网超时（网络太慢）',
+    );
+  }
+  if (text.contains('SocketException') ||
+      text.contains('ClientException') ||
+      text.contains('HandshakeException') ||
+      text.contains('Connection')) {
+    return const NoticeFetchException(
+      NoticeErrorKind.connect,
+      '连不上官网（检查网络）',
+    );
+  }
+  return NoticeFetchException(NoticeErrorKind.unknown, '更新失败：$text');
+}
+
+/// 简单信号量：限流并行。
+class _Semaphore {
+  _Semaphore(this.max);
+  final int max;
+  var _running = 0;
+  final _waiters = <Completer<void>>[];
+
+  Future<T> run<T>(Future<T> Function() task) async {
+    if (_running >= max) {
+      final waiter = Completer<void>();
+      _waiters.add(waiter);
+      await waiter.future;
+    }
+    _running++;
+    try {
+      return await task();
+    } finally {
+      _running--;
+      if (_waiters.isNotEmpty) _waiters.removeAt(0).complete();
+    }
+  }
+}
+
+/// 抓取上下文：全程共用一个连接（复用 TLS）、限流、Cookie 复用。
+/// 实测官网不带 Cookie 也能抓，但会 Set-Cookie，带上更像正常浏览器。
+class _FetchContext {
+  _FetchContext(this.client);
+  final http.Client client;
+  final semaphore = _Semaphore(noticeMaxConcurrent);
+  final cookies = <String, String>{};
+
+  Map<String, String> headers(String referer) => {
+    'User-Agent': _ua,
+    'Accept':
+        'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'zh-CN,zh;q=0.9',
+    'Referer': referer,
+    if (cookies.isNotEmpty)
+      'Cookie': cookies.entries.map((e) => '${e.key}=${e.value}').join('; '),
+  };
+
+  void captureCookies(http.Response response) {
+    final raw = response.headers['set-cookie'];
+    if (raw == null) return;
+    for (final part in raw.split(RegExp(r',(?=[^;,]+=)'))) {
+      final pair = part.split(';').first.trim();
+      final eq = pair.indexOf('=');
+      if (eq > 0) cookies[pair.substring(0, eq)] = pair.substring(eq + 1);
+    }
+  }
+}
+
+Future<String> _getOnce(
+  _FetchContext ctx,
+  String url,
+  String referer,
+) async {
+  final http.Response response;
+  try {
+    response = await ctx.client
+        .get(Uri.parse(url), headers: ctx.headers(referer))
+        .timeout(noticeRequestTimeout);
+  } catch (e) {
+    throw classifyNoticeError(e);
+  }
+  ctx.captureCookies(response);
   if (response.statusCode != 200) {
-    throw FormatException('官网返回 ${response.statusCode}');
+    throw NoticeFetchException(
+      NoticeErrorKind.http,
+      '官网返回 ${response.statusCode}',
+      statusCode: response.statusCode,
+    );
   }
   return utf8.decode(response.bodyBytes, allowMalformed: true);
 }
 
-/// 后台抓取一个来源的全部栏目并合并（抓取并行、解析在 isolate）。
-/// 全部栏目都失败才抛错；部分失败返回已抓到的。
+/// 失败自动重试 1 次（4xx 不重试，重试也没用）。
+Future<String> _get(_FetchContext ctx, String url, String referer) async {
+  try {
+    return await _getOnce(ctx, url, referer);
+  } on NoticeFetchException catch (e) {
+    if (e.kind == NoticeErrorKind.http &&
+        (e.statusCode ?? 0) >= 400 &&
+        (e.statusCode ?? 0) < 500) {
+      rethrow;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    return _getOnce(ctx, url, referer);
+  }
+}
+
+String _refererFor(NoticeSource source) =>
+    'https://cuc.fjnu.edu.cn/${source.id}/main.htm';
+
+/// 一个来源的抓取结果：部分栏目成功也算有数据，错误单独记录。
+class NoticeSourceResult {
+  const NoticeSourceResult({
+    required this.source,
+    required this.items,
+    this.error,
+  });
+  final NoticeSource source;
+  final List<NoticeItem> items;
+
+  /// 全部栏目都失败时的错误；部分成功为 null（数据照常显示）。
+  final NoticeFetchException? error;
+  bool get ok => error == null;
+}
+
+/// 独立函数跑 isolate，避免闭包捕获含 Completer 的抓取上下文导致发送失败。
+Future<List<NoticeItem>> _parseSourceInIsolate(
+  NoticeSource source,
+  List<(NoticeColumn, String)> pages,
+) => Isolate.run(() {
+  final all = <NoticeItem>[];
+  for (final (col, html) in pages) {
+    all.addAll(parseNoticeList(html, source, col));
+  }
+  return sortNotices(all);
+});
+
+Future<NoticeSourceResult> _fetchSource(
+  _FetchContext ctx,
+  NoticeSource source,
+) async {
+  final pages = await Future.wait(
+    source.columns.map(
+      (col) => ctx.semaphore.run(() async {
+        try {
+          return (col, await _get(ctx, col.listUrl, _refererFor(source)), null);
+        } on NoticeFetchException catch (e) {
+          return (col, null, e);
+        }
+      }),
+    ),
+  );
+  final errors = [for (final p in pages) if (p.$3 != null) p.$3!];
+  if (errors.length == pages.length) {
+    return NoticeSourceResult(
+      source: source,
+      items: const [],
+      error: errors.first,
+    );
+  }
+  final items = await _parseSourceInIsolate(source, [
+    for (final (col, html, _) in pages)
+      if (html != null) (col, html),
+  ]);
+  return NoticeSourceResult(source: source, items: items);
+}
+
+/// 后台抓取一个来源的全部栏目并合并；全部栏目失败抛带分类的错误。
 Future<List<NoticeItem>> fetchNotices(
   NoticeSource source, {
   http.Client? client,
 }) async {
   final own = client == null;
-  final httpClient = client ?? http.Client();
+  final ctx = _FetchContext(client ?? http.Client());
   try {
-    final pages = await Future.wait(
-      source.columns.map((col) async {
-        try {
-          return (col, await _get(httpClient, col.listUrl));
-        } catch (_) {
-          return (col, null);
-        }
-      }),
-    );
-    if (pages.every((p) => p.$2 == null)) {
-      throw const FormatException('官网暂时打不开');
-    }
-    return await Isolate.run(() {
-      final all = <NoticeItem>[];
-      for (final (col, html) in pages) {
-        if (html != null) all.addAll(parseNoticeList(html, source, col));
-      }
-      return sortNotices(all);
-    });
+    final result = await _fetchSource(ctx, source);
+    if (!result.ok) throw result.error!;
+    return result.items;
   } finally {
-    if (own) httpClient.close();
+    if (own) ctx.client.close();
   }
 }
 
-/// 后台抓取多个来源并一次性合并（前台只等最终结果，不逐条刷新）。
-Future<({List<NoticeItem> items, int failures})> fetchAllNotices(
-  List<NoticeSource> sources,
-) async {
-  final results = await Future.wait(
-    sources.map((s) async {
-      try {
-        return (await fetchNotices(s), false);
-      } catch (_) {
-        return (const <NoticeItem>[], true);
-      }
-    }),
-  );
-  final merged = await Isolate.run(
-    () => sortNotices([for (final r in results) ...r.$1]),
-  );
-  return (
-    items: merged,
-    failures: results.where((r) => r.$2).length,
-  );
+/// 后台抓取多个来源：共用连接、限流并行、部分成功保留成功来源数据。
+/// 返回合并列表、按来源结果（写缓存/保留旧缓存用）与错误摘要。
+Future<
+  ({
+    List<NoticeItem> items,
+    List<NoticeSourceResult> results,
+    int failures,
+    String? errorSummary,
+  })
+>
+fetchAllNotices(List<NoticeSource> sources, {http.Client? client}) async {
+  final own = client == null;
+  final ctx = _FetchContext(client ?? http.Client());
+  try {
+    final results = await Future.wait(
+      sources.map((s) => _fetchSource(ctx, s)),
+    );
+    final merged = sortNotices([for (final r in results) ...r.items]);
+    final failed = results.where((r) => !r.ok).toList();
+    return (
+      items: merged,
+      results: results,
+      failures: failed.length,
+      errorSummary: failed.isEmpty
+          ? null
+          : failed.map((r) => '${r.source.name}：${r.error!.message}').join('；'),
+    );
+  } finally {
+    if (own) ctx.client.close();
+  }
 }
 
 Future<NoticeBody> fetchNoticeBody(String url, {http.Client? client}) async {
   final own = client == null;
-  final httpClient = client ?? http.Client();
+  final ctx = _FetchContext(client ?? http.Client());
   try {
-    final html = await _get(httpClient, url);
+    final html = await _get(ctx, url, 'https://cuc.fjnu.edu.cn/');
     return await Isolate.run(() => parseNoticeBody(html));
   } finally {
-    if (own) httpClient.close();
+    if (own) ctx.client.close();
   }
 }
