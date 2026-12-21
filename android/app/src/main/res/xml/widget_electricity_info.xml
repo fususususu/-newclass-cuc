@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 已删除功能的兼容桩：电量组件已移除，保留最小声明覆盖仓库残留。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="110dp"
-    android:minHeight="130dp"
-    android:targetCellWidth="2"
-    android:targetCellHeight="2"
-    android:updatePeriodMillis="0"
+    android:minWidth="40dp"
+    android:minHeight="40dp"
     android:initialLayout="@layout/widget_electricity"
-    android:previewLayout="@layout/widget_electricity"
     android:resizeMode="horizontal|vertical"
-    android:widgetCategory="home_screen"
-    android:description="@string/widget_electricity_description" />
+    android:widgetCategory="home_screen" />

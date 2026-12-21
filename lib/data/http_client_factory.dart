@@ -1,6 +1,6 @@
-import 'package:http/http.dart' as http;
-
-import 'http_client_factory_stub.dart'
-    if (dart.library.io) 'http_client_factory_io.dart' as impl;
-
-http.Client createElectricityHttpClient(String host) => impl.createClient(host);
+// 已删除功能的兼容桩。
+//
+// 水电/宿舍/CAS 等功能已在优化版中移除，本文件原实现已删除。
+// 因 GitHub 快照推送不支持删除文件，仓库中仍残留旧文件，
+// 故保留此空桩覆盖残留，避免旧代码引用已移除的接口导致 CI 失败。
+// 请勿在此添加新代码，也不要从其他文件导入本文件。

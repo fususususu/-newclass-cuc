@@ -1,12 +1,6 @@
-import 'dart:io';
-
-import 'package:http/http.dart' as http;
-import 'package:http/io_client.dart';
-
-http.Client createClient(String requestHost) {
-  final inner = HttpClient();
-  inner.badCertificateCallback = (certificate, host, port) =>
-      host == requestHost;
-  inner.connectionTimeout = const Duration(seconds: 5);
-  return IOClient(inner);
-}
+// 已删除功能的兼容桩。
+//
+// 水电/宿舍/CAS 等功能已在优化版中移除，本文件原实现已删除。
+// 因 GitHub 快照推送不支持删除文件，仓库中仍残留旧文件，
+// 故保留此空桩覆盖残留，避免旧代码引用已移除的接口导致 CI 失败。
+// 请勿在此添加新代码，也不要从其他文件导入本文件。

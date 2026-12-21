@@ -1,38 +1,6 @@
-import 'room_ref.dart';
-
-class ElectricityBalance {
-  const ElectricityBalance({
-    required this.degree,
-    required this.fetchedAt,
-    this.room,
-  });
-
-  /// Raw value returned by the endpoint, e.g. "77.52001953125".
-  final String degree;
-  final DateTime fetchedAt;
-  final RoomRef? room;
-
-  String get displayDegree {
-    final value = double.tryParse(degree.trim());
-    if (value == null) return degree.trim();
-    return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
-  }
-
-  Map<String, dynamic> toJson() => {
-    'degree': degree,
-    'fetchedAt': fetchedAt.toIso8601String(),
-    if (room != null) 'room': room!.toJson(),
-  };
-
-  factory ElectricityBalance.fromJson(Map<String, dynamic> json) {
-    final roomJson = json['room'];
-    return ElectricityBalance(
-      degree: '${json['degree'] ?? ''}',
-      fetchedAt:
-          DateTime.tryParse('${json['fetchedAt'] ?? ''}') ?? DateTime.now(),
-      room: roomJson is Map
-          ? RoomRef.fromJson(Map<String, dynamic>.from(roomJson))
-          : null,
-    );
-  }
-}
+// 已删除功能的兼容桩。
+//
+// 水电/宿舍/CAS 等功能已在优化版中移除，本文件原实现已删除。
+// 因 GitHub 快照推送不支持删除文件，仓库中仍残留旧文件，
+// 故保留此空桩覆盖残留，避免旧代码引用已移除的接口导致 CI 失败。
+// 请勿在此添加新代码，也不要从其他文件导入本文件。
