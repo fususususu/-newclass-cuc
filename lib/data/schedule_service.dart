@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/models/schedule_data.dart';
@@ -31,6 +33,9 @@ class ScheduleService {
 
   ScheduleApi? _api;
   RefreshLease? _lease;
+
+  /// 同步阶段进度（连接竞速/已连上哪台/拉取中），转发给 UI 实时文案。
+  void Function(String stage)? onProgress;
   static const maxCaptchaAttempts = 3;
   final _daily = <int, _DailyRun>{};
   Future<ScheduleData?>? _silent;
@@ -39,13 +44,27 @@ class ScheduleService {
     if (ScheduleWindow.paused(clock())) throw const SchedulePausedException();
     final revision = store.revision;
     if (_lease != null) throw const ScheduleBusyException();
-    final lease = await store.claimRefresh(expectedRevision: revision);
+    // 租约与安全存储读取都设上限，避免同步卡在「连接教务」之前无响应。
+    final lease = await store
+        .claimRefresh(expectedRevision: revision)
+        .timeout(
+          const Duration(seconds: 10),
+          onTimeout: () => throw const ScheduleBusyException(),
+        );
     if (lease == null) throw const ScheduleBusyException();
     _lease = lease;
     try {
-      final raw = await store.readScheduleCookies();
+      String? raw;
+      try {
+        raw = await store.readScheduleCookies().timeout(
+          const Duration(seconds: 5),
+        );
+      } on TimeoutException {
+        raw = null; // 读不到旧会话就走登录流程，不阻塞同步。
+      }
       if (revision != store.revision) throw const ScheduleException('教务账号已更改');
       final api = _api = _apiFactory();
+      api.onProgress = onProgress;
       if (raw != null && raw.isNotEmpty) api.importCookiesJson(raw);
     } catch (_) {
       await end();
@@ -122,6 +141,7 @@ class ScheduleService {
       if (revision != store.revision) return false;
       if (cookiesOnly && (raw == null || raw.trim().isEmpty)) return false;
       api = _apiFactory();
+      api.onProgress = onProgress;
       if (raw != null && raw.isNotEmpty) {
         api.importCookiesJson(raw);
       }
@@ -175,7 +195,13 @@ class ScheduleService {
     RefreshLease lease,
   ) async {
     if (!CaptchaOcr.isSupported) return null;
+    // 静默登录总限时：验证码竞速 15s + OCR 10s + 登录 15s + 拉取 20s
+    // 单轮最坏已不短，三轮叠加必须有总闸，不能后台无限拖。
+    final stopwatch = Stopwatch()..start();
     for (var attempt = 0; attempt < maxCaptchaAttempts; attempt++) {
+      if (stopwatch.elapsed > const Duration(seconds: 60)) {
+        throw const ScheduleNetworkException('连接教务超时，请确认已连接校园网后重试');
+      }
       await _checkSession(lease);
       final challenge = await api.fetchCaptcha();
       final answer = await CaptchaOcr.solve(challenge.imageBytes);
@@ -268,14 +294,21 @@ class ScheduleService {
     RefreshLease lease, {
     ScheduleReviewRequired? confirmation,
   }) async {
-    await store.saveSchedule(
-      data,
-      expectedRevision: lease.revision,
-      lease: lease,
-      confirmation: confirmation,
-      cookies: api.exportCookiesJson(),
-      publisher: widgets,
-    );
+    // 保存含安全存储写与小组件发布，设上限防同步尾段挂死；
+    // 超时后底层写入可能仍完成，课表数据本身不会因此损坏。
+    await store
+        .saveSchedule(
+          data,
+          expectedRevision: lease.revision,
+          lease: lease,
+          confirmation: confirmation,
+          cookies: api.exportCookiesJson(),
+          publisher: widgets,
+        )
+        .timeout(
+          const Duration(seconds: 15),
+          onTimeout: () => throw const ScheduleException('保存课表超时，请重新打开课表确认'),
+        );
     if (!identical(store.originalSchedule, data)) {
       throw const ScheduleException('已有更新课表，已保留当前课表');
     }

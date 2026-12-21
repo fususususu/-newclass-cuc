@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -14,26 +16,35 @@ class CaptchaOcr {
   static bool get supportsPreview =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
+  /// OCR 平台通道硬超时：原生模型卡死时不能无限等，
+  /// 超时按识别失败处理，转手动输入或下一轮。
+  static const solveTimeout = Duration(seconds: 10);
+
   static Future<bool> showPreview(Uint8List imageBytes) async {
     if (!supportsPreview || imageBytes.isEmpty) return false;
     try {
-      return await _channel.invokeMethod<bool>('showCaptchaPreview', {
-            'bytes': imageBytes,
-          }) ??
+      return await _channel
+              .invokeMethod<bool>('showCaptchaPreview', {'bytes': imageBytes})
+              .timeout(const Duration(seconds: 5)) ??
           false;
     } on PlatformException {
       return false;
     } on MissingPluginException {
       return false;
+    } on TimeoutException {
+      return false;
     }
   }
 
-  static Future<String?> solve(Uint8List imageBytes) async {
+  static Future<String?> solve(
+    Uint8List imageBytes, {
+    Duration timeout = solveTimeout,
+  }) async {
     if (!isSupported) return null;
     try {
-      final texts = await _channel.invokeListMethod<String>('ocrCaptcha', {
-        'bytes': imageBytes,
-      });
+      final texts = await _channel
+          .invokeListMethod<String>('ocrCaptcha', {'bytes': imageBytes})
+          .timeout(timeout);
       if (texts == null) return null;
       for (final text in texts) {
         final answer = solveText(text);

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:http/http.dart' as http;
 
+import 'edu_http_client.dart';
+
 class CookieSession {
   CookieSession({
     http.Client? client,
@@ -10,18 +12,55 @@ class CookieSession {
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
         '(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
     this.timeout = const Duration(seconds: 8),
-  }) : _client = client ?? http.Client();
+    this.requestDeadline = const Duration(seconds: 12),
+  }) : _client = client ?? createEduHttpClient(),
+       _ownsClient = client == null;
 
   final http.Client _client;
+
+  /// 注入的客户端（测试 Mock 等）不由本会话关闭；
+  /// 自建客户端关闭后可中断在途连接（取消同步时用）。
+  final bool _ownsClient;
   final void Function(Uri uri)? checkUri;
   final String userAgent;
+
+  /// 单次 send/读 body 的等待上限。
   final Duration timeout;
+
+  /// 单请求总时限（含重定向链、DNS 与读响应）。
+  final Duration requestDeadline;
   final Map<String, Map<String, String>> _cookies = {};
 
   Uri? lastUri;
   void Function()? beforeSend;
 
-  void close() => _client.close();
+  void close() {
+    if (_ownsClient) _client.close();
+  }
+
+  /// 复制一份独立会话（Cookie 拷贝、独立连接），供多服务器并行竞速：
+  /// 各竞速分支互不污染 lastUri 与 Cookie 罐，胜出后用 [mergeFrom] 合并。
+  /// 注入客户端时克隆体共享同一客户端（测试场景），且不负责关闭它。
+  CookieSession clone() {
+    final copy = CookieSession(
+      client: _ownsClient ? null : _client,
+      checkUri: checkUri,
+      userAgent: userAgent,
+      timeout: timeout,
+      requestDeadline: requestDeadline,
+    );
+    copy.importCookies(exportCookies());
+    copy.beforeSend = beforeSend;
+    copy.lastUri = lastUri;
+    return copy;
+  }
+
+  /// 把另一会话的 Cookie 按主机合并进来（竞速胜出分支回写主会话）。
+  void mergeFrom(CookieSession other) {
+    other._cookies.forEach((host, jar) {
+      _cookies.putIfAbsent(host, () => {}).addAll(jar);
+    });
+  }
 
   Map<String, dynamic> exportCookies() => {
     for (final entry in _cookies.entries)
@@ -82,7 +121,7 @@ class CookieSession {
     List<int>? currentBodyBytes = bodyBytes;
     final currentHeaders = <String, String>{...?headers};
     // 单请求总时限（含重定向链），避免每跳各等一个 timeout 叠加。
-    final deadline = DateTime.now().add(const Duration(seconds: 12));
+    final deadline = DateTime.now().add(requestDeadline);
     Duration remaining() {
       final left = deadline.difference(DateTime.now());
       if (left <= Duration.zero) throw TimeoutException('request deadline');

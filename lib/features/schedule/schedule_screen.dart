@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/models/course.dart';
 import '../../core/models/schedule_data.dart';
 import '../../core/schedule/schedule_preferences.dart';
+import '../../core/schedule/sync_deadline.dart';
 import '../../core/schedule/study_insights.dart';
 import '../../core/schedule/today_agenda.dart';
 import '../../core/storage/settings_store.dart';
@@ -73,6 +74,9 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   DateTime? _selectedDate;
   bool _syncing = false;
   String _syncStage = '正在同步课表…';
+  int _syncElapsedSeconds = 0;
+  Timer? _syncTicker;
+  Completer<void>? _syncCancel;
   bool get _showToday => widget.showToday;
 
   DateTime? _lastStart;
@@ -171,6 +175,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     WidgetsBinding.instance.removeObserver(this);
     _store.removeListener(_onStoreChanged);
     _clock?.cancel();
+    _syncTicker?.cancel();
     super.dispose();
   }
 
@@ -215,46 +220,74 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     return SemesterCalendar.startOfWeek(start, _week);
   }
 
+  void _cancelSync() {
+    final cancel = _syncCancel;
+    if (cancel != null && !cancel.isCompleted) cancel.complete();
+  }
+
   Future<void> _sync() async {
     if (_syncing) return;
     final stopwatch = Stopwatch()..start();
+    final cancel = _syncCancel = Completer<void>();
+    // 全程硬性总超时 90 秒（手动输验证码的等待不计入，见下方顺延）。
+    var deadline = DateTime.now().add(syncTotalTimeout);
     setState(() {
       _syncing = true;
       _syncStage = '连接教务…';
+      _syncElapsedSeconds = 0;
+    });
+    _syncTicker?.cancel();
+    _syncTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _syncing) {
+        setState(() => _syncElapsedSeconds = stopwatch.elapsed.inSeconds);
+      }
     });
     void stage(String text) {
       if (mounted) setState(() => _syncStage = text);
     }
+
+    _scheduleService.onProgress = stage;
+    Future<T> guard<T>(Future<T> future) =>
+        guardSync(future, deadline: deadline, cancelSignal: cancel.future);
 
     var begun = false;
     var succeeded = false;
     var cancelled = false;
     final revision = _store.revision;
     try {
-      if (await _scheduleService.joinDailySync((review) async {
-        if (!mounted || revision != _store.revision) return false;
-        return await reviewSchedule(context, review) && mounted;
-      })) {
+      if (await guard(
+        _scheduleService.joinDailySync((review) async {
+          if (!mounted || revision != _store.revision) return false;
+          return await reviewSchedule(context, review) && mounted;
+        }),
+      )) {
         if (_store.revision == revision) _snack('课表已同步');
         return;
       }
       if (!mounted || _store.revision != revision) return;
-      await _scheduleService.begin();
+      await guard(_scheduleService.begin());
       begun = true;
       try {
         stage('拉取课表…');
-        var data = await _scheduleService.trySilentSync();
+        var data = await guard(_scheduleService.trySilentSync());
         const limit = ScheduleService.maxCaptchaAttempts;
         String? notice;
         for (var attempt = 0; data == null && attempt < limit; attempt++) {
           if (!mounted || revision != _store.revision) return;
           stage('连接教务，获取验证码…');
-          final challenge = await _scheduleService.fetchCaptcha();
+          final challenge = await guard(_scheduleService.fetchCaptcha());
           if (!mounted || revision != _store.revision) return;
           final automatic = CaptchaOcr.isSupported && attempt < limit - 1;
-          final answer = automatic
-              ? await CaptchaOcr.solve(challenge.imageBytes)
-              : await showCaptchaSheet(context, challenge, notice: notice);
+          String? answer;
+          if (automatic) {
+            stage('识别验证码…');
+            answer = await guard(CaptchaOcr.solve(challenge.imageBytes));
+          } else {
+            // 手动输入不计入 90 秒总时限：等多久，总闸就顺延多久。
+            final sheetStart = DateTime.now();
+            answer = await showCaptchaSheet(context, challenge, notice: notice);
+            deadline = deadline.add(DateTime.now().difference(sheetStart));
+          }
           if (answer == null) {
             if (automatic) continue;
             cancelled = true;
@@ -262,9 +295,11 @@ class _ScheduleScreenState extends State<ScheduleScreen>
           }
           stage('登录并拉取课表…');
           try {
-            data = await _scheduleService.loginAndSync(
-              challenge: challenge,
-              answer: answer,
+            data = await guard(
+              _scheduleService.loginAndSync(
+                challenge: challenge,
+                answer: answer,
+              ),
             );
           } on CaptchaRejectedException {
             notice = '验证码错误，请重新输入';
@@ -279,10 +314,15 @@ class _ScheduleScreenState extends State<ScheduleScreen>
           return;
         }
         if (!mounted || revision != _store.revision) return;
-        await _scheduleService.confirm(review);
+        await guard(_scheduleService.confirm(review));
       }
       succeeded = true;
       _snack('课表已同步（${stopwatch.elapsed.inSeconds} 秒）');
+    } on SyncCancelledException {
+      cancelled = true;
+      _snack('已取消同步');
+    } on TimeoutException {
+      _snack('同步超时（90 秒），请确认已连接校园网后重试；已同步课表可离线查看');
     } on SchedulePausedException catch (error) {
       cancelled = true;
       _snack(error.message);
@@ -293,14 +333,22 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     } catch (_) {
       _snack('同步失败：教务在校园内网，请连校园网或 VPN 后重试；已同步课表可离线查看');
     } finally {
+      _syncTicker?.cancel();
+      _syncTicker = null;
+      _syncCancel = null;
+      _scheduleService.onProgress = null;
       if (begun) {
+        // 收尾也设上限，保证同步状态一定能复位、租约一定释放，
+        // 不会因为保存/发布挂住而永久转圈。
         try {
           if (!succeeded && !cancelled && _store.revision == revision) {
-            await _scheduleService.reportFailure();
+            await _scheduleService.reportFailure().timeout(
+              const Duration(seconds: 5),
+            );
           }
         } catch (_) {}
         try {
-          await _scheduleService.end();
+          await _scheduleService.end().timeout(const Duration(seconds: 5));
         } catch (_) {}
       }
       if (mounted) setState(() => _syncing = false);
@@ -487,19 +535,10 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     final first = _weekStart(now);
     final date = DateFormat('M月d日');
     final sync = _syncing
-        ? SizedBox.square(
-            dimension: 48,
-            child: Center(
-              child: MediaQuery.disableAnimationsOf(context)
-                  ? const Icon(Icons.hourglass_top, semanticLabel: '正在同步课表')
-                  : const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        semanticsLabel: '正在同步课表',
-                      ),
-                    ),
-            ),
+        ? IconButton(
+            tooltip: '取消同步',
+            onPressed: _cancelSync,
+            icon: const Icon(Icons.close_rounded, size: 22),
           )
         : IconButton(
             tooltip: '同步课表',
@@ -637,6 +676,31 @@ class _ScheduleScreenState extends State<ScheduleScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // 同步进度常驻可见（旧版有课表时阶段文案不显示，只剩转圈，
+            // 用户无从判断是慢还是卡死）：阶段 + 已用秒数 + 取消。
+            if (_syncing)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+                child: Row(
+                  children: [
+                    const SizedBox.square(
+                      dimension: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '$_syncStage 已用 $_syncElapsedSeconds 秒',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: colors.onSurfaceVariant),
+                      ),
+                    ),
+                    TextButton(onPressed: _cancelSync, child: const Text('取消')),
+                  ],
+                ),
+              ),
             if (schedule != null &&
                 syncStatusLabel(schedule.fetchedAt, now) != null)
               Padding(
