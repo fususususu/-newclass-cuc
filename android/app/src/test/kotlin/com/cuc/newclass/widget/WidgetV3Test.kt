@@ -89,12 +89,5 @@ class WidgetV3Test {
         assertNull(WidgetWeather.from("{}", monday))
     }
 
-    @Test fun powerTrendRejectsMismatchedDataAndIncludesRecharges() {
-        fun reading(values: String) = WidgetSnapshot.electricity(
-            """{"state":"ok","degree":"12.00","trend":$values}""", monday, false)
-        assertTrue(reading("[12]").trend.isEmpty())
-        assertTrue(reading("[10,11]").trend.isEmpty())
-        assertEquals("较上次 +2.00 度", reading("[10,12]").change)
-        assertEquals("较上次 -1.25 度", reading("[13.25,12]").change)
-    }
+}
 }

@@ -57,7 +57,6 @@ void main() {
       expect(saved['widget_show_tomorrow'], false);
       for (final provider in [
         'TodayScheduleWidgetProvider',
-        'ElectricityWidgetProvider',
         'CombinedWidgetProvider',
       ]) {
         expect(refreshed.where((p) => p == provider), hasLength(3));

@@ -59,7 +59,6 @@ void main() {
     await settings.saveSetup(
       account: ' test-student-a ',
       password: 'test-only',
-      roomNo: '1001',
     );
     now = DateTime(2026, 12, 14);
     published.clear();

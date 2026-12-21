@@ -10,13 +10,9 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:newclass/app.dart';
 import 'package:newclass/core/models/course.dart';
-import 'package:newclass/core/models/electricity_balance.dart';
-import 'package:newclass/core/models/room_ref.dart';
 import 'package:newclass/core/models/schedule_data.dart';
 import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/core/widgets/widget_data.dart';
-import 'package:newclass/data/electricity_api.dart';
-import 'package:newclass/data/electricity_service.dart';
 import 'package:newclass/data/schedule_api.dart';
 import 'package:newclass/data/schedule_service.dart';
 import 'package:newclass/data/update_service.dart';
@@ -30,48 +26,6 @@ import 'fakes.dart';
 
 const _review = bool.fromEnvironment('UI_REVIEW');
 const _longName = '计算机组成原理与系统结构';
-const _room = RoomRef(
-  roomNo: '2612',
-  sysid: 'test',
-  areaid: 'a',
-  districtid: 'd',
-  buildid: 'b',
-  floorid: '6',
-  roomid: '12',
-  roomName: '612室',
-  buildName: '二号学生公寓',
-  floorName: '6楼',
-);
-
-class _Power extends ElectricityApi {
-  bool offline = false;
-  bool choose = false;
-  @override
-  Future<RoomRef> findRoom(String roomNo, {String? buildFilter}) async {
-    if (choose) {
-      throw AmbiguousRoomException('2612', [
-        _room,
-        RoomRef.fromJson({
-          ..._room.toJson(),
-          'buildName': '二号学生公寓北楼',
-          'buildid': 'n',
-        }),
-      ]);
-    }
-    return _room;
-  }
-
-  @override
-  Future<ElectricityBalance> queryBalance(RoomRef room) async {
-    if (offline) throw const ElectricityNetworkException('网络连接失败');
-    return ElectricityBalance(
-      degree: '76.38',
-      fetchedAt: DateTime.now(),
-      room: room,
-    );
-  }
-}
-
 ScheduleData _sample(DateTime day, {bool empty = false}) {
   const times = [
     '08:00-09:40',
@@ -306,8 +260,6 @@ void main() {
         final store = SettingsStore(prefs, FakeCredentialStore());
         await store.load();
         final widgets = WidgetPublisher(enabled: false);
-        final power = _Power();
-        addTearDown(power.close);
         final pickupRequests = <String>[];
         final client = MockClient((request) async {
           final sn = jsonDecode(request.body)['sn'] as String;
@@ -337,11 +289,6 @@ void main() {
               key: frame,
               child: NewClassApp(
                 store: store,
-                electricityService: ElectricityService(
-                  api: power,
-                  store: store,
-                  widgets: widgets,
-                ),
                 scheduleService: ScheduleService(
                   store: store,
                   widgets: widgets,
@@ -355,7 +302,6 @@ void main() {
           final fields = find.byType(TextField);
           await tester.enterText(fields.at(0), '2026000000');
           await tester.enterText(fields.at(1), 'sample');
-          await tester.enterText(fields.at(2), '2612');
           await tester.pump();
           tester.view.viewInsets = const FakeViewPadding(bottom: 280);
           await tester.pumpAndSettle();
@@ -472,25 +418,6 @@ void main() {
           expect(find.byKey(const ValueKey('identity-taobao')), findsOneWidget);
           await capture('campus-identity');
 
-          power.choose = true;
-          await tester.tap(find.byKey(const ValueKey('campus-electricity')));
-          await tester.pump();
-          await tester.pump();
-          await capture('building');
-          await tapText(_room.buildName);
-          expect(find.text('76.38'), findsOneWidget);
-          await capture('electricity');
-          power.offline = true;
-          await tester.tap(find.byTooltip('刷新'));
-          await capture('offline');
-          expect(find.text('重试'), findsOneWidget);
-          await tapCampus('overview');
-          await tapCampus('electricity');
-          expect(find.text('76.38'), findsOneWidget);
-          expect(find.text('网络连接失败'), findsOneWidget);
-          power.offline = false;
-          await tapText('重试');
-
           await tapCampus('pickup');
           await capture('pickup-empty');
           const orders = ['20261212000001', '20261212000002'];
@@ -511,12 +438,7 @@ void main() {
           }
 
           expectPickupResult();
-          await tapCampus('electricity');
-          expect(find.text('76.38'), findsOneWidget);
-          await tapCampus('pickup');
-          expectPickupResult();
           await tapCampus('overview');
-          expect(find.text('76.38 度'), findsOneWidget);
           final latestPickup = find.textContaining('最近查询 · 在柜中');
           await tester.dragUntilVisible(
             latestPickup,
@@ -529,7 +451,7 @@ void main() {
           await capture('campus-populated');
           await tapMain('settings');
           await capture('settings');
-          await tapText('宿舍房间号');
+          await tapText('开学日期');
           await capture('edit');
           Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
           await tester.pumpAndSettle();

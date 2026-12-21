@@ -194,7 +194,7 @@ Future<bool> _widgetsNeedWeather() async {
   }
 }
 
-/// Used on resume and by the existing periodic worker, even without a dorm room.
+/// Used on resume and by the existing periodic worker.
 Future<void> refreshWeatherIfNeeded({
   WeatherService? service,
   DateTime? now,

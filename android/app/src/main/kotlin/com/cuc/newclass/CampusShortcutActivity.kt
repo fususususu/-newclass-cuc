@@ -38,7 +38,6 @@ class CampusShortcutActivity : Activity() {
     companion object {
         internal fun widgetUri(action: String?) = when (action) {
             "com.cuc.newclass.shortcut.schedule" -> "newclass://schedule"
-            "com.cuc.newclass.shortcut.electricity" -> "newclass://electricity"
             else -> null
         }
     }

@@ -34,7 +34,7 @@ class _WeekGridState extends State<_WeekGrid> {
   void _endDrag() {
     _holdOrigin = null;
     _autoScroll?.cancel();
-    if (mounted) setState(() => _hover = null);
+    _hover.value = null;
   }
 
   void _track(Offset pointer, (int, int)? Function(Offset) cell) {
@@ -46,8 +46,9 @@ class _WeekGridState extends State<_WeekGrid> {
     }
     _autoScroll?.cancel();
     void highlight() {
+      // 只刷新高亮覆盖层，不重建整个网格（拖拽时每帧触发）。
       final next = cell(pointer);
-      if (_hover != next) setState(() => _hover = next);
+      if (_hover.value != next) _hover.value = next;
     }
 
     highlight();
@@ -80,7 +81,7 @@ class _WeekGridState extends State<_WeekGrid> {
     });
   }
 
-  (int, int)? _hover;
+  final _hover = ValueNotifier<(int, int)?>(null);
 
   Future<void> _drop(Course course, int day, int row) async {
     final store = context.read<SettingsStore>();
@@ -185,6 +186,7 @@ class _WeekGridState extends State<_WeekGrid> {
   @override
   void dispose() {
     _autoScroll?.cancel();
+    _hover.dispose();
     _periods.dispose();
     _daysScroll.dispose();
     _header.dispose();
@@ -195,7 +197,9 @@ class _WeekGridState extends State<_WeekGrid> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final slots = widget.slots;
-    final preferences = context.watch<SettingsStore>().schedulePreferences;
+    final preferences = context.select<SettingsStore, SchedulePreferences>(
+      (store) => store.schedulePreferences,
+    );
     final selected = widget.selectedDate;
     final count = preferences.weekends || (selected?.weekday ?? 0) > 5 ? 7 : 5;
     final today =
@@ -484,23 +488,30 @@ class _WeekGridState extends State<_WeekGrid> {
                       onTap: () => widget.onOpen(item.course),
                     ),
                   ),
-              if (_hover case (final day, final index)
-                  when day <= count && index < slots.length)
-                Positioned(
-                  left: starts[day - 1],
-                  top: rows.tops[index],
-                  width: widths[day - 1],
-                  height: rows.bottoms[index] - rows.tops[index],
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.primary.withValues(alpha: .14),
-                        border: Border.all(color: colors.primary, width: 2),
-                        borderRadius: BorderRadius.circular(10),
+              ValueListenableBuilder<(int, int)?>(
+                valueListenable: _hover,
+                builder: (context, hover, _) {
+                  if (hover case (final day, final index)
+                      when day <= count && index < slots.length) {
+                    return Positioned(
+                      left: starts[day - 1],
+                      top: rows.tops[index],
+                      width: widths[day - 1],
+                      height: rows.bottoms[index] - rows.tops[index],
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.primary.withValues(alpha: .14),
+                            border: Border.all(color: colors.primary, width: 2),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
             ],
           );
 
@@ -663,7 +674,9 @@ class _CourseBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tone = _courseColors(context, course);
-    final prefs = context.watch<SettingsStore>().schedulePreferences;
+    final prefs = context.select<SettingsStore, SchedulePreferences>(
+      (store) => store.schedulePreferences,
+    );
     final block = Material(
       color: tone.paper.withValues(alpha: prefs.opacity),
       borderRadius: BorderRadius.circular(12),
@@ -674,7 +687,8 @@ class _CourseBlock extends StatelessWidget {
           builder: (context, bounds) {
             final scaler = MediaQuery.textScalerOf(context);
             final flagLabel = course.flag == 'P' ? '调' : course.flag;
-            final name = '${flagLabel.isEmpty ? '' : '$flagLabel · '}${course.name}';
+            final name =
+                '${flagLabel.isEmpty ? '' : '$flagLabel · '}${course.name}';
             final inset = bounds.maxWidth < 58 || name.length > 6 ? 4.0 : 7.0;
             final available = bounds.maxWidth - inset * 2;
             final titleHeight =

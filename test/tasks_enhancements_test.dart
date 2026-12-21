@@ -36,11 +36,7 @@ void main() {
     prefs = await SharedPreferences.getInstance();
     settings = SettingsStore(prefs, FakeCredentialStore());
     await settings.load();
-    await settings.saveSetup(
-      account: 'tasks-a',
-      password: 'test-only',
-      roomNo: '101',
-    );
+    await settings.saveSetup(account: 'tasks-a', password: 'test-only');
     store = TaskStore(settings, clock: () => now, publish: (_) async {});
   });
   tearDown(() {

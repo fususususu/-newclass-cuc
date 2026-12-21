@@ -10,7 +10,12 @@ void main() {
       '考试安排',
       '校历',
     ]);
-    expect(XieheServices.dorm.map((e) => e.title), ['宿舍水电']);
+    expect(XieheServices.all.map((e) => e.title), [
+      '本周课表',
+      '成绩查询',
+      '考试安排',
+      '校历',
+    ]);
     // 只能去微信小程序的功能不再列入口
     final titles = XieheServices.all.map((e) => e.title).toSet();
     for (final removed in [
@@ -23,6 +28,7 @@ void main() {
       '打印电子成绩单 / 在学证明',
       '空教室',
       '请假 / 销假',
+      '宿舍水电',
       '宿舍报修',
       '节假日去向',
       '学生证补办',

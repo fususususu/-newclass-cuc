@@ -1,24 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:newclass/core/models/electricity_balance.dart';
-import 'package:newclass/core/models/room_ref.dart';
 import 'package:newclass/core/models/schedule_data.dart';
 import 'package:newclass/core/storage/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
-
-const _room = RoomRef(
-  roomNo: '2620',
-  sysid: 'S1',
-  areaid: 'A1',
-  districtid: 'D1',
-  buildid: 'B2',
-  floorid: 'F6',
-  roomid: 'R2620',
-  roomName: '2620室',
-  buildName: '2号学生公寓',
-  floorName: '6楼',
-);
 
 ScheduleData _schedule() => ScheduleData(
   semester: '2026-2027-1',
@@ -53,7 +38,7 @@ class _SwitchCredentials extends FakeCredentialStore {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('setup, caches and room changes are persisted', () async {
+  test('setup is persisted', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final credentials = FakeCredentialStore();
@@ -61,34 +46,11 @@ void main() {
     await store.load();
 
     expect(store.isConfigured, isFalse);
-    await store.saveSetup(
-      account: ' testuser ',
-      password: 'secret',
-      roomNo: '2620',
-    );
+    await store.saveSetup(account: ' testuser ', password: 'secret');
     expect(store.isConfigured, isTrue);
     expect(store.account, 'testuser');
     expect(credentials.account, 'testuser');
     expect(credentials.password, 'secret');
-    expect(prefs.getString(SettingsStore.roomNoKey), '2620');
-
-    await store.setResolvedRoom(_room);
-    await store.setBalance(
-      ElectricityBalance(
-        degree: '12.5',
-        fetchedAt: DateTime(2026, 11, 25, 14, 32),
-        room: _room,
-      ),
-    );
-    expect(store.resolvedRoom?.roomid, 'R2620');
-    expect(store.balance?.displayDegree, '12.5');
-
-    await store.updateRoomNo('1101');
-    expect(store.roomNo, '1101');
-    expect(store.resolvedRoom, isNull);
-    expect(store.balance, isNull);
-    expect(prefs.getString(SettingsStore.roomRefKey), isNull);
-    expect(prefs.getString(SettingsStore.balanceKey), isNull);
   });
 
   test('schedule cache derives the term start and current week', () async {
@@ -96,11 +58,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final store = SettingsStore(prefs, FakeCredentialStore());
     await store.load();
-    await store.saveSetup(
-      account: 'testuser',
-      password: 'secret',
-      roomNo: '2620',
-    );
+    await store.saveSetup(account: 'testuser', password: 'secret');
 
     await store.saveSchedule(_schedule());
     expect(store.schedule?.semester, '2026-2027-1');
@@ -125,11 +83,7 @@ void main() {
     final credentials = FakeCredentialStore();
     final store = SettingsStore(prefs, credentials);
     await store.load();
-    await store.saveSetup(
-      account: 'testuser',
-      password: 'secret',
-      roomNo: '2620',
-    );
+    await store.saveSetup(account: 'testuser', password: 'secret');
     await store.saveSchedule(_schedule());
     await store.saveScheduleCookies('{"cas.nustti.edu.cn":{"CASTGC":"x"}}');
     await store.markScheduleAutoSyncAttempt(DateTime(2026, 11, 27, 12));
@@ -147,7 +101,6 @@ void main() {
     expect(prefs.getString(SettingsStore.scheduleKey), isNull);
     expect(prefs.getString(SettingsStore.scheduleAutoSyncAttemptKey), isNull);
     expect(credentials.cookies, isNull);
-    expect(store.roomNo, '2620');
   });
 
   test(
@@ -157,9 +110,8 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final credentials = _SwitchCredentials();
       final store = SettingsStore(prefs, credentials);
-      await store.saveSetup(account: 'a', password: 'pass-a', roomNo: '2620');
+      await store.saveSetup(account: 'a', password: 'pass-a');
       await store.saveSchedule(_schedule(), cookies: 'cookie-a');
-      await store.setResolvedRoom(_room);
       final previous = SettingsStore(prefs, credentials);
       await previous.load();
       credentials.writes.clear();
@@ -176,7 +128,6 @@ void main() {
       expect(restarted.account, 'b');
       expect(restarted.password, 'pass-b');
       expect(restarted.isConfigured, isTrue);
-      expect(restarted.resolvedRoom?.roomid, _room.roomid);
       expect(restarted.schedule, isNull);
       expect(restarted.scheduleArchives, isEmpty);
       expect(await restarted.readScheduleCookies(), isNull);
@@ -204,7 +155,7 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final credentials = _SwitchCredentials();
       final store = SettingsStore(prefs, credentials);
-      await store.saveSetup(account: 'a', password: 'pass-a', roomNo: '2620');
+      await store.saveSetup(account: 'a', password: 'pass-a');
       await store.saveSchedule(_schedule(), cookies: 'cookie-a');
       credentials.failPassword = true;
       await expectLater(
@@ -228,11 +179,7 @@ void main() {
     final credentials = FakeCredentialStore();
     final store = SettingsStore(prefs, credentials);
     await store.load();
-    await store.saveSetup(
-      account: 'testuser',
-      password: 'secret',
-      roomNo: '2620',
-    );
+    await store.saveSetup(account: 'testuser', password: 'secret');
     await store.saveSchedule(_schedule());
     await store.saveScheduleCookies('{"cas.nustti.edu.cn":{"CASTGC":"x"}}');
 
@@ -242,17 +189,13 @@ void main() {
     expect(store.schedule?.semester, '2026-2027-1');
   });
 
-  test('reload restores credentials, room, schedule and cookies', () async {
+  test('reload restores credentials, schedule and cookies', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final credentials = FakeCredentialStore();
     final store = SettingsStore(prefs, credentials);
     await store.load();
-    await store.saveSetup(
-      account: 'testuser',
-      password: 'secret',
-      roomNo: '2620',
-    );
+    await store.saveSetup(account: 'testuser', password: 'secret');
     await store.saveSchedule(_schedule());
     await store.saveScheduleCookies('{"cas.nustti.edu.cn":{"CASTGC":"x"}}');
 
@@ -260,19 +203,9 @@ void main() {
     await restored.load();
     expect(restored.account, 'testuser');
     expect(restored.password, 'secret');
-    expect(restored.roomNo, '2620');
     expect(restored.schedule?.semester, '2026-2027-1');
     expect(restored.isConfigured, isTrue);
     expect(await restored.readScheduleCookies(), contains('CASTGC'));
-  });
-
-  test('room number validation follows the campus rule', () {
-    expect(SettingsStore.isValidRoomNo('2620'), isTrue);
-    expect(SettingsStore.isValidRoomNo('101'), isTrue);
-    expect(SettingsStore.isValidRoomNo('123456'), isTrue);
-    expect(SettingsStore.isValidRoomNo('12'), isFalse);
-    expect(SettingsStore.isValidRoomNo('1234567'), isFalse);
-    expect(SettingsStore.isValidRoomNo('26a0'), isFalse);
   });
 
   test('a previous attempt at 21:00 Beijing time does not block sync', () {

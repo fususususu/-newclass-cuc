@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/models/electricity_history.dart';
 import '../../core/models/schedule_data.dart';
 import '../../core/storage/settings_store.dart';
 import '../calendar/campus_calendar.dart' show schoolTerm;
@@ -51,7 +50,6 @@ class SemesterReportPage extends StatelessWidget {
           unawaited(store.ensureLoaded());
           return message('正在读取作业与待办…');
         }
-        final history = settings.electricityHistory;
         return _ReportView(
           key: ValueKey((store.session, current.semester)),
           schedule: current,
@@ -60,11 +58,6 @@ class SemesterReportPage extends StatelessWidget {
           tasks: store.ready && !store.failed && settings.isConfigured
               ? store.items
               : null,
-          history:
-              history.roomKey ==
-                  ElectricityHistory.keyFor(settings.resolvedRoom)
-              ? history
-              : const ElectricityHistory(),
         );
       },
     );
@@ -78,13 +71,11 @@ class _ReportView extends StatefulWidget {
     required this.semesterStart,
     required this.archived,
     this.tasks,
-    this.history,
   });
   final ScheduleData schedule;
   final DateTime? semesterStart;
   final bool archived;
   final List<TaskItem>? tasks;
-  final ElectricityHistory? history;
 
   @override
   State<_ReportView> createState() => _ReportViewState();
@@ -158,7 +149,6 @@ class _ReportViewState extends State<_ReportView> {
       now: DateTime.now(),
       official: official,
       tasks: widget.tasks,
-      history: widget.history,
       showCourseNames: _showNames,
     );
     return Scaffold(
@@ -174,9 +164,7 @@ class _ReportViewState extends State<_ReportView> {
                 children: [
                   SwitchListTile(
                     title: const Text('隐藏课程名称'),
-                    subtitle: const Text(
-                      '预览、保存和分享使用相同内容。始终隐藏账号、教师、地点、宿舍号和个人备注。',
-                    ),
+                    subtitle: const Text('预览、保存和分享使用相同内容。始终隐藏账号、教师、地点和个人备注。'),
                     value: !_showNames,
                     onChanged: _exporting
                         ? null

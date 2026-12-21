@@ -27,13 +27,4 @@
             android:targetPackage="com.cuc.newclass"
             android:targetClass="com.cuc.newclass.CampusShortcutActivity" />
     </shortcut>
-    <shortcut
-        android:shortcutId="electricity"
-        android:icon="@drawable/ic_widget_bolt"
-        android:shortcutShortLabel="@string/shortcut_electricity">
-        <intent
-            android:action="com.cuc.newclass.shortcut.electricity"
-            android:targetPackage="com.cuc.newclass"
-            android:targetClass="com.cuc.newclass.CampusShortcutActivity" />
-    </shortcut>
 </shortcuts>

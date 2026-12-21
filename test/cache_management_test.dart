@@ -27,7 +27,7 @@ void main() {
       CalendarEvent(EventKind.custom, '答辩', monday).toItem(),
     ]),
     SettingsStore.scheduleKey: '课程',
-    SettingsStore.balanceKey: '读数',
+    'cache.balance': '读数',
     'cache.power_history': '用电历史',
     'settings.password': '密码',
     'cookies': '登录态',

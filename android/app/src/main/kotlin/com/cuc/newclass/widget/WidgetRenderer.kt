@@ -208,7 +208,6 @@ object WidgetRenderer {
         fun ids(provider: Class<*>) = manager.getAppWidgetIds(ComponentName(context, provider))
             .also { it.toCollection(installed) }
         val schedules = ids(TodayScheduleWidgetProvider::class.java)
-        val powers = ids(ElectricityWidgetProvider::class.java)
         val combined = ids(CombinedWidgetProvider::class.java)
         val nextIds = ids(NextClassWidgetProvider::class.java)
         val weeks = ids(WeekScheduleWidgetProvider::class.java)
@@ -225,7 +224,7 @@ object WidgetRenderer {
         val cat = if (cats.isEmpty()) null else CatWidget(data["campus_cat_v1"] as? String)
         val hasScheduleWidget = needsClock(schedules.size, combined.size) || nextIds.isNotEmpty() || weeks.isNotEmpty()
         val hasSchedule = hasScheduleWidget || cat?.ready == true
-        if (!hasSchedule && powers.isEmpty() && skies.isEmpty() && cats.isEmpty()) {
+        if (!hasSchedule && skies.isEmpty() && cats.isEmpty()) {
             TodayScheduleWidgetProvider.scheduleRefresh(context, plannerRefresh)
             lastRender = WidgetRefresh(wall, elapsed, plannerRefresh, installed, data)
             return
@@ -238,16 +237,13 @@ object WidgetRenderer {
         }.map { WidgetStyle.from(data, it) }
         val schedule = WidgetSnapshot.schedule(if (hasSchedule) data["today_schedule_json"] as? String else null,
             now, failed = data["schedule_error"] == true).copy(rendered = WidgetRefresh.stamp(now))
-        val power = if (powers.isNotEmpty() || combined.isNotEmpty())
-            WidgetSnapshot.electricity(data["electricity_json"] as? String, now, data["electricity_error"] == true)
-            else ElectricitySnapshot()
         val weather = if (skies.isNotEmpty() || cat?.ready == true || extras.any { it.weather })
             WidgetWeather.from(data["campus_weather_v1"] as? String, now) else null
         val tasks = if (extras.any { it.tasks })
             PlannerWidgets.rows(data["planner_tasks"] as? String, true, now) else emptyList()
         val seconds = data["widget_countdown_seconds"] == true
         val elapsedOffset = elapsed - wall
-        val boundary = listOfNotNull(schedule.nextRefresh.takeIf { hasSchedule || power.updated.isNotEmpty() || weather != null },
+        val boundary = listOfNotNull(schedule.nextRefresh.takeIf { hasSchedule || weather != null },
             cat?.nextChange(now, schedule), plannerRefresh, weather?.refreshAt, tasks.firstOrNull { !it.late }?.at).minOrNull()
         // After a clock jump or a missed boundary, avoid a stale launcher base
         // for this render. The next healthy refresh restores the chosen mode.
@@ -265,7 +261,7 @@ object WidgetRenderer {
         val exact = seconds && TodayScheduleWidgetProvider.scheduleRefresh(context, boundary, switch)
         fun clock(target: Long?) = if (seconds) fixedClock(target, now, exact, unsafe) else minuteClock(target, now)
         val themes = mutableMapOf<String?, WidgetTheme>()
-        for (id in schedules + powers + combined + weeks + nextIds + skies + cats) {
+        for (id in schedules + combined + weeks + nextIds + skies + cats) {
             val theme = themes.getOrPut(data[WidgetStyle.key(id)] as? String) { themeFor(context, data, id) }
             val (width, height) = sizes[id] ?: size(manager, id, landscape)
             val views = when (id) {
@@ -284,8 +280,8 @@ object WidgetRenderer {
                         register(if (id in combined) R.layout.widget_combined else R.layout.widget_today_schedule,
                             id, snapshot.countdownUntil)
                     }
-                    renderPanels(context, id, id in schedules || id in combined, id in powers || id in combined,
-                        width, height, theme, snapshot, power, weather, tasks, elapsedOffset, clock(snapshot.countdownUntil))
+                    renderPanels(context, id, id in combined,
+                        width, height, theme, snapshot, weather, tasks, elapsedOffset, clock(snapshot.countdownUntil))
                 }
             }
             manager.updateAppWidget(id, views)
@@ -308,32 +304,23 @@ object WidgetRenderer {
     }
 
     private fun renderPanels(
-        context: Context, id: Int, withSchedule: Boolean, withPower: Boolean,
+        context: Context, id: Int, combined: Boolean,
         width: Int, height: Int, theme: WidgetTheme, schedule: ScheduleSnapshot,
-        power: ElectricitySnapshot, weather: WidgetWeather?, tasks: List<PlannerRow>,
+        weather: WidgetWeather?, tasks: List<PlannerRow>,
         elapsedOffset: Long, clock: String?,
     ): RemoteViews {
-        val combined = withPower && withSchedule
-        val layout = when {
-            combined -> R.layout.widget_combined
-            withSchedule -> R.layout.widget_today_schedule
-            else -> R.layout.widget_electricity
-        }
-        val views = RemoteViews(context.packageName, layout)
+        val views = RemoteViews(
+            context.packageName,
+            if (combined) R.layout.widget_combined else R.layout.widget_today_schedule,
+        )
         val extras = combined && WidgetSize.fromDp(width, height) == WidgetSize.LARGE &&
             (theme.style.tasks || theme.style.weather)
         if (combined) views.show(R.id.widget_extra_root, extras)
         if (extras) WidgetCards.extras(context, views, weather, tasks, theme)
         val panelHeight = if (extras) height - 75 else height
-        if (withSchedule) {
-            val size = WidgetSize.fromDp(if (combined) (width - 5) * 11 / 20 else width, panelHeight)
-            ScheduleWidgetService.bind(context, views, id, schedule, size, theme)
-            renderSchedule(context, views, schedule, theme, elapsedOffset, clock)
-        }
-        if (withPower) {
-            val size = WidgetSize.fromDp(if (combined) (width - 5) * 9 / 20 else width, panelHeight)
-            renderElectricity(context, views, power, theme, size, panelHeight)
-        }
+        val size = WidgetSize.fromDp(width, panelHeight)
+        ScheduleWidgetService.bind(context, views, id, schedule, size, theme)
+        renderSchedule(context, views, schedule, theme, elapsedOffset, clock)
         return views
     }
 
@@ -445,56 +432,6 @@ object WidgetRenderer {
         setPendingIntentTemplate(android.R.id.list, open)
         setOnClickPendingIntent(R.id.widget_schedule_refresh, PendingIntent.getBroadcast(
             context, 0, TodayScheduleWidgetProvider.manualIntent(context), PendingIntent.FLAG_IMMUTABLE,
-        ))
-    }
-
-    private fun renderElectricity(
-        context: Context, views: RemoteViews, power: ElectricitySnapshot, palette: WidgetTheme,
-        size: WidgetSize, height: Int,
-    ) = with(views) {
-        card(R.id.widget_electricity_root, R.id.widget_electricity_content, R.id.widget_electricity_photo, palette)
-        if (palette.original) setInt(R.id.widget_electricity_content, "setBackgroundResource", R.drawable.widget_power_bg)
-        val decorated = !palette.style.textOnly
-        show(R.id.widget_electricity_refresh, decorated)
-        show(R.id.widget_electricity_bolt, decorated)
-        val change = if (palette.style.trend) power.change else ""
-        line(R.id.widget_power_change, change, palette.accent, 10f * palette.style.scale)
-        val chart = decorated && change.isNotEmpty() && height >= 175
-        show(R.id.widget_power_trend, chart)
-        if (chart) {
-            setImageViewBitmap(R.id.widget_power_trend, WidgetCards.chart(power.trend, palette.accent))
-            setContentDescription(R.id.widget_power_trend, "最近 ${power.trend.size} 次不同读数，$change")
-        }
-        val title = context.getString(R.string.widget_electricity_balance_title)
-        val compact = size == WidgetSize.COMPACT && decorated
-        setTextViewText(R.id.widget_electricity_title, if (compact) "电量" else title)
-        setContentDescription(R.id.widget_electricity_title, title)
-        setTextViewTextSize(R.id.widget_electricity_title, TypedValue.COMPLEX_UNIT_SP, 13f * palette.style.scale)
-        styleIcon(R.id.widget_electricity_refresh_icon, palette)
-        setInt(R.id.widget_electricity_bolt, "setColorFilter", palette.accent)
-        show(R.id.widget_electricity_wave, palette.original && size != WidgetSize.WIDE)
-        show(R.id.widget_electricity_side_cat, decorated && size == WidgetSize.WIDE)
-        show(R.id.widget_electricity_cat, decorated && size != WidgetSize.WIDE)
-        val inset = if (size == WidgetSize.LARGE) (context.resources.displayMetrics.density * 12).toInt() else 0
-        setViewPadding(R.id.widget_electricity_content, inset, inset, inset, 0)
-        val placeholder = context.getString(R.string.widget_value_placeholder)
-        setTextViewText(R.id.widget_electricity_degree, power.degree.ifEmpty { placeholder })
-        setTextViewText(R.id.widget_electricity_build, power.build.ifEmpty { placeholder })
-        setTextViewText(R.id.widget_electricity_room, power.room.ifEmpty { placeholder })
-        setTextColor(R.id.widget_electricity_title, palette.ink)
-        setTextColor(R.id.widget_electricity_build, palette.ink)
-        setTextColor(R.id.widget_electricity_room, palette.muted)
-        setTextColor(R.id.widget_electricity_unit, palette.accent)
-        setTextColor(R.id.widget_electricity_degree, palette.ink)
-        setTextColor(R.id.widget_electricity_updated, if (power.failed) palette.error else palette.muted)
-        setTextViewText(R.id.widget_electricity_updated, status(context, power.updated, power.failed, R.string.widget_electricity_updated)
-            .ifEmpty { if (power.degree.isEmpty()) context.getString(R.string.widget_electricity_none) else "" })
-        setOnClickPendingIntent(R.id.widget_electricity_root, HomeWidgetLaunchIntent.getActivity(
-            context, MainActivity::class.java, Uri.parse("newclass://electricity"),
-        ))
-        val refresh = Intent(context, ElectricityWidgetProvider::class.java).setAction(ElectricityWidgetProvider.ACTION_REFRESH)
-        setOnClickPendingIntent(R.id.widget_electricity_refresh, PendingIntent.getBroadcast(
-            context, 2002, refresh, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         ))
     }
 

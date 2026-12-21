@@ -37,9 +37,6 @@ void main() {
       checked: now,
       local: RefreshDiagnostics(
         schedule: RefreshRecord(checked: now, outcome: RefreshOutcome.expired),
-        power: const RefreshRecord(
-          attemptOutcome: RefreshOutcome.ambiguousRoom,
-        ),
         syncedAt: DateTime(1970),
       ),
       system: {
@@ -68,7 +65,6 @@ void main() {
     expect(report, contains('预计执行 unknown'));
     expect(report, contains('电池优化豁免 off'));
     expect(report, contains('2026-09-10 12:30 expired'));
-    expect(report, contains('ambiguousRoom'));
     expect(report, isNot(contains('1970')));
     expect(report, isNot(contains(secret)));
     expect(report, isNot(contains('12:30:41')));

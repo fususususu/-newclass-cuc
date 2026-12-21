@@ -4,12 +4,10 @@ import 'package:campus_bridge/campus_bridge.dart';
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/electricity_history.dart';
-import '../models/room_ref.dart';
 import '../storage/settings_store.dart';
 
 // Persist only fixed outcome codes and times. Never store exception text,
-// credentials, room identifiers, readings or server responses in this log.
+// credentials or server responses in this log.
 enum RefreshOutcome {
   started,
   success,
@@ -19,7 +17,6 @@ enum RefreshOutcome {
   noSession,
   expired,
   network,
-  ambiguousRoom,
   service,
   superseded,
   localFailure,
@@ -86,33 +83,15 @@ class RefreshRecord {
 }
 
 const _schedule = 'diagnostics.schedule.v1';
-const _power = 'diagnostics.power.v1';
 const _revision = 'settings.identity_revision';
 
-String _scope(int revision, String roomNo, RoomRef? room) => sha256
-    .convert(
-      utf8.encode(
-        jsonEncode([revision, roomNo, ElectricityHistory.keyFor(room)]),
-      ),
-    )
-    .toString();
-
 /// A read-only snapshot. Foreground and background fetches both update the
-/// authoritative caches, while only a worker may update the two records.
+/// authoritative caches, while only a worker may update the record.
 class RefreshDiagnostics {
-  const RefreshDiagnostics({
-    required this.schedule,
-    required this.power,
-    this.syncedAt,
-    this.queriedAt,
-    this.changedAt,
-  });
+  const RefreshDiagnostics({required this.schedule, this.syncedAt});
 
   final RefreshRecord schedule;
-  final RefreshRecord power;
   final DateTime? syncedAt;
-  final DateTime? queriedAt;
-  final DateTime? changedAt;
 
   static Future<RefreshDiagnostics> read({
     CredentialStore? credentials,
@@ -120,29 +99,6 @@ class RefreshDiagnostics {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final revision = prefs.getInt(_revision) ?? 0;
-    final roomNo = SettingsStore.readRoomNo(prefs);
-    final room = SettingsStore.readCachedRoom(prefs);
-    final key = ElectricityHistory.keyFor(room);
-    final history = ElectricityHistory.fromJson(
-      _json(prefs, 'cache.power_history'),
-    );
-    final validRoom =
-        SettingsStore.isValidRoomNo(roomNo) &&
-        room?.roomNo == roomNo &&
-        key != null;
-    final matchingHistory = validRoom && history.roomKey == key;
-    final balance = SettingsStore.readCachedBalance(prefs);
-    DateTime? queriedAt = matchingHistory ? history.lastQueriedAt : null;
-    if (validRoom &&
-        balance != null &&
-        balance.room?.roomNo == roomNo &&
-        ElectricityHistory.keyFor(balance.room) == key &&
-        double.tryParse(balance.degree)?.isFinite == true) {
-      final at = _fetchedAt(prefs, SettingsStore.balanceKey);
-      if (at != null && (queriedAt == null || at.isAfter(queriedAt))) {
-        queriedAt = at;
-      }
-    }
     // Verify owner-bound snapshots even if an account switch was interrupted.
     // Legacy 1.4 snapshots have no owner. Never read the password or cookies.
     final snapshot = _json(prefs, SettingsStore.scheduleKey);
@@ -165,29 +121,21 @@ class RefreshDiagnostics {
       schedule: ownerMatches
           ? RefreshRecord._read(prefs, _schedule, '$revision')
           : const RefreshRecord(),
-      power: RefreshRecord._read(prefs, _power, _scope(revision, roomNo, room)),
       syncedAt: !ownerMatches || SettingsStore.readSchedule(prefs) == null
           ? null
           : _fetchedAt(prefs, SettingsStore.scheduleKey),
-      queriedAt: queriedAt,
-      changedAt: matchingHistory ? history.lastChangedAt : null,
     );
   });
 }
 
-/// A worker can finish after a different account, room or newer task won the
+/// A worker can finish after a different account or newer task won the
 /// race. Check the persisted identity under the same lock as SettingsStore.
 class RefreshJournal {
-  RefreshJournal(this.store, this.started)
-    : _revisionAtStart = store.revision,
-      _roomNo = store.roomNo,
-      _room = store.resolvedRoom;
+  RefreshJournal(this.store, this.started) : _revisionAtStart = store.revision;
 
   final SettingsStore store;
   final DateTime started;
   final int _revisionAtStart;
-  final String _roomNo;
-  final RoomRef? _room;
 
   // Keep failed background attempts on the daily cadence without delaying a
   // foreground login that can renew an expired session.
@@ -246,7 +194,6 @@ class RefreshJournal {
   }
 
   Future<void> record({
-    required bool schedule,
     required RefreshOutcome outcome,
     DateTime? attemptedAt,
     DateTime? succeededAt,
@@ -257,31 +204,14 @@ class RefreshJournal {
         final prefs = await SharedPreferences.getInstance();
         await prefs.reload();
         if ((prefs.getInt(_revision) ?? 0) != _revisionAtStart) return;
-        final key = schedule ? _schedule : _power;
-        var scope = '$_revisionAtStart';
-        if (!schedule) {
-          // A successful lookup can resolve an initially unknown room.
-          final expected = succeededAt == null && _room != null
-              ? _room
-              : store.resolvedRoom;
-          scope = _scope(_revisionAtStart, _roomNo, expected);
-          if (scope !=
-              _scope(
-                _revisionAtStart,
-                SettingsStore.readRoomNo(prefs),
-                SettingsStore.readCachedRoom(prefs),
-              )) {
-            return;
-          }
-        }
-        final previous = RefreshRecord._read(prefs, key, scope);
+        const key = _schedule;
+        final previous = RefreshRecord._read(prefs, key, '$_revisionAtStart');
         final run = started.millisecondsSinceEpoch;
         if ((previous.checked?.millisecondsSinceEpoch ?? 0) > run) {
           // A one-off refresh can skip the daily sync while a periodic sync
           // is still in flight. Finish that attempt without replacing the
           // newer check or a newer network request.
-          if (schedule &&
-              attemptedAt != null &&
+          if (attemptedAt != null &&
               previous.attemptOutcome == RefreshOutcome.started &&
               previous.attempt?.millisecondsSinceEpoch ==
                   attemptedAt.millisecondsSinceEpoch) {
@@ -297,7 +227,7 @@ class RefreshJournal {
         await _save(
           prefs,
           key,
-          scope,
+          '$_revisionAtStart',
           previous,
           outcome,
           attemptedAt,

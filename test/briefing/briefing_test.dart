@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:newclass/core/models/course.dart';
-import 'package:newclass/core/models/electricity_balance.dart';
 import 'package:newclass/core/models/schedule_data.dart';
 import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/features/briefing/briefing.dart';
@@ -29,11 +28,7 @@ void main() {
         FakeCredentialStore(),
       );
       await store.load();
-      await store.saveSetup(
-        account: 'student',
-        password: 'test',
-        roomNo: '1001',
-      );
+      await store.saveSetup(account: 'student', password: 'test');
       final tasks = TaskStore.of(store);
       await tasks.ensureLoaded();
       final due = DateTime(2026, 12, 15, 10);
@@ -46,7 +41,6 @@ void main() {
         tasks.session,
         TaskItem(title: '已完成作业', due: monday, completedAt: monday),
       );
-      store.balance = ElectricityBalance(degree: '12.34000', fetchedAt: monday);
       store.semesterStart = monday;
       store.schedule = ScheduleData(
         semester: '2026-2027-1',
@@ -91,7 +85,6 @@ void main() {
       await pump(monday);
       expect(find.textContaining('08:30 数学 A101'), findsOneWidget);
       expect(find.textContaining('记得带伞'), findsOneWidget);
-      expect(find.textContaining('电量缓存 12.34 度'), findsOneWidget);
       expect(find.textContaining('1 项已逾期'), findsOneWidget);
       expect(find.textContaining('提交实验报告'), findsNothing);
       expect(find.textContaining('已完成作业'), findsNothing);

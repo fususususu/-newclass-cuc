@@ -13,7 +13,6 @@ import 'core/schedule/sync_window.dart';
 import 'core/storage/settings_store.dart';
 import 'core/widgets/widget_bridge.dart';
 import 'core/widgets/widget_data.dart';
-import 'data/electricity_service.dart';
 import 'data/schedule_service.dart';
 import 'features/calendar/campus_calendar.dart';
 import 'features/tasks/tasks.dart';
@@ -35,7 +34,6 @@ class NewClassApp extends StatefulWidget {
   const NewClassApp({
     super.key,
     required this.store,
-    required this.electricityService,
     required this.scheduleService,
     required this.widgets,
     this.enablePlatformServices = true,
@@ -44,7 +42,6 @@ class NewClassApp extends StatefulWidget {
   });
 
   final SettingsStore store;
-  final ElectricityService electricityService;
   final ScheduleService scheduleService;
   final WidgetPublisher widgets;
   final bool enablePlatformServices;
@@ -189,7 +186,6 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
     _openedFromShortcut = true;
     final previous = _destination.value;
     _destination.value = switch (uri!.host) {
-      'electricity' => (main: _MainTab.campus, campus: CampusTab.electricity),
       'schedule' || 'cat' => (main: _MainTab.today, campus: previous.campus),
       'identity' => (main: _MainTab.campus, campus: CampusTab.identity),
       'study' => (main: _MainTab.study, campus: previous.campus),
@@ -254,7 +250,6 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
         if (_mobile && widget.usage != null)
           ChangeNotifierProvider<UsageTracker>.value(value: widget.usage!),
         ChangeNotifierProvider<SettingsStore>.value(value: widget.store),
-        Provider<ElectricityService>.value(value: widget.electricityService),
         Provider<ScheduleService>.value(value: widget.scheduleService),
         Provider<WidgetPublisher>.value(value: widget.widgets),
       ],

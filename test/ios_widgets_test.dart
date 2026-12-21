@@ -46,22 +46,20 @@ void main() {
       ]);
       await publishCountdowns([]);
       await IOSWidgetBridge.publish(WeatherService.cacheKey, '{"data":{}}');
-      await publisher.setError(schedule: false, failed: true);
+      await publisher.setError(true);
       expect(calls, [
         'today_schedule_json',
-        'electricity_json',
         'planner_tasks',
         'planner_countdowns',
         WeatherService.cacheKey,
-        'electricity_error',
+        'schedule_error',
       ]);
       expect(payloads['today_schedule_json'], {'state': 'unsynced'});
-      expect((payloads['electricity_json'] as Map)['state'], 'none');
       expect(payloads['planner_tasks'], [
         {'title': '报告', 'due': 42},
       ]);
       expect(payloads['planner_countdowns'], isEmpty);
-      expect(payloads['electricity_error'], isTrue);
+      expect(payloads['schedule_error'], isTrue);
       expect(payloads[WeatherService.cacheKey], {'data': {}});
     },
   );

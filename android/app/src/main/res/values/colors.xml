@@ -21,6 +21,4 @@
     <color name="ic_launcher_background">#C8102E</color>
     <color name="widget_header">#FFDC97</color>
     <color name="widget_header_end">#FFEAC0</color>
-    <color name="widget_power_end">#FFF0CB</color>
-    <color name="widget_power_wave">#FFDE9F</color>
 </resources>

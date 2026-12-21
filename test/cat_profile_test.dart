@@ -38,11 +38,7 @@ void main() {
     prefs = await SharedPreferences.getInstance();
     settings = SettingsStore(prefs, FakeCredentialStore());
     await settings.load();
-    await settings.saveSetup(
-      account: account,
-      password: 'test',
-      roomNo: '1001',
-    );
+    await settings.saveSetup(account: account, password: 'test');
   });
 
   Widget app(Widget child, {bool reduce = false}) =>
@@ -229,7 +225,7 @@ void main() {
       widgets: WidgetPublisher(),
     );
     await store.load();
-    await store.saveSetup(account: account, password: 'pass', roomNo: '1001');
+    await store.saveSetup(account: account, password: 'pass');
     await rewardTask(store, task);
     await rewardTask(store, task);
     expect(snapshots, hasLength(1));

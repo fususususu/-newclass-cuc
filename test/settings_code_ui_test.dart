@@ -25,11 +25,7 @@ void main() {
     prefs = await SharedPreferences.getInstance();
     source = SettingsStore(prefs, FakeCredentialStore());
     await source.load();
-    await source.saveSetup(
-      account: 'example-user',
-      password: 'test-login',
-      roomNo: '1001',
-    );
+    await source.saveSetup(account: 'example-user', password: 'test-login');
     final service = BackupService(source);
     Future<String> sample(bool include) async => (await service.capture({
       BackupItem.updates,

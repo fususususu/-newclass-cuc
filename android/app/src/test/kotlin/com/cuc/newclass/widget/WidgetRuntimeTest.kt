@@ -51,7 +51,7 @@ class WidgetRuntimeTest {
         assertTrue(last.covers(intArrayOf(42), marked, at + 200, 1200))
         assertFalse(last.covers(intArrayOf(43), marked, at + 200, 1200))
         assertFalse(last.covers(intArrayOf(), marked + ("schedule_error" to true), at + 200, 1200))
-        assertFalse(last.covers(intArrayOf(), marked + ("electricity_json" to "new"), at + 200, 1200))
+        assertFalse(last.covers(intArrayOf(), marked + ("today_schedule_json" to "new"), at + 200, 1200))
         assertFalse(last.covers(intArrayOf(), marked, at + 900, 1900))
         assertFalse(last.covers(intArrayOf(), marked, at + 10, 1))
         val later = WidgetRefresh(at, 0L, null, setOf(42), marked)
@@ -308,18 +308,6 @@ class WidgetRuntimeTest {
         assertTrue(schedule.failed)
         assertEquals(2, schedule.rows.size)
         assertEquals("12/13 23:59", schedule.updated)
-        val power = WidgetSnapshot.electricity(
-            """{"state":"ok","degree":"0.00","room":"一栋 · 2楼 · 201","fetchedAt":${monday.ms()}}""",
-            monday.plusMinutes(1), true,
-        )
-        assertTrue(power.failed)
-        assertEquals("0.00", power.degree)
-        assertEquals("一栋", power.build)
-        assertEquals("2楼 · 201", power.room)
-        assertEquals("00:00", power.updated)
-        val legacy = WidgetSnapshot.electricity("""{"state":"ok","degree":"10","updated":"08:12"}""", monday, false)
-        assertFalse(legacy.failed)
-        assertEquals("08:12", legacy.updated)
     }
 
     @Test
@@ -329,8 +317,6 @@ class WidgetRuntimeTest {
         assertTrue(schedule.rows.isEmpty())
         assertEquals(monday.plusDays(1).ms(), schedule.nextRefresh)
         assertFalse(WidgetRenderer.scheduleAt("""{"state":"unsynced"}""", monday).failed)
-        assertTrue(WidgetSnapshot.electricity("{", monday, false).failed)
-        assertFalse(WidgetSnapshot.electricity("""{"state":"none"}""", monday, false).failed)
     }
 
     @Test

@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:newclass/core/models/electricity_balance.dart';
 import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/features/campus/campus_screen.dart';
 import 'package:provider/provider.dart';
@@ -14,15 +13,10 @@ const _channel = MethodChannel('newclass/native');
 
 Future<void> _pumpCampus(WidgetTester tester, CampusTab tab) async {
   SharedPreferences.setMockInitialValues({});
-  final store =
-      SettingsStore(
-          await SharedPreferences.getInstance(),
-          FakeCredentialStore(),
-        )
-        ..balance = ElectricityBalance(
-          degree: '26.5',
-          fetchedAt: DateTime(2026, 12, 14, 8, 30),
-        );
+  final store = SettingsStore(
+    await SharedPreferences.getInstance(),
+    FakeCredentialStore(),
+  );
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: store,
@@ -111,11 +105,8 @@ void main() {
     }
   });
 
-  testWidgets('overview keeps direct actions and shows the query time', (
-    tester,
-  ) async {
+  testWidgets('overview keeps direct actions', (tester) async {
     await _pumpCampus(tester, CampusTab.overview);
-    expect(find.text('最近查询 2026-12-14 08:30'), findsOneWidget);
     expect(find.textContaining('到桌面'), findsNothing);
     expect(find.byKey(const ValueKey('identity-pinduoduo')), findsOneWidget);
     expect(find.byKey(const ValueKey('identity-taobao')), findsOneWidget);

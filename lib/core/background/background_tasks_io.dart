@@ -9,8 +9,6 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
-import '../../data/electricity_api.dart';
-import '../../data/electricity_service.dart';
 import '../../data/schedule_api.dart';
 import '../../features/weather/weather_service.dart';
 import '../storage/settings_store.dart';
@@ -18,6 +16,7 @@ import '../schedule/sync_window.dart';
 import '../widgets/widget_data.dart';
 import 'background_diagnostics.dart';
 
+// 保留旧任务 ID：改名会让已注册的周期任务变成孤儿继续被调度。
 const _backgroundTaskName = 'electricity-refresh';
 const _backgroundTaskUniqueName = 'newclass.electricity.periodic';
 
@@ -27,9 +26,7 @@ void backgroundCallbackDispatcher() {
     DartPluginRegistrant.ensureInitialized();
     try {
       if (task == _backgroundTaskName) {
-        await _refreshWidgets(
-          electricityOnly: inputData?['electricityOnly'] == true,
-        );
+        await _refreshWidgets();
       }
     } catch (_) {
       // Keep the previous cache on any failure.
@@ -38,10 +35,8 @@ void backgroundCallbackDispatcher() {
   });
 }
 
-Future<void> _refreshWidgets({bool electricityOnly = false}) async {
-  final weather = electricityOnly
-      ? Future<void>.value()
-      : refreshWeatherIfNeeded().catchError((_) {});
+Future<void> _refreshWidgets() async {
+  final weather = refreshWeatherIfNeeded().catchError((_) {});
   final prefs = await SharedPreferences.getInstance();
   final store = SettingsStore(
     prefs,
@@ -50,21 +45,10 @@ Future<void> _refreshWidgets({bool electricityOnly = false}) async {
   );
   try {
     await store.load();
-    await runBackgroundRefresh(store, electricityOnly: electricityOnly);
+    await runBackgroundRefresh(store);
   } finally {
     store.dispose();
     await weather;
-  }
-}
-
-// ElectricityService normally marks failures immediately. Here defer that
-// error flag until the journal confirms the same room is still selected.
-class _WorkerWidgets extends WidgetPublisher {
-  _WorkerWidgets(bool enabled) : super(enabled: enabled);
-
-  @override
-  Future<void> setError({required bool schedule, required bool failed}) async {
-    if (!failed) await super.setError(schedule: schedule, failed: false);
   }
 }
 
@@ -73,64 +57,19 @@ RefreshOutcome _failure(Object error) => switch (error) {
   LoginException() => RefreshOutcome.expired,
   TimeoutException() ||
   SocketException() ||
-  ElectricityNetworkException() ||
   ScheduleNetworkException() => RefreshOutcome.network,
-  AmbiguousRoomException() => RefreshOutcome.ambiguousRoom,
-  ElectricityException() || ScheduleException() => RefreshOutcome.service,
+  ScheduleException() => RefreshOutcome.service,
   _ => RefreshOutcome.localFailure,
 };
 
-/// Runs for both the periodic worker and the electricity widget's one-off work.
+/// Runs for the periodic worker: daily schedule sync plus weather.
 Future<void> runBackgroundRefresh(
   SettingsStore store, {
   DateTime Function() clock = DateTime.now,
   ScheduleApi Function() scheduleApi = ScheduleApi.new,
-  ElectricityApi Function() electricityApi = ElectricityApi.new,
-  bool electricityOnly = false,
 }) async {
   final journal = RefreshJournal(store, clock());
-  if (!electricityOnly) {
-    await _refreshScheduleIfDue(store, journal, scheduleApi, clock);
-  }
-  if (!store.hasValidRoom) {
-    await journal.record(schedule: false, outcome: RefreshOutcome.unconfigured);
-    return;
-  }
-  final attempt = DateTime.now();
-  ElectricityApi? api;
-  try {
-    api = electricityApi();
-    final balance = await ElectricityService(
-      api: api,
-      store: store,
-      widgets: _WorkerWidgets(store.widgets?.enabled == true),
-    ).refreshWorker(
-      () => journal.record(
-        schedule: false,
-        outcome: RefreshOutcome.started,
-        attemptedAt: attempt,
-      ),
-    );
-    await journal.record(
-      schedule: false,
-      outcome: RefreshOutcome.success,
-      attemptedAt: attempt,
-      succeededAt: balance.fetchedAt,
-    );
-  } on ElectricityBusyException {
-    // The running request owns both the journal entry and the widget state.
-    return;
-  } catch (error) {
-    await journal.record(
-      schedule: false,
-      outcome: _failure(error),
-      attemptedAt: attempt,
-      onCurrentFailure: () async =>
-          store.widgets?.setError(schedule: false, failed: true),
-    );
-  } finally {
-    api?.close();
-  }
+  await _refreshScheduleIfDue(store, journal, scheduleApi, clock);
 }
 
 Future<void> _refreshScheduleIfDue(
@@ -144,37 +83,33 @@ Future<void> _refreshScheduleIfDue(
   DateTime? attempt;
   try {
     if (!store.isConfigured) {
-      await journal.record(
-        schedule: true,
-        outcome: RefreshOutcome.unconfigured,
-      );
+      await journal.record(outcome: RefreshOutcome.unconfigured);
       return;
     }
     final checked = clock();
     if (ScheduleWindow.paused(checked)) {
-      await journal.record(schedule: true, outcome: RefreshOutcome.nightPause);
+      await journal.record(outcome: RefreshOutcome.nightPause);
       return;
     }
     lease = await store.claimRefresh(
-      schedule: true,
       expectedRevision: store.revision,
       dailyAt: checked,
     );
     if (lease == null) {
-      await journal.record(schedule: true, outcome: RefreshOutcome.notDue);
+      await journal.record(outcome: RefreshOutcome.notDue);
       return;
     }
     final cookies = await store.readScheduleCookies();
     api = createApi();
     api.importCookiesJson(cookies ?? '');
     if (!api.hasCookies) {
-      await journal.record(schedule: true, outcome: RefreshOutcome.noSession);
+      await journal.record(outcome: RefreshOutcome.noSession);
       return;
     }
     final now = clock();
     if (ScheduleWindow.paused(now)) throw const SchedulePausedException();
     if (!await journal.beginSchedule(now)) {
-      await journal.record(schedule: true, outcome: RefreshOutcome.notDue);
+      await journal.record(outcome: RefreshOutcome.notDue);
       return;
     }
     attempt = now;
@@ -188,7 +123,6 @@ Future<void> _refreshScheduleIfDue(
     // saveSchedule can silently reject a response older than the latest cache.
     final saved = identical(store.originalSchedule, data);
     await journal.record(
-      schedule: true,
       attemptedAt: attempt,
       outcome: saved ? RefreshOutcome.success : RefreshOutcome.superseded,
       succeededAt: saved ? data.fetchedAt : null,
@@ -197,29 +131,23 @@ Future<void> _refreshScheduleIfDue(
     if (lease != null && attempt != null) {
       await store.markScheduleAutoSyncAttempt(attempt, lease: lease);
     }
-    await journal.record(
-      schedule: true,
-      outcome: RefreshOutcome.service,
-      attemptedAt: attempt,
-    );
+    await journal.record(outcome: RefreshOutcome.service, attemptedAt: attempt);
   } on SchedulePausedException {
     await journal.record(
-      schedule: true,
       outcome: RefreshOutcome.nightPause,
       attemptedAt: attempt,
     );
   } catch (error) {
     // Only an expired cookie benefits from foreground reauthentication.
-    if (lease != null && attempt != null &&
+    if (lease != null &&
+        attempt != null &&
         error is! ScheduleSessionExpiredException) {
       await store.markScheduleAutoSyncAttempt(attempt, lease: lease);
     }
     await journal.record(
-      schedule: true,
       outcome: _failure(error),
       attemptedAt: attempt,
-      onCurrentFailure: () async =>
-          store.widgets?.setError(schedule: true, failed: true),
+      onCurrentFailure: () async => store.widgets?.setError(true),
     );
   } finally {
     api?.close();

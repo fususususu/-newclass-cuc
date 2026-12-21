@@ -165,8 +165,14 @@ class _CourseDetails extends StatelessWidget {
                         background: tone.paper,
                         foreground: tone.ink,
                       ),
-                      if (course.flag == 'P')
-                        Text('调课', style: TextStyle(color: c.tertiary)),
+                      if (course.flag.isNotEmpty)
+                        Text(
+                          course.flag == 'P' ? '调课' : course.flag,
+                          style: TextStyle(
+                            color: c.tertiary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -190,7 +196,10 @@ class _CourseDetails extends StatelessWidget {
               ('周次', _weeks),
               if (course.movedFromWeek case final int source)
                 ('原周次', '第 $source 周'),
-              ('备注', course.note),
+              (
+                RegExp(r'^(调课|停课|补课)（').hasMatch(course.note) ? '调停补课' : '备注',
+                course.note,
+              ),
             ])
               if (value.isNotEmpty)
                 Padding(

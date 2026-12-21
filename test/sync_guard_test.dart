@@ -9,14 +9,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:newclass/core/background/background_diagnostics.dart';
 import 'package:newclass/core/background/background_tasks_io.dart';
 import 'package:newclass/core/models/course.dart';
-import 'package:newclass/core/models/electricity_balance.dart';
-import 'package:newclass/core/models/room_ref.dart';
 import 'package:newclass/core/models/schedule_data.dart';
 import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/core/widgets/widget_data.dart';
 import 'package:newclass/data/cookie_session.dart';
-import 'package:newclass/data/electricity_api.dart';
-import 'package:newclass/data/electricity_service.dart';
 import 'package:newclass/data/schedule_api.dart';
 import 'package:newclass/data/schedule_service.dart';
 import 'package:newclass/features/schedule/schedule_sync_review.dart';
@@ -25,18 +21,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'fakes.dart';
 
 final _day = DateTime.utc(2026, 10, 10, 4);
-const _room = RoomRef(
-  roomNo: '1234',
-  sysid: 's',
-  areaid: 'a',
-  districtid: 'd',
-  buildid: 'b',
-  floorid: 'f',
-  roomid: 'r',
-  roomName: 'room',
-  buildName: 'block',
-  floorName: 'floor',
-);
 ScheduleData _data(int count, {int offset = 0, int weeks = 4}) => ScheduleData(
   semester: '2026-2027-1',
   timeModeId: '',
@@ -85,24 +69,6 @@ class _Portal extends ScheduleApi {
   }
 }
 
-class _Power extends ElectricityApi {
-  _Power(this.respond);
-  final Future<void> Function() respond;
-  int count = 0;
-  @override
-  Future<RoomRef> findRoom(String roomNo, {String? buildFilter}) async => _room;
-  @override
-  Future<ElectricityBalance> queryBalance(RoomRef room) async {
-    count++;
-    await respond();
-    return ElectricityBalance(
-      degree: '15',
-      room: room,
-      fetchedAt: _day.add(Duration(minutes: count)),
-    );
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late SettingsStore store;
@@ -128,11 +94,7 @@ void main() {
     credentials = FakeCredentialStore();
     prefs = await SharedPreferences.getInstance();
     store = await another();
-    await store.saveSetup(
-      account: 'fixture',
-      password: 'dummy',
-      roomNo: _room.roomNo,
-    );
+    await store.saveSetup(account: 'fixture', password: 'dummy');
     credentials.cookies = cookies;
   });
 
@@ -229,7 +191,6 @@ void main() {
       worker,
       clock: () => _day,
       scheduleApi: () => api,
-      electricityApi: () => _Power(() async {}),
     );
     expect(worker.originalSchedule!.courses, hasLength(4));
     expect(credentials.cookies, cookies);
@@ -288,15 +249,11 @@ void main() {
       worker,
       clock: () => _day,
       scheduleApi: () => api,
-      electricityApi: () => _Power(() async {}),
     );
     await expectLater(sync.begin(), throwsA(isA<ScheduleBusyException>()));
     expect(api.count, 1);
     await store.updatePassword('replacement');
-    final other = await store.claimRefresh(
-      schedule: true,
-      expectedRevision: store.revision,
-    );
+    final other = await store.claimRefresh(expectedRevision: store.revision);
     expect(other, isNotNull);
     gate.complete(_data(4));
     expect(await Future.wait([first, second]), [false, false]);
@@ -407,85 +364,5 @@ void main() {
         ),
       );
     }
-  });
-
-  test('electricity-only worker skips schedule, merges with ongoing room lookup even after resolution', () async {
-    final gate = Completer<void>();
-    final entered = Completer<void>();
-    final power = _Power(() {
-      entered.complete();
-      return gate.future;
-    });
-    final service = ElectricityService(
-      api: power,
-      store: store,
-      widgets: widgets,
-    );
-    final first = service.refresh();
-    await entered.future;
-    final second = service.refresh();
-    final worker = await another();
-    var portals = 0;
-    await runBackgroundRefresh(
-      worker,
-      electricityOnly: true,
-      clock: () => _day,
-      scheduleApi: () {
-        portals++;
-        return _Portal(() async => _data(2));
-      },
-      electricityApi: () => power,
-    );
-    expect(power.count, 1);
-    gate.complete();
-    expect(await first, same(await second));
-    expect(store.electricityHistory.readings, hasLength(1));
-    await runBackgroundRefresh(
-      worker,
-      electricityOnly: true,
-      clock: () => _day,
-      scheduleApi: () {
-        portals++;
-        return _Portal(() async => _data(2));
-      },
-      electricityApi: () => _Power(() async {}),
-    );
-    expect(portals, 0);
-    expect(
-      (await RefreshDiagnostics.read(credentials: credentials))
-          .schedule
-          .checked,
-      isNull,
-    );
-  });
-
-  test('same number in another building invalidates old power result and releases only its own token', () async {
-    await store.setResolvedRoom(_room);
-    final gate = Completer<void>();
-    final entered = Completer<void>();
-    final power = _Power(() {
-      entered.complete();
-      return gate.future;
-    });
-    final service = ElectricityService(
-      api: power,
-      store: store,
-      widgets: widgets,
-    );
-    final first = service.refresh();
-    await entered.future;
-    final worker = await another();
-    final other = RoomRef.fromJson({..._room.toJson(), 'buildid': 'different'});
-    await worker.setResolvedRoom(other);
-    final claim = await worker.claimRefresh(
-      schedule: false,
-      expectedRevision: worker.revision,
-    );
-    gate.complete();
-    await expectLater(first, throwsA(isA<ElectricityException>()));
-    expect(await worker.ownsRefresh(claim!), isTrue);
-    await worker.releaseRefresh(claim);
-    expect(store.balance, isNull);
-    expect(store.resolvedRoom!.buildid, 'different');
   });
 }

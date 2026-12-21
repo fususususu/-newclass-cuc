@@ -15,14 +15,8 @@
         layout="@layout/widget_today_schedule"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_marginEnd="5dp"
-        android:layout_weight="11" />
+        android:layout_weight="1" />
 
-    <include
-        layout="@layout/widget_electricity"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="9" />
     </LinearLayout>
     <FrameLayout
         android:id="@+id/widget_extra_root"

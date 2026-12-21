@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/schedule/study_insights.dart';
 import '../../core/schedule/zhengfang_records.dart';
 import '../../core/storage/settings_store.dart';
 import '../../data/schedule_api.dart';
@@ -10,9 +11,10 @@ enum RecordsKind { grades, exams }
 /// 成绩 / 考试查询：复用课表同步的正方登录会话抓老正方页面。
 /// 协和内网页面尚待校园网实测，失败时友好提示，绝不崩溃。
 class RecordsScreen extends StatefulWidget {
-  const RecordsScreen({super.key, required this.kind});
+  const RecordsScreen({super.key, required this.kind, this.now = DateTime.now});
 
   final RecordsKind kind;
+  final DateTime Function() now;
 
   @override
   State<RecordsScreen> createState() => _RecordsScreenState();
@@ -49,7 +51,8 @@ class _RecordsScreenState extends State<RecordsScreen> {
       if (_isGrades) {
         _grades = await api.fetchGrades();
       } else {
-        _exams = await api.fetchExams();
+        // 排序一次即可，build 不再重复解析考试时间。
+        _exams = sortExams(await api.fetchExams(), widget.now());
       }
       if ((_isGrades ? _grades.isEmpty : _exams.isEmpty) && mounted) {
         _error =
@@ -127,12 +130,16 @@ class _RecordsScreenState extends State<RecordsScreen> {
       );
     }
     if (_isGrades) {
+      final summaries = summarizeGrades(_grades);
       return ListView.separated(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        itemCount: _grades.length,
+        itemCount: _grades.length + summaries.length,
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
-          final grade = _grades[index];
+          if (index < summaries.length) {
+            return _GradeSummaryCard(summary: summaries[index]);
+          }
+          final grade = _grades[index - summaries.length];
           final meta = [
             if (grade.year.isNotEmpty) grade.year,
             if (grade.term.isNotEmpty) '第${grade.term}学期',
@@ -156,28 +163,128 @@ class _RecordsScreenState extends State<RecordsScreen> {
         },
       );
     }
+    final now = widget.now();
+    final nearest = nearestExamIndex(_exams, now);
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       itemCount: _exams.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final exam = _exams[index];
+        final countdown = examCountdownLabel(parseExamDateTime(exam.time), now);
+        final ended = countdown == '已结束';
         final meta = [
           if (exam.time.isNotEmpty) exam.time,
           if (exam.place.isNotEmpty) exam.place,
           if (exam.seat.isNotEmpty) '座位 ${exam.seat}',
         ].join(' · ');
+        final dim = theme.colorScheme.onSurfaceVariant;
         return Card(
+          color: index == nearest ? theme.colorScheme.primaryContainer : null,
           child: ListTile(
             leading: Icon(
               Icons.assignment_outlined,
-              color: theme.colorScheme.primary,
+              color: ended ? dim : theme.colorScheme.primary,
             ),
-            title: Text(exam.courseName),
+            title: Text(
+              exam.courseName,
+              style: ended ? TextStyle(color: dim) : null,
+            ),
             subtitle: meta.isEmpty ? null : Text(meta),
+            trailing: countdown == null
+                ? null
+                : Chip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(
+                      index == nearest && !ended
+                          ? '最近一场 · $countdown'
+                          : countdown,
+                    ),
+                    labelStyle: theme.textTheme.labelMedium?.copyWith(
+                      color: ended ? dim : theme.colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    backgroundColor: ended
+                        ? theme.colorScheme.surfaceContainerHighest
+                        : theme.colorScheme.primaryContainer,
+                    side: BorderSide.none,
+                  ),
           ),
         );
       },
+    );
+  }
+}
+
+/// 学期成绩汇总：仅统计可解析数值，口径在卡内标注。
+class _GradeSummaryCard extends StatelessWidget {
+  const _GradeSummaryCard({required this.summary});
+
+  final GradeSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    String format(double value) => value == value.roundToDouble() && value >= 10
+        ? value.toStringAsFixed(0)
+        : value.toStringAsFixed(2);
+    final metrics = <(String, String)>[
+      if (summary.averageScore case final average?)
+        (format(average), summary.averageWeighted ? '学分加权平均分' : '平均分'),
+      if (summary.gpa case final gpa?)
+        (gpa.toStringAsFixed(2), summary.gpaWeighted ? '学分加权绩点' : '平均绩点'),
+      if (summary.earnedCredits case final credits?) (format(credits), '已修学分'),
+    ];
+    return Card(
+      color: theme.colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              summary.label,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.onPrimaryContainer,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                for (final (value, label) in metrics)
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          value,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            color: theme.colorScheme.onPrimaryContainer,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          label,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '仅统计可解析的百分制成绩与绩点；已修学分为及格课程学分之和。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onPrimaryContainer,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

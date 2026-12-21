@@ -203,7 +203,6 @@ void main() {
       settings = SettingsStore(prefs, FakeCredentialStore())
         ..account = 'synthetic-A'
         ..password = 'password-test'
-        ..roomNo = '1001'
         ..schedule = schedule([lesson])
         ..semesterStart = monday;
       calls = [];

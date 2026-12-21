@@ -12,14 +12,19 @@ final ValueNotifier<String> appPalette = ValueNotifier(
   AppPalette.standard.name,
 );
 
-Future<void> loadAppearance({bool syncWidgets = true}) async {
+/// 同步应用已存主题色（启动时 prefs 已在手，避免首帧前多等一轮异步）。
+void applyStoredPalette(SharedPreferences prefs) {
   String? key;
   try {
-    key = (await SharedPreferences.getInstance()).getString(_appPaletteKey);
+    key = prefs.getString(_appPaletteKey);
   } catch (_) {
     // Invalid preferences must not prevent startup.
   }
   appPalette.value = (AppPalette.lookup(key) ?? AppPalette.standard).name;
+}
+
+Future<void> loadAppearance({bool syncWidgets = true}) async {
+  applyStoredPalette(await SharedPreferences.getInstance());
   await Future.wait([
     if (syncWidgets) syncWidgetPalette(),
     loadAppBackground(),
@@ -31,7 +36,6 @@ Future<void> syncWidgetPalette() => _syncWidgets(appPalette.value);
 Future<void> refreshAppearanceWidgets() => Future.wait([
   for (final provider in [
     WidgetPublisher.scheduleProvider,
-    WidgetPublisher.electricityProvider,
     'CombinedWidgetProvider',
   ])
     HomeWidget.updateWidget(

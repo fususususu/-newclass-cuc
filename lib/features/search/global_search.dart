@@ -10,7 +10,6 @@ import '../calendar/calendar_data.dart';
 import '../calendar/campus_calendar.dart';
 import '../campus/campus_screen.dart';
 import '../classrooms/classrooms.dart';
-import '../electricity/electricity_screen.dart';
 import '../friends/friends.dart';
 import '../report/semester_report.dart';
 import '../schedule/cat_profile.dart';
@@ -71,16 +70,6 @@ final _shortcuts = <SearchEntry<Widget>>[
   ),
   SearchEntry(SearchGroup.campus, '学期回顾', '生成学期报告', const SemesterReportPage()),
   SearchEntry(SearchGroup.campus, '课表变动', '近期教务变更', const ChangesPage(), '调课'),
-  SearchEntry(
-    SearchGroup.campus,
-    '宿舍水电',
-    '河西协和智慧学工 / 榕苑师大系统',
-    Scaffold(
-      appBar: AppBar(title: const Text('宿舍电费')),
-      body: const ElectricityScreen(embedded: true),
-    ),
-    '寝室',
-  ),
   SearchEntry(SearchGroup.campus, '快递身份码', '淘宝与拼多多', const IdentityPage()),
   // TODO(待实测): 协和校园地图未制作，入口隐藏。
   // SearchEntry(SearchGroup.campus, '校园地图', '离线查看，双指缩放', const CampusMapPage()),
@@ -149,7 +138,7 @@ final _shortcuts = <SearchEntry<Widget>>[
   SearchEntry(
     SearchGroup.settings,
     '账号与学期',
-    '教务账号、宿舍房间号、开学日期',
+    '教务账号、开学日期',
     const SettingsScreen(),
     '密码 设置',
   ),

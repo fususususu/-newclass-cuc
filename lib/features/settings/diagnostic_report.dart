@@ -56,8 +56,6 @@ String diagnosticReport({
     }.entries)
       if (system.containsKey(item.key)) '${item.value} ${flag(item.key)}',
     '最近教务同步 ${time(local?.syncedAt)}',
-    '最近电量查询 ${time(local?.queriedAt)}',
-    '最近电量变化 ${time(local?.changedAt)}',
   ];
   void record(String title, RefreshRecord? record) {
     lines.addAll([
@@ -70,7 +68,6 @@ String diagnosticReport({
   }
 
   record('后台课表同步', local?.schedule);
-  record('后台电量查询', local?.power);
   return lines.join('\n');
 }
 

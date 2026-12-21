@@ -105,17 +105,6 @@
                 android:resource="@xml/widget_today_schedule_info" />
         </receiver>
         <receiver
-            android:name=".widget.ElectricityWidgetProvider"
-            android:exported="false"
-            android:label="@string/widget_electricity_title">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_electricity_info" />
-        </receiver>
-        <receiver
             android:name=".widget.CombinedWidgetProvider"
             android:exported="false"
             android:label="@string/widget_combined_title">

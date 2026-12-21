@@ -121,8 +121,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage>
                     CampusWidget.week => '本周七天的课程安排',
                     CampusWidget.cat => '随课表和作息变化，点按进入猫咪小屋',
                     CampusWidget.weather => '协和校园气温、天气和降水概率',
-                    CampusWidget.power => '寝室剩余电量和最近一次变化',
-                    CampusWidget.combined => '课表与电量，大号组件还显示天气和待办',
+                    CampusWidget.combined => '课表，大号组件还显示天气和待办',
                     CampusWidget.tasks => '按截止时间排列的未完成任务',
                     CampusWidget.countdown => '校历事件和自定义倒计时',
                   }),
@@ -450,8 +449,6 @@ class _WidgetEditorState extends State<_WidgetEditor> {
         if (_supports(CampusWidget.schedule) ||
             _supports(CampusWidget.combined))
           toggle('自动切换到明日课表', options.tomorrow, (v) => options.tomorrow = v),
-        if (_supports(CampusWidget.power) || _supports(CampusWidget.combined))
-          toggle('显示电量趋势', options.trend, (v) => options.trend = v),
         if (_supports(CampusWidget.combined)) ...[
           const Divider(height: 24),
           Text('校园综合 · 大布局', style: title),
@@ -476,7 +473,6 @@ class _Preview extends StatelessWidget {
     final sample = switch (kind) {
       CampusWidget.cat => '小橘 · Lv.2\n自习中 · 记笔记 · 小鱼干 × 4',
       CampusWidget.weather => '23°C · 多云\n今日 16~25°C · 降水 20%',
-      CampusWidget.power => '38.62 度${options.trend ? '\n较上次 -1.25 度' : ''}',
       CampusWidget.tasks => '提交实验报告\n今天 18:00 截止',
       CampusWidget.countdown => '寒假\n还有 21 天',
       CampusWidget.week => '周一　周二　周三　周四　周五　周六　周日\n数学　　　　英语　　　　物理',
@@ -484,7 +480,7 @@ class _Preview extends StatelessWidget {
       CampusWidget.schedule =>
         '${options.tomorrow ? '明天' : '今天'} 08:00 · 高等数学\n教学楼 302',
       _ => [
-        '08:00 高等数学 · 38.62 度',
+        '08:00 高等数学',
         if (options.weather) '23°C · 多云',
         if (options.tasks) '待办 · 实验报告',
       ].join('\n'),
@@ -537,7 +533,9 @@ class _Preview extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   if (kind == CampusWidget.cat && !text)
-                    const Center(child: CampusCat(CatScene.study, active: false)),
+                    const Center(
+                      child: CampusCat(CatScene.study, active: false),
+                    ),
                   Text(
                     sample,
                     style: TextStyle(

@@ -2,8 +2,6 @@ package com.cuc.newclass.widget
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.net.Uri
 import android.util.TypedValue
 import android.widget.RemoteViews
@@ -141,10 +139,7 @@ internal object WidgetCards {
         setOnClickPendingIntent(R.id.widget_extra_tasks, context.openWidget("tasks"))
     }
 
-    fun chart(values: List<Double>, accent: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(360, 64, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; strokeWidth = 4f; strokeCap = Paint.Cap.ROUND }
+}
         val low = values.minOrNull() ?: 0.0
         val span = ((values.maxOrNull() ?: low) - low).coerceAtLeast(0.01)
         fun x(i: Int) = 6f + 348f * i / values.lastIndex

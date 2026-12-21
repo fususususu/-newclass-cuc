@@ -1,10 +1,9 @@
 import 'dart:math' as math;
 
-import '../../core/models/electricity_history.dart';
 import '../../core/models/schedule_data.dart';
 import '../../core/schedule/schedule_lessons.dart';
 import '../../core/schedule/schedule_statistics.dart';
-import '../calendar/calendar_data.dart' show daysBetween, localDay;
+import '../calendar/calendar_data.dart' show daysBetween;
 import '../tasks/task_model.dart';
 
 DateTime _after(DateTime end) => DateTime(end.year, end.month, end.day + 1);
@@ -40,62 +39,6 @@ class ReportTasks {
   int get upcoming => total - done - overdue;
 }
 
-/// Coverage is the duration of accepted drops, never the distance between
-/// the oldest and newest sample. A repeated poll isn't a new meter reading.
-class ReportPower {
-  ReportPower(
-    ElectricityHistory history,
-    DateTime start,
-    DateTime end,
-    DateTime now,
-  ) {
-    final until = _after(end);
-    final stop = now.isBefore(until) ? now : until;
-    if (!stop.isAfter(start) || history.roomKey == null) return;
-    final days = <DateTime>{};
-    var amount = 0.0;
-    for (final change in history.changes) {
-      final at = change.detectedAt;
-      if (change.before.firstSeen.isBefore(start) ||
-          !at.isBefore(until) ||
-          at.isAfter(now)) {
-        continue;
-      }
-      if (change.missingData ||
-          change.elapsed > ElectricityHistory.maxGap ||
-          change.elapsed <= Duration.zero ||
-          !change.delta.isFinite ||
-          change.before.degree < 0 ||
-          change.after.degree < 0) {
-        gaps++;
-        continue;
-      }
-      if (change.possibleRecharge) {
-        rises++;
-        continue;
-      }
-      if (change.delta >= 0) continue;
-      drops++;
-      days.add(localDay(at));
-      amount -= change.delta;
-      covered += change.elapsed;
-    }
-    coverage = covered.inMicroseconds / stop.difference(start).inMicroseconds;
-    // Same minimum evidence as ElectricityHistory.estimate. This is a
-    // historical subtotal, so it doesn't have to predict a current balance.
-    if (days.length >= 3 &&
-        covered >= const Duration(days: 3) &&
-        amount.isFinite) {
-      decrease = amount;
-    }
-  }
-
-  int gaps = 0, rises = 0, drops = 0;
-  Duration covered = Duration.zero;
-  double coverage = 0;
-  double? decrease;
-}
-
 typedef RankedCourse = ({String? name, int sessions});
 
 /// Project to a minimal display model before either preview or PNG rendering.
@@ -107,7 +50,6 @@ class SemesterReportData {
     required DateTime now,
     SchoolTerm? official,
     Iterable<TaskItem>? tasks,
-    ElectricityHistory? history,
     bool showCourseNames = false,
   }) : monday = SemesterCalendar.mondayOf(semesterStart),
        generated = now.toLocal(),
@@ -166,9 +108,6 @@ class SemesterReportData {
     assignments = tasks == null
         ? null
         : ReportTasks(tasks, schedule.semester, start, end, generated);
-    power = history == null
-        ? null
-        : ReportPower(history, start, end, generated);
   }
 
   final DateTime monday, generated;
@@ -181,7 +120,6 @@ class SemesterReportData {
   late final List<int> weeks;
   late final List<RankedCourse> leaders;
   late final ReportTasks? assignments;
-  late final ReportPower? power;
   int classDays = 0, early = 0, evening = 0, unknownStart = 0;
   int get timed => total.sessions - total.unknownDuration;
 }

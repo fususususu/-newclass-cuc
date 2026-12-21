@@ -23,7 +23,7 @@ class _UsagePreferencesState extends State<UsagePreferences> {
           content: const SingleChildScrollView(
             child: Text(
               '用于了解每天有多少台设备打开 newclass、平均使用多久。\n\n'
-              '仅将北京时间日期、每日随机标识和当天累计前台秒数发送到 newclass 官网的 EdgeOne 云函数。不会发送学号、账号、设备编号、课表或宿舍资料。网络服务商在处理请求时可见 IP 地址。\n\n'
+              '仅将北京时间日期、每日随机标识和当天累计前台秒数发送到 newclass 官网的 EdgeOne 云函数。不会发送学号、账号、设备编号或课表。网络服务商在处理请求时可见 IP 地址。\n\n'
               '离线记录最多补传前两天。关闭后停止统计并清空未发送记录，已汇总的数据会保留。是否参与不影响任何功能。',
             ),
           ),

@@ -36,9 +36,9 @@ class CampusShortcutsTest {
     @Test
     fun manifestShortcutsMatchPinIdsAndOnlyDispatchKnownActions() {
         val shortcuts = elements("res/xml/campus_shortcuts.xml", "shortcut")
-        assertEquals(4, shortcuts.size)
+        assertEquals(3, shortcuts.size)
         assertEquals(
-            setOf("pinduoduo", "taobao", "schedule", "electricity"),
+            setOf("pinduoduo", "taobao", "schedule"),
             shortcuts.map { it.getAttribute("android:shortcutId") }.toSet(),
         )
         for (shortcut in shortcuts) {
@@ -47,7 +47,7 @@ class CampusShortcutsTest {
             assertEquals("com.cuc.newclass", intent.getAttribute("android:targetPackage"))
             assertEquals(CampusShortcutActivity::class.java.name, intent.getAttribute("android:targetClass"))
             val action = intent.getAttribute("android:action")
-            if (id == "schedule" || id == "electricity") {
+            if (id == "schedule") {
                 assertEquals("newclass://$id", CampusShortcutActivity.widgetUri(action))
                 assertNull(CampusIdentity.forAction(action))
             } else {

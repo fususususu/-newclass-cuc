@@ -102,7 +102,7 @@ class AboutPage extends StatelessWidget {
                         Text('关于这个应用', style: theme.textTheme.titleMedium),
                         const SizedBox(height: 8),
                         Text(
-                          '协和用于查看课表、上下课倒计时、宿舍电费和校园生活信息。应用免费、开源、无广告。',
+                          '协和用于查看课表、上下课倒计时和校园生活信息。应用免费、开源、无广告。',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
                             height: 1.55,

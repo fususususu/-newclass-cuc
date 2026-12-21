@@ -39,10 +39,7 @@ class ScheduleService {
     if (ScheduleWindow.paused(clock())) throw const SchedulePausedException();
     final revision = store.revision;
     if (_lease != null) throw const ScheduleBusyException();
-    final lease = await store.claimRefresh(
-      schedule: true,
-      expectedRevision: revision,
-    );
+    final lease = await store.claimRefresh(expectedRevision: revision);
     if (lease == null) throw const ScheduleBusyException();
     _lease = lease;
     try {
@@ -116,7 +113,6 @@ class ScheduleService {
     RefreshLease? lease;
     try {
       lease = await store.claimRefresh(
-        schedule: true,
         expectedRevision: revision,
         dailyAt: current,
       );

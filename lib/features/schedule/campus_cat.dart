@@ -15,7 +15,6 @@ enum CatScene {
   play('扑毛线球'),
   asleep('打个盹'),
   meal('抱饭盒'),
-  battery('电量告急'),
   night('戴睡帽睡觉'),
   vacation('墨镜度假');
 
@@ -536,10 +535,6 @@ class _CatArt extends CustomPainter {
         box(24, 65, 52, 23, rust);
         box(21, 61, 58, 9, cream);
         oval(50, 78, 12, 8, cream);
-      case CatScene.battery:
-        box(24, 64, 50, 23, cream);
-        box(74, 70, 6, 11, ink, 2);
-        box(29, 69, 9, 13, rust, 2);
       case CatScene.desk:
         box(6, 79, 88, 11, ginger);
       case CatScene.asleep || CatScene.night:
@@ -609,7 +604,6 @@ class _CatArt extends CustomPainter {
     }
     final holding = [
       CatScene.meal,
-      CatScene.battery,
       CatScene.reading,
       CatScene.study,
       CatScene.play,

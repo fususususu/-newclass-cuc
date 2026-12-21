@@ -176,7 +176,6 @@ class _DayAgenda extends StatelessWidget {
     required this.active,
     required this.now,
     this.empty,
-    this.onPower,
     this.onPickup,
   });
   final TodayAgenda? agenda;
@@ -184,7 +183,6 @@ class _DayAgenda extends StatelessWidget {
   final bool active;
   final DateTime now;
   final Widget? empty;
-  final VoidCallback? onPower;
   final VoidCallback? onPickup;
 
   @override
@@ -227,7 +225,6 @@ class _DayAgenda extends StatelessWidget {
                     ),
                     HomeModule.tasks => TasksCard(now: now),
                     HomeModule.calendar => CalendarCard(now: now),
-                    HomeModule.power => _HomePower(onTap: onPower),
                     HomeModule.pickup => _HomePickup(
                       key: ValueKey(
                         context.select((SettingsStore store) => store.revision),
@@ -775,10 +772,7 @@ class _AgendaEntryState extends State<_AgendaEntry> {
         if (course.flag.isNotEmpty)
           Text(
             course.flag == 'P' ? '调课' : '调停课 ${course.flag}',
-            style: muted?.copyWith(
-              color: c.error,
-              fontWeight: FontWeight.w700,
-            ),
+            style: muted?.copyWith(color: c.error, fontWeight: FontWeight.w700),
           ),
       ],
     );
@@ -885,40 +879,6 @@ class _AgendaEntryState extends State<_AgendaEntry> {
                     ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _HomePower extends StatelessWidget {
-  const _HomePower({required this.onTap});
-  final VoidCallback? onTap;
-  @override
-  Widget build(BuildContext context) {
-    final balance = context.select((SettingsStore store) => store.balance);
-    final low = (double.tryParse(balance?.displayDegree ?? '') ?? 30) < 30;
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      color: Theme.of(context).colorScheme.surfaceContainerLowest,
-      child: ListTile(
-        onTap: onTap,
-        leading: low
-            ? const CatEntry(
-                CatScene.battery,
-                size: 46,
-                fallback: IconBadge(icon: Icons.bolt_rounded),
-              )
-            : const IconBadge(icon: Icons.bolt_rounded),
-        title: Text(
-          balance == null ? '宿舍电量' : '宿舍剩余 ${balance.displayDegree} 度',
-        ),
-        subtitle: Text(
-          balance == null
-              ? '查看宿舍电费'
-              : "${DateFormat('M/d HH:mm').format(balance.fetchedAt.toLocal())} 查询 · 读数可能延迟",
-        ),
-        trailing: const Icon(Icons.chevron_right),
       ),
     );
   }

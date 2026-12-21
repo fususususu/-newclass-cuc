@@ -25,7 +25,6 @@ object BackgroundDiagnostics {
     private val executor = Executors.newSingleThreadExecutor()
     private val providers = mapOf(
         "schedule" to "widget.TodayScheduleWidgetProvider",
-        "electricity" to "widget.ElectricityWidgetProvider",
         "combined" to "widget.CombinedWidgetProvider",
         "tasks" to "widget.TasksWidgetProvider",
         "countdown" to "widget.CountdownWidgetProvider",

@@ -13,7 +13,6 @@ import '../../core/widgets/widget_data.dart';
 import '../../core/widgets/planner_bridge.dart';
 import '../../theme/appearance.dart';
 import '../backup/backup.dart';
-import '../electricity/dorm_area.dart';
 import '../schedule/cat_profile.dart';
 import '../schedule/home_layout.dart';
 import '../schedule/schedule_preferences.dart';
@@ -73,24 +72,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 22),
           _SettingsPanel(
-            title: '住宿与学期',
+            title: '学期',
             children: [
-              _SettingsRow(
-                icon: Icons.meeting_room_outlined,
-                accent: scheme.tertiary,
-                label: '宿舍房间号',
-                value: store.roomNo,
-                onTap: () => _editRoom(context, store),
-              ),
-              separator,
-              _SettingsRow(
-                icon: Icons.apartment_rounded,
-                accent: scheme.tertiary,
-                label: '宿舍',
-                value: DormAreaText.dormLabel(store.dormArea, store.dormBuilding, store.dormRoom),
-                onTap: () => _pickDormArea(context, store),
-              ),
-              separator,
               _SettingsRow(
                 icon: Icons.calendar_today_outlined,
                 accent: scheme.secondary,
@@ -221,7 +204,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) ...[
             _WidgetPreviews(
               onScheduleTap: () => _pinWidget(context, schedule: true),
-              onElectricityTap: () => _pinWidget(context, schedule: false),
             ),
             const SizedBox(height: 10),
             Wrap(
@@ -343,39 +325,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await store.updatePassword(value);
   }
 
-  Future<void> _editRoom(BuildContext context, SettingsStore store) async {
-    final value = await _showTextEditor(
-      context,
-      title: '宿舍房间号',
-      initial: store.roomNo,
-      hint: '2620',
-      numeric: true,
-      validator: (value) =>
-          SettingsStore.isValidRoomNo(value) ? null : '房间号应为 3-6 位数字',
-    );
-    if (value == null || !context.mounted) return;
-    if (value == store.roomNo) return;
-    await store.updateRoomNo(value);
-  }
-
-  Future<void> _pickDormArea(BuildContext context, SettingsStore store) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            16,
-            20,
-            16 + MediaQuery.of(sheetContext).viewInsets.bottom,
-          ),
-          child: const SingleChildScrollView(child: DormSelector()),
-        ),
-      ),
-    );
-  }
-
   Future<void> _pickSemesterStart(
     BuildContext context,
     SettingsStore store,
@@ -401,9 +350,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final widgets = context.read<WidgetPublisher>();
     final pinned = tasks != null
         ? await pinPlanner(tasks: tasks)
-        : schedule
-        ? await widgets.pinSchedule()
-        : await widgets.pinElectricity();
+        : await widgets.pinSchedule();
     if (!context.mounted) return;
     if (pinned) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -414,11 +361,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       return;
     }
-    final name = tasks != null
-        ? (tasks ? '作业与待办' : '校历倒计时')
-        : schedule
-        ? '今日课表'
-        : '寝室电费';
+    final name = tasks != null ? (tasks ? '作业与待办' : '校历倒计时') : '今日课表';
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -631,50 +574,16 @@ class _SemesterInfo extends StatelessWidget {
 }
 
 class _WidgetPreviews extends StatelessWidget {
-  const _WidgetPreviews({
-    required this.onScheduleTap,
-    required this.onElectricityTap,
-  });
+  const _WidgetPreviews({required this.onScheduleTap});
 
   final VoidCallback onScheduleTap;
-  final VoidCallback onElectricityTap;
 
   @override
-  Widget build(BuildContext context) {
-    final schedule = _WidgetTile(schedule: true, onTap: onScheduleTap);
-    final electricity = _WidgetTile(schedule: false, onTap: onElectricityTap);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final titleSize =
-            Theme.of(context).textTheme.titleSmall?.fontSize ?? 14;
-        final labelSize = MediaQuery.textScalerOf(context).scale(titleSize);
-        // Reserve room for the four-character title, padding, and add button.
-        final minTileWidth = 60 + 4 * labelSize;
-        if (constraints.maxWidth < 2 * minTileWidth + 10) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [schedule, const SizedBox(height: 10), electricity],
-          );
-        }
-        return IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: schedule),
-              const SizedBox(width: 10),
-              Expanded(child: electricity),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => _WidgetTile(onTap: onScheduleTap);
 }
 
 class _WidgetTile extends StatelessWidget {
-  const _WidgetTile({required this.schedule, required this.onTap});
-
-  final bool schedule;
+  const _WidgetTile({required this.onTap});
   final VoidCallback onTap;
 
   @override
@@ -682,7 +591,7 @@ class _WidgetTile extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final color = scheme.primary;
-    final name = schedule ? '今日课表' : '寝室电费';
+    const name = '今日课表';
     return Semantics(
       label: '添加$name组件',
       button: true,
@@ -703,7 +612,7 @@ class _WidgetTile extends StatelessWidget {
                     child: WidgetPreviewBuilder(
                       builder: (context, colors) => CustomPaint(
                         size: const Size(124, 80),
-                        painter: _WidgetPreview(colors, schedule),
+                        painter: _WidgetPreview(colors),
                       ),
                     ),
                   ),
@@ -737,12 +646,11 @@ class _WidgetTile extends StatelessWidget {
   }
 }
 
-// A fixed drawing space keeps both previews aligned as their tiles resize.
+// A fixed drawing space keeps the preview aligned as its tile resizes.
 class _WidgetPreview extends CustomPainter {
-  const _WidgetPreview(this.scheme, this.schedule);
+  const _WidgetPreview(this.scheme);
 
   final WidgetPreviewColors scheme;
-  final bool schedule;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -754,7 +662,7 @@ class _WidgetPreview extends CustomPainter {
     final gradient = LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: schedule ? [scheme.header, paper] : [paper, scheme.header],
+      colors: [scheme.header, paper],
     );
     canvas.save();
     canvas.clipRRect(
@@ -766,29 +674,22 @@ class _WidgetPreview extends CustomPainter {
     );
     if (scheme.original) {
       canvas.drawRect(bounds, Paint()..shader = gradient.createShader(bounds));
-      final wave = schedule
-          ? (Path()
-              ..moveTo(0, 24)
-              ..cubicTo(32, 19, 69, 34, 124, 20))
-          : (Path()
-              ..moveTo(0, 55)
-              ..cubicTo(33, 43, 53, 59, 85, 51)
-              ..quadraticBezierTo(108, 44, 124, 49));
+      final wave = Path()
+        ..moveTo(0, 24)
+        ..cubicTo(32, 19, 69, 34, 124, 20);
       canvas.drawPath(
         wave
           ..lineTo(124, 80)
           ..lineTo(0, 80)
           ..close(),
-        Paint()..color = schedule ? paper : scheme.header,
+        Paint()..color = paper,
       );
     } else {
       canvas.drawRect(bounds, Paint()..color = paper);
-      if (schedule) {
-        canvas.drawRect(
-          const Rect.fromLTWH(0, 0, 124, 24),
-          Paint()..color = scheme.header,
-        );
-      }
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 124, 24),
+        Paint()..color = scheme.header,
+      );
     }
 
     void label(
@@ -815,71 +716,32 @@ class _WidgetPreview extends CustomPainter {
       text.dispose();
     }
 
-    if (schedule) {
-      label('今日课表', 9, 8, 9, ink, bold: true);
-      label('5月18日 周一', 9, 18, 6.5, sub);
-      label('余3节', 54, 18, 6.5, accent, bold: true);
-      _cat(canvas, const Offset(97, 2), 1);
-      final bar = Paint()
-        ..strokeWidth = 2.5
-        ..strokeCap = StrokeCap.round;
-      for (final (y, start, end, course, room, color) in const [
-        (34.0, '08:00', '09:35', '高等数学', '明理楼 A302', 0xFFF7A44E),
-        (51.0, '10:05', '11:40', '大学英语', '文科楼 B205', 0xFF77AC87),
-        (68.0, '14:00', '15:35', '计算机网络', '实验楼 C408', 0xFFE88A7F),
-      ]) {
-        label(start, 9, y - 3, 7, ink, bold: true);
-        label(end, 9, y + 4, 6, sub);
-        canvas.drawLine(
-          Offset(33, y - 5),
-          Offset(33, y + 5),
-          bar..color = Color(color),
-        );
-        label(course, 39, y, 7.5, ink, bold: true);
-        label(room, 82, y, 6, sub);
-      }
-    } else {
-      _bolt(canvas, const Offset(13, 10));
-      label('宿舍电量', 21, 10, 9, ink, bold: true);
-      canvas.drawCircle(
-        const Offset(109, 11),
-        7,
-        Paint()..color = scheme.header,
+    label('今日课表', 9, 8, 9, ink, bold: true);
+    label('5月18日 周一', 9, 18, 6.5, sub);
+    label('余3节', 54, 18, 6.5, accent, bold: true);
+    _cat(canvas, const Offset(97, 2), 1);
+    final bar = Paint()
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round;
+    for (final (y, start, end, course, room, color) in const [
+      (34.0, '08:00', '09:35', '高等数学', '明理楼 A302', 0xFFF7A44E),
+      (51.0, '10:05', '11:40', '大学英语', '文科楼 B205', 0xFF77AC87),
+      (68.0, '14:00', '15:35', '计算机网络', '实验楼 C408', 0xFFE88A7F),
+    ]) {
+      label(start, 9, y - 3, 7, ink, bold: true);
+      label(end, 9, y + 4, 6, sub);
+      canvas.drawLine(
+        Offset(33, y - 5),
+        Offset(33, y + 5),
+        bar..color = Color(color),
       );
-      label('↻', 104.5, 11, 11, accent, bold: true);
-      label('188.78', 8, 30, 21, ink, bold: true);
-      label('度', 78, 33, 9, accent, bold: true);
-      label('07:42 查询', 10, 45, 6.5, sub);
-      label('杏园 3 栋', 10, 61, 8, ink, bold: true);
-      label('2 层 · 206 室', 10, 71, 6.5, sub);
-      _cat(canvas, const Offset(96, 41), 1.65);
+      label(course, 39, y, 7.5, ink, bold: true);
+      label(room, 82, y, 6, sub);
     }
     canvas.restore();
   }
 
-  void _bolt(Canvas canvas, Offset center) {
-    final bolt =
-        (Path()
-              ..moveTo(2, -5)
-              ..lineTo(-4, 1)
-              ..lineTo(-1, 1)
-              ..lineTo(-2, 5)
-              ..lineTo(4, -1)
-              ..lineTo(1, -1)
-              ..close())
-            .shift(center);
-    canvas.drawPath(
-      bolt,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = 1.4
-        ..color = const Color(0xFFFFF9E5),
-    );
-    canvas.drawPath(bolt, Paint()..color = const Color(0xFFFFAC14));
-  }
-
-  // Both cats share a face and paws. The origin is between the ears.
+  // The origin is between the ears.
   void _cat(Canvas canvas, Offset origin, double scale) {
     canvas.save();
     canvas.translate(origin.dx, origin.dy);
@@ -895,10 +757,6 @@ class _WidgetPreview extends CustomPainter {
       ..quadraticBezierTo(-.5, -.5, 0, -3);
     canvas.drawPath(sparkle.shift(const Offset(-15, 6)), fur);
     canvas.drawPath(sparkle.shift(const Offset(13, 12)), cream);
-    if (!schedule) {
-      canvas.drawOval(const Rect.fromLTRB(-9, 11, 9, 30), fur);
-      canvas.drawOval(const Rect.fromLTRB(-6, 14, 6, 29), cream);
-    }
     canvas.drawPath(
       Path()
         ..moveTo(-10, 7)
@@ -916,7 +774,7 @@ class _WidgetPreview extends CustomPainter {
       canvas.drawCircle(Offset(x, 8.5), 1.1, brown);
     }
     canvas.drawCircle(const Offset(0, 10.5), .9, brown);
-    if (schedule) {
+    {
       final book = Paint()..color = const Color(0xFF68875D);
       for (final side in [-1.0, 1.0]) {
         canvas.drawPath(
@@ -934,18 +792,16 @@ class _WidgetPreview extends CustomPainter {
         const Offset(0, 23),
         cream..strokeWidth = .8,
       );
-    } else {
-      _bolt(canvas, const Offset(0, 18));
     }
     for (final side in [-1.0, 1.0]) {
-      canvas.drawCircle(Offset(side * (schedule ? 7 : 4.5), 17), 2, cream);
+      canvas.drawCircle(Offset(side * 7, 17), 2, cream);
     }
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_WidgetPreview oldDelegate) =>
-      oldDelegate.scheme != scheme || oldDelegate.schedule != schedule;
+      oldDelegate.scheme != scheme;
 }
 
 class _SettingsSheet extends StatelessWidget {

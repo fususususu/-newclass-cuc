@@ -5,9 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:newclass/core/models/course.dart';
-import 'package:newclass/core/models/electricity_balance.dart';
-import 'package:newclass/core/models/electricity_history.dart';
-import 'package:newclass/core/models/room_ref.dart';
 import 'package:newclass/core/models/schedule_data.dart';
 import 'package:newclass/core/schedule/schedule_edits.dart';
 import 'package:newclass/core/storage/settings_store.dart';
@@ -62,29 +59,6 @@ SemesterReportData _report(
   semesterStart: _start,
   now: now ?? _at(10),
   showCourseNames: names,
-);
-
-const _room = RoomRef(
-  roomNo: '1001',
-  sysid: 's',
-  areaid: 'a',
-  districtid: 'd',
-  buildid: 'b',
-  floorid: 'f',
-  roomid: 'r',
-  roomName: '隐私宿舍',
-  buildName: '隐私楼',
-  floorName: '1层',
-);
-ElectricityHistory _readings(Map<int, num> samples) => samples.entries.fold(
-  const ElectricityHistory(),
-  (history, e) => history.record(
-    ElectricityBalance(
-      degree: '${e.value}',
-      fetchedAt: _at(e.key),
-      room: _room,
-    ),
-  ),
 );
 
 void main() {
@@ -195,7 +169,7 @@ void main() {
     });
   });
 
-  group('学期回顾 · 作业与电量', () {
+  group('学期回顾 · 作业', () {
     test('按截止日选取当学期作业和独立待办，区分逾期、按时、未来及每周实例', () {
       TaskItem task(int hour, {int? done, String? term, bool weekly = false}) =>
           TaskItem(
@@ -229,52 +203,6 @@ void main() {
       expect(s.upcoming, 2);
       expect(s.onTime, 1);
     });
-    test('只统计学期内且截至当前的有效降幅，排除上升、过长间隔及余额异常', () {
-      final history = _readings({
-        -1: 100,
-        0: 90,
-        24: 87,
-        48: 85,
-        72: 83,
-        75: 120,
-        140: 70,
-        141: -3,
-        142: 68,
-        145: 66,
-        168: 60,
-      });
-      final p = ReportPower(history, _start, _at(144), _at(144));
-      expect(p.decrease, 7);
-      expect(p.drops, 3);
-      expect(p.rises, 1);
-      expect(p.gaps, 3);
-      expect(p.coverage, .5);
-      expect(p.covered, const Duration(days: 3));
-      final ended = ReportPower(history, _start, _at(144), _at(300));
-      expect(ended.decrease, 9);
-      expect(ended.coverage, closeTo(75 / 168, .00001));
-    });
-    test('不足三日、同日多次下降、重复查询掩盖断档或无数据均不推算', () {
-      for (final samples in <Map<int, num>>[
-        {},
-        {0: 99},
-        {0: 99, 12: 98, 24: 96, 48: 94},
-        {0: 99, 1: 98, 2: 96, 3: 94},
-        {0: 99, 71: 99, 72: 90, 96: 89, 120: 88},
-        {0: 99, 48: 98, 96: 97},
-      ]) {
-        final p = ReportPower(_readings(samples), _start, _at(144), _at(144));
-        expect(p.decrease, isNull);
-      }
-      final p = ReportPower(
-        _readings({0: 80, 48: 79, 72: 76, 96: 73}),
-        _start,
-        _at(144),
-        _at(96),
-      );
-      expect(p.decrease, 7);
-      expect(p.coverage, 1);
-    });
   });
 
   testWidgets('独立历史页默认脱敏，手动展示仅开放课名，切换档案重置且不读取活动账号', (tester) async {
@@ -288,7 +216,6 @@ void main() {
     );
     expect(find.textContaining('2026-09-14'), findsOneWidget);
     expect(find.textContaining('未归档'), findsOneWidget);
-    expect(find.text('宿舍电量'), findsNothing);
     expect(find.textContaining('隐私', skipOffstage: false), findsNothing);
     expect(find.text(_course.name), findsNothing);
     await tester.tap(find.byType(SwitchListTile));
@@ -308,7 +235,7 @@ void main() {
     expect(find.text(_course.name), findsNothing);
   });
 
-  testWidgets('课表为空时给出入口提示，未归档的当前页可使用本机待办和核验过的宿舍历史', (tester) async {
+  testWidgets('课表为空时给出入口提示，未归档的当前页可使用本机待办', (tester) async {
     SharedPreferences.setMockInitialValues({});
     messenger.setMockMethodCallHandler(backgroundChannel, (call) async => true);
     addTearDown(
@@ -320,8 +247,7 @@ void main() {
             FakeCredentialStore(),
           )
           ..account = '隐私账号'
-          ..password = '隐私密码'
-          ..roomNo = '1001';
+          ..password = '隐私密码';
     Widget page() => ChangeNotifierProvider.value(
       value: settings,
       child: MaterialApp(home: SemesterReportPage(key: UniqueKey())),
@@ -339,30 +265,8 @@ void main() {
         completedAt: DateTime(2020),
       ),
     );
-    final year = DateTime.now().year - 2;
-    final start = DateTime(year, 1, 1);
-    final history = _readings({0: 100, 24: 99, 48: 96, 72: 95});
-    settings.electricityHistory = history;
     await tester.pumpWidget(page());
     expect(find.text('完成率 100%'), findsOneWidget);
-    expect(find.textContaining('隐私'), findsNothing);
-    expect(find.text('5.00 度'), findsNothing);
-    // Use a completed term so this test has no dependency on the wall clock.
-    settings.schedule = _table([_course], term: '历史');
-    settings.semesterStart = start;
-    settings.resolvedRoom = _room;
-    settings.electricityHistory = const [100, 99, 96, 95].indexed.fold(
-      const ElectricityHistory(),
-      (h, e) => h.record(
-        ElectricityBalance(
-          degree: '${e.$2}',
-          fetchedAt: start.add(Duration(days: e.$1)),
-          room: _room,
-        ),
-      ),
-    );
-    await tester.pumpWidget(page());
-    expect(find.text('5.00 度'), findsOneWidget);
     expect(find.textContaining('隐私'), findsNothing);
   });
 

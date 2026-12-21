@@ -48,7 +48,6 @@ String _outcome(RefreshOutcome? value) => switch (value) {
   RefreshOutcome.noSession => '没有登录状态，请在课表页同步',
   RefreshOutcome.expired => '登录状态失效，请在课表页同步',
   RefreshOutcome.network => '网络连接失败或超时',
-  RefreshOutcome.ambiguousRoom => '有多个同号房间，请先选择楼栋',
   RefreshOutcome.service => '查询失败或返回数据无效',
   RefreshOutcome.superseded => '已有更新数据，未覆盖',
   RefreshOutcome.localFailure => '本机处理失败',
@@ -125,9 +124,9 @@ class _DiagnosticsPageState extends State<DiagnosticsPage>
       }),
     );
     if (!mounted || opened == true) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('无法打开，请到系统设置 → 应用 → 协和手动查看')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('无法打开，请到系统设置 → 应用 → 协和手动查看')));
   }
 
   Widget _section(IconData icon, String title, List<Widget> children) {
@@ -257,7 +256,6 @@ class _DiagnosticsPageState extends State<DiagnosticsPage>
     final counts = _system['widgets'];
     const labels = {
       'schedule': '今日课表',
-      'electricity': '宿舍电量',
       'combined': '组合组件',
       'tasks': '待办',
       'countdown': '倒计时',
@@ -359,7 +357,6 @@ class _DiagnosticsPageState extends State<DiagnosticsPage>
                       _note('实际执行由 iOS 安排，可能延迟或跳过。'),
                       if (local != null) ...[
                         _business('后台课表同步', local.schedule),
-                        _business('后台电量查询', local.power),
                       ],
                     ]),
                   ],
@@ -368,11 +365,6 @@ class _DiagnosticsPageState extends State<DiagnosticsPage>
                       _note('暂时无法读取本机记录')
                     else ...[
                       _row('最近教务同步', _time(local.syncedAt)),
-                      _row('电量成功查询', _time(local.queriedAt)),
-                      _row('最近发现电量变化', _time(local.changedAt)),
-                      _note(
-                        '这里包含前台和后台查询。学校读数可能延迟，连续查到相同读数时，只更新查询时间。首次读数不计为变化。',
-                      ),
                     ],
                   ]),
                   if (_android) ...[
@@ -383,12 +375,11 @@ class _DiagnosticsPageState extends State<DiagnosticsPage>
                         warning: _system['workState'] == 'INACTIVE',
                       ),
                       _row('预计下次执行', _next),
-                      _note('约每 3 小时查电，每日同步课表。预计时间是最早可调度时间，网络和省电策略可能导致延迟。'),
+                      _note('约每 3 小时检查，每日同步课表。预计时间是最早可调度时间，网络和省电策略可能导致延迟。'),
                       if (local != null) ...[
                         const Divider(),
                         _business('后台课表同步', local.schedule),
-                        _business('后台电量查询', local.power),
-                        _note('后台记录也包含桌面组件发起的刷新。任务运行后可能跳过查询，只有实际更新成功才记为成功。'),
+                        _note('任务运行后可能跳过同步，只有实际更新成功才记为成功。'),
                       ],
                     ]),
                     _section(Icons.schedule, '组件刷新时间', [

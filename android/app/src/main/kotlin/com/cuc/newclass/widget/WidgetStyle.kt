@@ -12,7 +12,6 @@ internal data class WidgetStyle(
     val image: String? = null,
     val weather: Boolean = true,
     val tasks: Boolean = true,
-    val trend: Boolean = true,
 ) {
     val textOnly get() = mode == "text"
     val scale get() = font / 100f
@@ -42,7 +41,6 @@ internal data class WidgetStyle(
                 image = image,
                 weather = extra?.opt("weather") as? Boolean ?: true,
                 tasks = extra?.opt("tasks") as? Boolean ?: true,
-                trend = extra?.opt("trend") as? Boolean ?: true,
             )
         }
     }

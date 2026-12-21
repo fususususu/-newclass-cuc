@@ -11,13 +11,10 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:newclass/app.dart';
 import 'package:newclass/core/models/course.dart';
-import 'package:newclass/core/models/electricity_balance.dart';
 import 'package:newclass/core/models/schedule_data.dart';
 import 'package:newclass/core/schedule/schedule_preferences.dart';
 import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/core/widgets/widget_data.dart';
-import 'package:newclass/data/electricity_api.dart';
-import 'package:newclass/data/electricity_service.dart';
 import 'package:newclass/data/schedule_service.dart';
 import 'package:newclass/features/schedule/campus_cat.dart';
 import 'package:newclass/features/schedule/schedule_layout.dart'
@@ -157,7 +154,6 @@ void main() {
       weather['daily']['weather_code'] = [0, 0];
       weather['daily']['precipitation_probability_max'] = [0, 0];
       SharedPreferences.setMockInitialValues({
-        SettingsStore.roomNoKey: '2612',
         WeatherService.cacheKey: jsonEncode({
           'fetchedAt': _now.toIso8601String(),
           'data': weather,
@@ -173,7 +169,6 @@ void main() {
       await store.saveSchedulePreferences(
         const SchedulePreferences(weekends: false),
       );
-      store.balance = ElectricityBalance(degree: '76.38', fetchedAt: _now);
       final tasks = TaskStore.of(store);
       await tasks.save(
         tasks.session,
@@ -205,11 +200,6 @@ void main() {
               widgets: widgets,
               enablePlatformServices: false,
               scheduleService: ScheduleService(store: store, widgets: widgets),
-              electricityService: ElectricityService(
-                store: store,
-                widgets: widgets,
-                api: ElectricityApi(client: client),
-              ),
             ),
           ),
         );

@@ -164,48 +164,58 @@ class _MainShellState extends State<_MainShell>
                         ),
                       );
                     },
-                    child: IndexedStack(
-                      index: switch (tab) {
-                        _MainTab.today || _MainTab.week => 0,
-                        _MainTab.study => 1,
-                        _MainTab.campus => 2,
-                        _MainTab.settings => 3,
-                      },
-                      sizing: StackFit.expand,
-                      children: [
-                        _limit(
-                          _scheduleTab == _MainTab.week || width >= 740
-                              ? 1160
-                              : 680,
-                          ScheduleScreen(
-                            now: widget.now,
-                            showToday: _scheduleTab == _MainTab.today,
-                            active: tab == _MainTab.today,
-                            onPower: () => _selectCampus(CampusTab.electricity),
-                            onPickup: () => _selectCampus(CampusTab.pickup),
-                          ),
-                        ),
-                        if (tab == _MainTab.study)
-                          _limit(760, StudyScreen(now: widget.now))
-                        else
-                          const SizedBox.shrink(),
-                        if (_visited.contains(_MainTab.campus))
+                    // 页面内容栅格缓存，切换动画只做合成不重绘整页。
+                    child: RepaintBoundary(
+                      child: IndexedStack(
+                        index: switch (tab) {
+                          _MainTab.today || _MainTab.week => 0,
+                          _MainTab.study => 1,
+                          _MainTab.campus => 2,
+                          _MainTab.settings => 3,
+                        },
+                        sizing: StackFit.expand,
+                        children: [
                           _limit(
-                            760,
-                            CampusScreen(
-                              tab: destination.campus,
-                              onSelected: _selectCampus,
-                              active: tab == _MainTab.campus,
-                              onOpenSchedule: () => _select(_MainTab.week),
+                            _scheduleTab == _MainTab.week || width >= 740
+                                ? 1160
+                                : 680,
+                            ScheduleScreen(
+                              now: widget.now,
+                              showToday: _scheduleTab == _MainTab.today,
+                              active: tab == _MainTab.today,
+                              onPickup: () => _selectCampus(CampusTab.pickup),
                             ),
-                          )
-                        else
-                          const SizedBox.shrink(),
-                        if (_visited.contains(_MainTab.settings))
-                          _limit(680, const SettingsScreen())
-                        else
-                          const SizedBox.shrink(),
-                      ],
+                          ),
+                          // 与校园/设置一致：访问后常驻，避免每次切回重建
+                          // 整页并重算课程统计；隐藏时停掉分钟 tick。
+                          if (_visited.contains(_MainTab.study))
+                            _limit(
+                              760,
+                              StudyScreen(
+                                now: widget.now,
+                                active: tab == _MainTab.study,
+                              ),
+                            )
+                          else
+                            const SizedBox.shrink(),
+                          if (_visited.contains(_MainTab.campus))
+                            _limit(
+                              760,
+                              CampusScreen(
+                                tab: destination.campus,
+                                onSelected: _selectCampus,
+                                active: tab == _MainTab.campus,
+                                onOpenSchedule: () => _select(_MainTab.week),
+                              ),
+                            )
+                          else
+                            const SizedBox.shrink(),
+                          if (_visited.contains(_MainTab.settings))
+                            _limit(680, const SettingsScreen())
+                          else
+                            const SizedBox.shrink(),
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -427,7 +427,6 @@ class _CombinedPreview extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
-                      flex: 11,
                       child: panel([
                         Container(
                           color: header,
@@ -489,56 +488,6 @@ class _CombinedPreview extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(12, 4, 0, 0),
                           child: Text('12:10 同步', style: muted),
-                        ),
-                      ]),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      flex: 9,
-                      child: panel([
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-                          child: Row(
-                            children: [
-                              Icon(Icons.bolt_rounded, color: accent, size: 18),
-                              const Text('宿舍电量', style: bold),
-                              const Spacer(),
-                              Icon(
-                                Icons.refresh_rounded,
-                                size: 16,
-                                color: accent,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 12),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: '38.62 ',
-                                    style: TextStyle(
-                                      fontSize: 31,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  TextSpan(text: '度'),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 2, 0, 5),
-                          child: Text('12:10 查询', style: muted),
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.only(left: 12),
-                          child: Text('学生公寓\n3 楼 · 305'),
                         ),
                       ]),
                     ),

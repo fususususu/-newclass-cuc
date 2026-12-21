@@ -48,11 +48,20 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // 体积优化：只打包 arm64-v8a（2017 年后安卓机基本都是 arm64，
+        // Flutter 引擎 + ONNX Runtime 的 armeabi-v7a/x86_64 .so 占了
+        // 通用包大半体积）。代价：纯 32 位设备装不上。
+        // 回退：删掉下面 ndk 块即恢复三 ABI 通用包。
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
-    // Keep all three ABIs in one APK. Android extracts the device's libraries at install time.
     packaging {
-        jniLibs.useLegacyPackaging = true
+        // false = .so 压缩存放在 APK 内、直接映射加载（minSdk 26 支持），
+        // APK 明显更小、安装更快；true = 安装时解压、APK 内不压缩。
+        // 若某机型出现 native 库加载异常，改回 true 即可回退。
+        jniLibs.useLegacyPackaging = false
     }
 
     buildTypes {
@@ -63,6 +72,12 @@ android {
                 // Local builds without key.properties fall back to debug signing.
                 signingConfigs.getByName("debug")
             }
+            // 此前只声明了 proguardFiles 但没开 minify，规则一直未生效。
+            // ONNX 的 keep 规则已在 proguard-rules.pro；其余插件
+            // (workmanager/home_widget/secure_storage 等) 自带 consumer 规则，
+            // Manifest 入口组件由 R8 自动保留。
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

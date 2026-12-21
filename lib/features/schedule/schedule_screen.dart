@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/models/course.dart';
 import '../../core/models/schedule_data.dart';
+import '../../core/schedule/schedule_preferences.dart';
+import '../../core/schedule/study_insights.dart';
 import '../../core/schedule/today_agenda.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/ui/app_ui.dart';
@@ -48,14 +50,12 @@ class ScheduleScreen extends StatefulWidget {
     super.key,
     this.showToday = false,
     this.active = true,
-    this.onPower,
     this.onPickup,
     this.now = DateTime.now,
   });
 
   final bool showToday;
   final bool active;
-  final VoidCallback? onPower;
   final VoidCallback? onPickup;
   final DateTime Function() now;
 
@@ -77,6 +77,20 @@ class _ScheduleScreenState extends State<ScheduleScreen>
 
   DateTime? _lastStart;
   ScheduleData? _lastSchedule;
+
+  // IndexedStack 会同时构建所有子页；未访问过的今日/周视图先不构建，
+  // 冷启动只付当前页的布局成本，切换过一次后保持常驻。
+  bool _visitedToday = false;
+  bool _visitedWeek = false;
+
+  // 每分钟时钟 tick 只需刷新今日页；缓存周视图 widget 与派生数据，
+  // 输入未变时整棵隐藏子树跳过 rebuild。
+  (ScheduleData?, int)? _weekCoursesKey;
+  List<Course> _weekCoursesCache = const [];
+  (ScheduleData?, DateTime?, DateTime)? _agendaKey;
+  TodayAgenda? _agendaCache;
+  Object? _weekGridKey;
+  Widget? _weekGridCache;
 
   @override
   void initState() {
@@ -165,8 +179,32 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     return slots.isEmpty ? ScheduleSlot.fallback : slots;
   }
 
-  List<Course> get _weekCourses =>
-      _store.schedule?.coursesFor(week: _week) ?? const <Course>[];
+  List<Course> get _weekCourses {
+    final key = (_store.schedule, _week);
+    if (_weekCoursesKey != key) {
+      _weekCoursesKey = key;
+      _weekCoursesCache =
+          _store.schedule?.coursesFor(week: _week) ?? const <Course>[];
+    }
+    return _weekCoursesCache;
+  }
+
+  TodayAgenda? _agenda(DateTime now) {
+    final schedule = _store.schedule;
+    if (schedule == null) return null;
+    // agenda 内容只随分钟变化；同一分钟内复用，避免每次 build 重算。
+    final minute = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+    final key = (schedule, _store.semesterStart, minute);
+    if (_agendaKey != key) {
+      _agendaKey = key;
+      _agendaCache = TodayAgenda(
+        schedule: schedule,
+        semesterStart: _store.semesterStart ?? SemesterCalendar.mondayOf(now),
+        now: now,
+      );
+    }
+    return _agendaCache;
+  }
 
   DateTime _weekStart(DateTime now) {
     final start = _store.semesterStart;
@@ -187,6 +225,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     void stage(String text) {
       if (mounted) setState(() => _syncStage = text);
     }
+
     var begun = false;
     var succeeded = false;
     var cancelled = false;
@@ -351,6 +390,35 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     );
   }
 
+  /// 周视图 widget 缓存：输入（周/选中日/节次/课程/日期）未变时返回
+  /// 同一 widget 实例，隐藏状态下分钟 tick 与同步状态刷新都不重建网格。
+  /// 主题与课表偏好变化仍经 InheritedWidget/select 正常下发。
+  Widget _cachedWeekGrid(DateTime first, DateTime now) {
+    final courses = _weekCourses;
+    final key = (
+      first,
+      _week,
+      _selectedDate,
+      _slots,
+      courses,
+      DateUtils.dateOnly(now),
+    );
+    if (_weekGridKey != key || _weekGridCache == null) {
+      _weekGridKey = key;
+      final week = _week;
+      _weekGridCache = _WeekGrid(
+        start: first,
+        week: week,
+        selectedDate: _selectedDate,
+        slots: _slots,
+        courses: courses,
+        onOpen: (course) => _showCourse(course, week),
+        now: now,
+      );
+    }
+    return _weekGridCache!;
+  }
+
   Widget _emptySchedule(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -381,6 +449,13 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                     LoadingPlaceholder(label: _syncStage)
                   else ...[
                     Text('尚未同步课表', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      '教务在校园内网：连校园网（或校园 VPN）后同步，同步后可离线查看。',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     FilledButton.tonal(
                       onPressed: _sync,
@@ -401,14 +476,12 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     final now = widget.now();
     final current = _store.currentWeek(now);
     final schedule = _store.schedule;
-    final agenda = schedule == null
-        ? null
-        : TodayAgenda(
-            schedule: schedule,
-            semesterStart:
-                _store.semesterStart ?? SemesterCalendar.mondayOf(now),
-            now: now,
-          );
+    final agenda = _agenda(now);
+    if (_showToday) {
+      _visitedToday = true;
+    } else {
+      _visitedWeek = true;
+    }
     final colors = Theme.of(context).colorScheme;
     final hasData = schedule != null;
     final first = _weekStart(now);
@@ -561,39 +634,66 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                   ],
                 ),
               ),
-        child: _refreshable(
-          IndexedStack(
-            index: _showToday ? 0 : 1,
-            sizing: StackFit.expand,
-            children: [
-              _DayAgenda(
-                key: ValueKey(DateUtils.dateOnly(now)),
-                agenda: agenda,
-                active: _showToday && widget.active,
-                now: now,
-                onPower: widget.onPower,
-                onPickup: widget.onPickup,
-                empty: agenda == null ? _emptySchedule(context) : null,
-                onOpen: _showCourse,
-              ),
-              if (agenda == null)
-                SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(20),
-                  child: _emptySchedule(context),
-                )
-              else
-                _WeekGrid(
-                  start: first,
-                  week: _week,
-                  selectedDate: _selectedDate,
-                  slots: _slots,
-                  courses: _weekCourses,
-                  onOpen: (course) => _showCourse(course, _week),
-                  now: now,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (schedule != null &&
+                syncStatusLabel(schedule.fetchedAt, now) != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.cloud_done_outlined,
+                      size: 14,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        syncStatusLabel(schedule.fetchedAt, now)!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: colors.onSurfaceVariant),
+                      ),
+                    ),
+                  ],
                 ),
-            ],
-          ),
+              ),
+            Expanded(
+              child: _refreshable(
+                IndexedStack(
+                  index: _showToday ? 0 : 1,
+                  sizing: StackFit.expand,
+                  children: [
+                    if (_visitedToday)
+                      _DayAgenda(
+                        key: ValueKey(DateUtils.dateOnly(now)),
+                        agenda: agenda,
+                        active: _showToday && widget.active,
+                        now: now,
+                        onPickup: widget.onPickup,
+                        empty: agenda == null ? _emptySchedule(context) : null,
+                        onOpen: _showCourse,
+                      )
+                    else
+                      const SizedBox.expand(),
+                    if (!_visitedWeek)
+                      const SizedBox.expand()
+                    else if (agenda == null)
+                      SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(20),
+                        child: _emptySchedule(context),
+                      )
+                    else
+                      _cachedWeekGrid(first, now),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -93,11 +93,7 @@ void main() {
     prefs = await SharedPreferences.getInstance();
     credentials = FakeCredentialStore();
     store = SettingsStore(prefs, credentials);
-    await store.saveSetup(
-      account: 'test-owner',
-      password: ' mock-credential ',
-      roomNo: '985271',
-    );
+    await store.saveSetup(account: 'test-owner', password: ' mock-credential ');
     owner = sha256.convert(utf8.encode(store.account)).toString();
     catKey = catProfileKey(store.account);
     service = BackupService(store);
@@ -224,13 +220,11 @@ void main() {
         'mode': 'image',
         'weather': false,
         'tasks': true,
-        'trend': false,
       });
       for (final marker in [
         store.account,
         store.password.trim(),
         owner,
-        store.roomNo,
         'private-marker',
         '本机课程',
         '2026-2027-1',

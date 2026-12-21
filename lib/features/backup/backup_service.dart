@@ -199,7 +199,6 @@ _Json _widgetSettings(WidgetOptions options) => {
   'mode': options.mode,
   'weather': options.weather,
   'tasks': options.tasks,
-  'trend': options.trend,
 };
 
 Future<void> _commit(
@@ -288,7 +287,6 @@ Future<void> _saveWidgets(
     ..radius = value['radius'] as int
     ..mode = mode == 'image' && options.image == null ? 'card' : mode
     ..weather = value['weather'] as bool
-    ..tasks = value['tasks'] as bool
-    ..trend = value['trend'] as bool;
+    ..tasks = value['tasks'] as bool;
   await options.save(null);
 }

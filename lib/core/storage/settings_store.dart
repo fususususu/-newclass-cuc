@@ -7,9 +7,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/electricity_balance.dart';
-import '../models/electricity_history.dart';
-import '../models/room_ref.dart';
 import '../schedule/schedule_archive.dart';
 import '../schedule/schedule_changes.dart';
 import '../schedule/schedule_conflicts.dart';
@@ -115,24 +112,13 @@ class SettingsStore extends ChangeNotifier {
   SettingsStore(this._prefs, this._credentials, {this.widgets});
 
   final WidgetPublisher? widgets;
-  static const _historyKey = 'cache.power_history';
-  static const _powerRequest = 'cache.power_request';
   static const _identityRevision = 'settings.identity_revision';
   int _revision = 0;
   int get revision => _revision;
-  ElectricityHistory electricityHistory = const ElectricityHistory();
   ScheduleEdits edits = const ScheduleEdits();
   ScheduleData? originalSchedule;
   List<ScheduleChangeBatch> changeHistory = const [];
 
-  static const roomNoKey = 'settings.room_no';
-  static const dormAreaKey = 'settings.dorm_area';
-  static const dormBuildingKey = 'settings.dorm_building';
-  static const dormRoomKey = 'settings.dorm_room';
-  static const dormAreaHexi = 'hexi';
-  static const dormAreaRongyuan = 'rongyuan';
-  static const roomRefKey = 'cache.room_ref';
-  static const balanceKey = 'cache.balance';
   static const scheduleKey = 'cache.schedule';
   static const semesterStartKey = 'settings.semester_start';
   static const semesterStartForKey = 'settings.semester_start_for';
@@ -145,28 +131,13 @@ class SettingsStore extends ChangeNotifier {
 
   String account = '';
   String password = '';
-  String roomNo = '';
 
-  /// 宿舍区：'hexi' 河西（协和校区）/ 'rongyuan' 榕苑（师大旗山校区）。
-  /// 两片宿舍的水电与后勤走不同系统，电费页与校园页据此区分说明。
-  String dormArea = dormAreaHexi;
-
-  bool get isRongyuan => dormArea == dormAreaRongyuan;
-  String dormBuilding = '';
-  String dormRoom = '';
-  RoomRef? resolvedRoom;
-  ElectricityBalance? balance;
   ScheduleData? schedule;
   DateTime? semesterStart;
 
-  bool get isConfigured =>
-      account.trim().isNotEmpty && password.isNotEmpty && isValidRoomNo(roomNo);
-
-  bool get hasValidRoom => isValidRoomNo(roomNo);
+  bool get isConfigured => account.trim().isNotEmpty && password.isNotEmpty;
 
   bool get hasSchedule => schedule != null;
-
-  bool get hasBalance => balance != null;
 
   int get maxWeek => schedule?.maxWeek ?? 20;
 
@@ -187,26 +158,17 @@ class SettingsStore extends ChangeNotifier {
     return action();
   });
 
-  static const _powerLease = 'refresh.power';
   static const _scheduleLease = 'refresh.schedule';
   static const _leaseLifetime = Duration(minutes: 5);
 
   // Claim under the native cross-engine lock. Neither HTTP nor a confirmation
   // dialog holds that lock. A dead engine's claim can be replaced after expiry.
   Future<RefreshLease?> claimRefresh({
-    required bool schedule,
     required int expectedRevision,
     DateTime? dailyAt,
   }) {
-    final number = roomNo;
-    final room = ElectricityHistory.keyFor(resolvedRoom);
     return _write(() async {
       if (!_current || revision != expectedRevision) return null;
-      if (!schedule &&
-          (number != readRoomNo(_prefs) ||
-              room != ElectricityHistory.keyFor(readCachedRoom(_prefs)))) {
-        return null;
-      }
       if (dailyAt != null &&
           !scheduleAutoSyncDue(
             now: dailyAt,
@@ -215,12 +177,13 @@ class SettingsStore extends ChangeNotifier {
           )) {
         return null;
       }
-      final key = schedule ? _scheduleLease : _powerLease;
       final now = DateTime.now().millisecondsSinceEpoch;
-      final old = _object(key);
+      final old = _object(_scheduleLease);
       final start = old['start'];
-      if (old['revision'] == revision && start is int &&
-          start <= now && now - start < _leaseLifetime.inMilliseconds) {
+      if (old['revision'] == revision &&
+          start is int &&
+          start <= now &&
+          now - start < _leaseLifetime.inMilliseconds) {
         return null;
       }
       final token = jsonEncode({
@@ -228,33 +191,53 @@ class SettingsStore extends ChangeNotifier {
         'start': now,
         'id': Random.secure().nextInt(1 << 30),
       });
-      if (!await _prefs.setString(key, token)) return null;
-      return RefreshLease._(key, token, revision);
+      if (!await _prefs.setString(_scheduleLease, token)) return null;
+      return RefreshLease._(_scheduleLease, token, revision);
     });
   }
 
-  bool _owns(RefreshLease lease) => _current &&
-      revision == lease.revision && _prefs.get(lease.key) == lease.token;
+  bool _owns(RefreshLease lease) =>
+      _current &&
+      revision == lease.revision &&
+      _prefs.get(lease.key) == lease.token;
 
-  Future<bool> ownsRefresh(RefreshLease lease) => _write(() async => _owns(lease));
+  Future<bool> ownsRefresh(RefreshLease lease) =>
+      _write(() async => _owns(lease));
 
   Future<void> releaseRefresh(RefreshLease lease) => _write(() async {
     if (_prefs.get(lease.key) == lease.token) await _prefs.remove(lease.key);
   });
 
-  Future<void> reportRefreshError(RefreshLease lease, WidgetPublisher publisher) =>
-      _write(() async {
-        if (_owns(lease)) {
-          await publisher.setError(schedule: lease.key == _scheduleLease, failed: true);
-        }
-      });
+  Future<void> reportRefreshError(
+    RefreshLease lease,
+    WidgetPublisher publisher,
+  ) => _write(() async {
+    if (_owns(lease)) {
+      await publisher.setError(true);
+    }
+  });
 
-  String get _accountHash => sha256.convert(utf8.encode(account)).toString();
+  String? _hashInput;
+  String _hashValue = '';
+  String get _accountHash {
+    if (_hashInput != account) {
+      _hashInput = account;
+      _hashValue = sha256.convert(utf8.encode(account)).toString();
+    }
+    return _hashValue;
+  }
+
   ScheduleData? _readOriginal() => readSchedule(_prefs, owner: _accountHash);
 
+  String? _termHashInput;
+  String _termHashValue = '';
   String get _termHash {
-    final semester = originalSchedule?.semester ?? _localTerm;
-    return sha256.convert(utf8.encode('$account/$semester')).toString();
+    final input = '$account/${originalSchedule?.semester ?? _localTerm}';
+    if (_termHashInput != input) {
+      _termHashInput = input;
+      _termHashValue = sha256.convert(utf8.encode(input)).toString();
+    }
+    return _termHashValue;
   }
 
   String get scheduleEditsKey => 'schedule.edits.$_termHash';
@@ -285,7 +268,10 @@ class SettingsStore extends ChangeNotifier {
   }
 
   void _loadPreferences() {
-    _preferencesSource = _prefs.get(schedulePreferencesKey);
+    final source = (schedulePreferencesKey, _prefs.get(schedulePreferencesKey));
+    // 源未变时保留同一对象：select 订阅者不重建，也省一次 JSON 解码。
+    if (_preferencesSource == source) return;
+    _preferencesSource = source;
     try {
       schedulePreferences = SchedulePreferences.fromJson(
         _object(schedulePreferencesKey),
@@ -344,10 +330,25 @@ class SettingsStore extends ChangeNotifier {
     );
   }
 
+  (String, List<Object?>?)? _changesSource;
+
   void _loadChanges() {
+    final items = _prefs.get(scheduleChangesKey);
+    // prefs.reload() 后 List 实例会换，按内容比较才能命中缓存。
+    final snapshot = account.isEmpty || originalSchedule == null
+        ? null
+        : items is List
+        ? List<Object?>.of(items)
+        : null;
+    final previous = _changesSource;
+    if (previous != null &&
+        previous.$1 == scheduleChangesKey &&
+        listEquals(previous.$2, snapshot)) {
+      return;
+    }
+    _changesSource = (scheduleChangesKey, snapshot);
     changeHistory = const [];
     if (originalSchedule == null || account.isEmpty) return;
-    final items = _prefs.get(scheduleChangesKey);
     if (items is! List) return;
     final history = <ScheduleChangeBatch>[];
     for (final raw in items.take(ScheduleChangeBatch.historyLimit)) {
@@ -403,31 +404,6 @@ class SettingsStore extends ChangeNotifier {
     schedule = base == null ? null : _effectiveSchedule(base, edits);
   }
 
-  void _loadElectricity() {
-    resolvedRoom = readCachedRoom(_prefs);
-    balance = readCachedBalance(_prefs);
-    electricityHistory = const ElectricityHistory();
-    final raw = _prefs.getString(_historyKey);
-    if (raw != null) {
-      try {
-        final history = ElectricityHistory.fromJson(
-          jsonDecode(raw) as Map<String, dynamic>,
-        );
-        if (history.roomKey == ElectricityHistory.keyFor(resolvedRoom)) {
-          electricityHistory = history;
-        }
-      } catch (_) {
-        // Start a fresh series from the last valid balance.
-      }
-    }
-    final cached = balance;
-    if (cached != null &&
-        ElectricityHistory.keyFor(cached.room) ==
-            ElectricityHistory.keyFor(resolvedRoom)) {
-      electricityHistory = electricityHistory.record(cached);
-    }
-  }
-
   Future<void> _publishSchedule() async {
     await widgets?.publishSchedule(
       schedule: schedule,
@@ -436,7 +412,9 @@ class SettingsStore extends ChangeNotifier {
   }
 
   ScheduleData _effectiveSchedule(ScheduleData base, ScheduleEdits value) =>
-      schedulePreferences.apply(value.apply(base, semesterStart: semesterStart));
+      schedulePreferences.apply(
+        value.apply(base, semesterStart: semesterStart),
+      );
 
   ScheduleData previewEdits(ScheduleEdits value) =>
       _effectiveSchedule(originalSchedule ?? _emptyTerm(), value);
@@ -461,7 +439,8 @@ class SettingsStore extends ChangeNotifier {
           _prefs.get(key) != _editsSource ||
           ((previous.adjustments.isNotEmpty || value.adjustments.isNotEmpty) &&
               semesterStart != readSemesterStart(_prefs)) ||
-          _preferencesSource != _prefs.get(schedulePreferencesKey) ||
+          _preferencesSource !=
+              (schedulePreferencesKey, _prefs.get(schedulePreferencesKey)) ||
           latest?.semester != originalSchedule?.semester ||
           latest?.fetchedAt != originalSchedule?.fetchedAt ||
           (undo && (_undo.isEmpty || _undo.last != value))) {
@@ -470,7 +449,8 @@ class SettingsStore extends ChangeNotifier {
       if (!undo && value.adjustments != previous.adjustments) {
         for (final rule in value.adjustments.values) {
           if (rule != previous.adjustments[rule.target] &&
-              (schedule == null || !rule.inTerm(editingSemesterStart, maxWeek))) {
+              (schedule == null ||
+                  !rule.inTerm(editingSemesterStart, maxWeek))) {
             throw ArgumentError('调休日期须在当前学期内');
           }
         }
@@ -516,7 +496,8 @@ class SettingsStore extends ChangeNotifier {
     final source = (_accountHash, _prefs.get(scheduleKey), scheduleEditsKey);
     if (_scheduleSource == source &&
         _editsSource == _prefs.get(scheduleEditsKey) &&
-        _preferencesSource == _prefs.get(schedulePreferencesKey) &&
+        _preferencesSource ==
+            (schedulePreferencesKey, _prefs.get(schedulePreferencesKey)) &&
         semesterStart == readSemesterStart(_prefs) &&
         (schedule == null ||
             _prefs.get(semesterStartForKey) == schedule?.semester)) {
@@ -556,11 +537,6 @@ class SettingsStore extends ChangeNotifier {
       password = '';
     }
     _revision = _prefs.getInt(_identityRevision) ?? 0;
-    roomNo = readRoomNo(_prefs);
-    dormArea = readDormArea(_prefs);
-    dormBuilding = _prefs.getString(dormBuildingKey) ?? '';
-    dormRoom = _prefs.getString(dormRoomKey) ?? '';
-    _loadElectricity();
     _undo.clear();
     _reloadSchedule();
     if (schedule != null && readSemesterStart(_prefs) != semesterStart) {
@@ -569,14 +545,31 @@ class SettingsStore extends ChangeNotifier {
   });
 
   Future<void> reloadCaches({bool publish = false}) => _write(() async {
-    if (!_current || roomNo != readRoomNo(_prefs)) return;
+    if (!_current) return;
+    final before = (
+      schedule,
+      originalSchedule,
+      edits,
+      semesterStart,
+      schedulePreferences,
+      scheduleArchives,
+      changeHistory,
+    );
     _reloadSchedule();
-    _loadElectricity();
     if (publish) {
       await _publishSchedule();
-      await widgets?.publishElectricity(balance);
     }
-    notifyListeners();
+    final after = (
+      schedule,
+      originalSchedule,
+      edits,
+      semesterStart,
+      schedulePreferences,
+      scheduleArchives,
+      changeHistory,
+    );
+    // 每次回前台都会走到这里；无变化时不广播，避免整棵 watch 树重建。
+    if (before != after) notifyListeners();
   });
 
   Future<void> _persistTerm() async {
@@ -584,72 +577,6 @@ class SettingsStore extends ChangeNotifier {
     await _prefs.setString(semesterStartKey, semesterStart!.toIso8601String());
     await _prefs.setString(semesterStartForKey, schedule?.semester ?? '');
   }
-
-  Future<bool> setResolvedRoom(
-    RoomRef room, {
-    RoomRef? expected,
-    bool selected = true,
-    RefreshLease? lease,
-    int? expectedRevision,
-  }) => _write(() async {
-    if (!_current ||
-        (expectedRevision != null && revision != expectedRevision) ||
-        (lease != null && !_owns(lease)) ||
-        room.roomNo != readRoomNo(_prefs)) {
-      return false;
-    }
-    final old = ElectricityHistory.keyFor(readCachedRoom(_prefs));
-    if (!selected &&
-        old != ElectricityHistory.keyFor(expected) &&
-        old != ElectricityHistory.keyFor(room)) {
-      return false;
-    }
-    if (old != null && old != ElectricityHistory.keyFor(room)) {
-      await _clearRoomCache(keepLease: lease != null);
-    } else if (old != ElectricityHistory.keyFor(room) && lease == null) {
-      await _prefs.remove(_powerLease);
-    }
-    resolvedRoom = room;
-    await writeCachedRoom(_prefs, room);
-    notifyListeners();
-    return true;
-  });
-
-  Future<bool> setBalance(
-    ElectricityBalance value, {
-    DateTime? requestedAt,
-    WidgetPublisher? publisher,
-    RefreshLease? lease,
-  }) => _write(() async {
-    if (!_current || (lease != null && !_owns(lease))) return false;
-    final room = value.room;
-    final started = (requestedAt ?? value.fetchedAt).microsecondsSinceEpoch;
-    final reading = double.tryParse(value.degree.trim());
-    if (reading == null ||
-        !reading.isFinite ||
-        room == null ||
-        room.roomNo != readRoomNo(_prefs) ||
-        ElectricityHistory.keyFor(room) !=
-            ElectricityHistory.keyFor(readCachedRoom(_prefs)) ||
-        started < (_prefs.getInt(_powerRequest) ?? 0)) {
-      return false;
-    }
-    _loadElectricity();
-    if (balance != null && !value.fetchedAt.isAfter(balance!.fetchedAt)) {
-      return false;
-    }
-    final history = electricityHistory.record(value);
-    await writeCachedBalance(_prefs, value);
-    balance = value;
-    electricityHistory = history;
-    await _prefs.setInt(_powerRequest, started);
-    await _prefs.setString(_historyKey, jsonEncode(history.toJson()));
-    final target = publisher ?? widgets;
-    await target?.setError(schedule: false, failed: false);
-    await target?.publishElectricity(value);
-    notifyListeners();
-    return true;
-  });
 
   Future<void> saveSchedule(
     ScheduleData value, {
@@ -672,7 +599,8 @@ class SettingsStore extends ChangeNotifier {
       throw StateError('课表已变化，请重新同步');
     }
     if (latest != null && latest.fetchedAt.isAfter(value.fetchedAt)) return;
-    if (confirmation == null && latest != null &&
+    if (confirmation == null &&
+        latest != null &&
         ScheduleReviewRequired.needed(latest, value)) {
       throw ScheduleReviewRequired._(latest, value, revision);
     }
@@ -733,7 +661,7 @@ class SettingsStore extends ChangeNotifier {
     if (switching) _loadArchives();
     await _persistTerm();
     final target = publisher ?? widgets;
-    await target?.setError(schedule: true, failed: false);
+    await target?.setError(false);
     await target?.publishSchedule(
       schedule: schedule,
       semesterStart: semesterStart,
@@ -762,58 +690,49 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   });
 
-  Future<void> saveSetup({
-    required String account,
-    required String password,
-    required String roomNo,
-  }) => _write(() async {
-    final trimmedAccount = account.trim();
-    final trimmedRoom = roomNo.trim();
-    if (!_current) throw StateError('教务账号已更改');
-    final switched = this.account != trimmedAccount;
-    if (switched) await _archiveCurrent();
-    if (switched || this.password != password) await _invalidateSession();
-    if (switched) {
-      // The secure store writes separate keys. An interrupted switch must
-      // never leave one account paired with the other account's password.
-      await _credentials.savePassword('');
-      try {
-        await _credentials.saveAccount(trimmedAccount);
-        if (password.isNotEmpty) await _credentials.savePassword(password);
-      } catch (_) {
-        await _credentials.savePassword('');
-        await _credentials.saveAccount(this.account);
-        await _credentials.savePassword(this.password);
+  Future<void> saveSetup({required String account, required String password}) =>
+      _write(() async {
+        final trimmedAccount = account.trim();
+        if (!_current) throw StateError('教务账号已更改');
+        final switched = this.account != trimmedAccount;
+        if (switched) await _archiveCurrent();
+        if (switched || this.password != password) await _invalidateSession();
+        if (switched) {
+          // The secure store writes separate keys. An interrupted switch must
+          // never leave one account paired with the other account's password.
+          await _credentials.savePassword('');
+          try {
+            await _credentials.saveAccount(trimmedAccount);
+            if (password.isNotEmpty) await _credentials.savePassword(password);
+          } catch (_) {
+            await _credentials.savePassword('');
+            await _credentials.saveAccount(this.account);
+            await _credentials.savePassword(this.password);
+            notifyListeners();
+            rethrow;
+          }
+          if (this.account.isNotEmpty ||
+              schedule != null ||
+              _prefs.containsKey(scheduleKey)) {
+            await _clearScheduleCache();
+          }
+        } else {
+          await _credentials.savePassword(password);
+        }
+        this.account = trimmedAccount;
+        if (switched) {
+          _loadPreferences();
+          _loadArchives();
+        }
+        this.password = password;
         notifyListeners();
-        rethrow;
-      }
-      if (this.account.isNotEmpty ||
-          schedule != null ||
-          _prefs.containsKey(scheduleKey)) {
-        await _clearScheduleCache();
-      }
-    } else {
-      await _credentials.savePassword(password);
-    }
-    this.account = trimmedAccount;
-    if (switched) {
-      _loadPreferences();
-      _loadArchives();
-    }
-    this.password = password;
-    if (this.roomNo != trimmedRoom) {
-      await _clearRoomCache();
-      this.roomNo = trimmedRoom;
-    }
-    await _prefs.setString(roomNoKey, this.roomNo);
-    notifyListeners();
-  });
+      });
 
   // An account-only change leaves setup incomplete until a password is set.
   Future<void> updateAccount(String value, {String password = ''}) async {
     final trimmed = value.trim();
     if (trimmed.isEmpty || trimmed == account) return;
-    await saveSetup(account: trimmed, password: password, roomNo: roomNo);
+    await saveSetup(account: trimmed, password: password);
   }
 
   Future<void> updatePassword(String value) {
@@ -828,57 +747,19 @@ class SettingsStore extends ChangeNotifier {
     });
   }
 
-  Future<void> updateRoomNo(String value) => _write(() async {
-    final trimmed = value.trim();
-    if (!isValidRoomNo(trimmed) || trimmed == roomNo) return;
-    await _clearRoomCache();
-    roomNo = trimmed;
-    await _prefs.setString(roomNoKey, roomNo);
-    notifyListeners();
-  });
-
-  Future<void> setDormArea(String value) => _write(() async {
-    if (value != dormAreaHexi && value != dormAreaRongyuan) return;
-    if (value == dormArea) return;
-    dormArea = value;
-    dormBuilding = '';
-    await _prefs.setString(dormAreaKey, dormArea);
-    await _prefs.remove(dormBuildingKey);
-    notifyListeners();
-  });
-
-  Future<void> setDormBuilding(String value) => _write(() async {
-    final trimmed = value.trim();
-    if (trimmed == dormBuilding) return;
-    dormBuilding = trimmed;
-    if (trimmed.isEmpty) {
-      await _prefs.remove(dormBuildingKey);
-    } else {
-      await _prefs.setString(dormBuildingKey, trimmed);
-    }
-    notifyListeners();
-  });
-
-  Future<void> setDormRoom(String value) => _write(() async {
-    final trimmed = value.trim();
-    if (trimmed == dormRoom) return;
-    dormRoom = trimmed;
-    if (trimmed.isEmpty) {
-      await _prefs.remove(dormRoomKey);
-    } else {
-      await _prefs.setString(dormRoomKey, trimmed);
-    }
-    notifyListeners();
-  });
-
   DateTime? get scheduleAutoSyncAttempt =>
       DateTime.tryParse(_prefs.getString(scheduleAutoSyncAttemptKey) ?? '');
 
-  Future<bool> markScheduleAutoSyncAttempt(DateTime value, {RefreshLease? lease}) =>
-      _write(() async {
-        if (!_current || (lease != null && !_owns(lease))) return false;
-        return _prefs.setString(scheduleAutoSyncAttemptKey, value.toIso8601String());
-      });
+  Future<bool> markScheduleAutoSyncAttempt(
+    DateTime value, {
+    RefreshLease? lease,
+  }) => _write(() async {
+    if (!_current || (lease != null && !_owns(lease))) return false;
+    return _prefs.setString(
+      scheduleAutoSyncAttemptKey,
+      value.toIso8601String(),
+    );
+  });
 
   static const _rejectedRevision = 'refresh.rejected_revision';
   bool get passwordRejected => _prefs.get(_rejectedRevision) == revision;
@@ -931,22 +812,9 @@ class SettingsStore extends ChangeNotifier {
     });
   }
 
-  Future<void> _clearRoomCache({bool keepLease = false}) async {
-    if (!keepLease) await _prefs.remove(_powerLease);
-    resolvedRoom = null;
-    balance = null;
-    electricityHistory = const ElectricityHistory();
-    await _prefs.remove(_historyKey);
-    await _prefs.remove(_powerRequest);
-    await widgets?.setError(schedule: false, failed: false);
-    await widgets?.publishElectricity(null);
-    await _prefs.remove(roomRefKey);
-    await _prefs.remove(balanceKey);
-  }
-
   Future<void> _clearScheduleCache() async {
     _undo.clear();
-    _editsSource = _scheduleSource = _archivesSource = null;
+    _editsSource = _scheduleSource = _archivesSource = _changesSource = null;
     scheduleArchives = const [];
     originalSchedule = null;
     changeHistory = const [];
@@ -956,59 +824,10 @@ class SettingsStore extends ChangeNotifier {
     await _prefs.remove(semesterStartKey);
     await _prefs.remove(semesterStartForKey);
     await _prefs.remove(semesterStartManualKey);
-    await widgets?.setError(schedule: true, failed: false);
+    await widgets?.setError(false);
     await _publishSchedule();
     await _prefs.remove(scheduleKey);
     await _prefs.remove(scheduleAutoSyncAttemptKey);
-  }
-
-  static bool isValidRoomNo(String value) =>
-      RegExp(r'^\d{3,6}$').hasMatch(value.trim());
-
-  static RoomRef? readCachedRoom(SharedPreferences prefs) {
-    final raw = prefs.getString(roomRefKey);
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      final json = jsonDecode(raw);
-      if (json is Map) {
-        return RoomRef.fromJson(Map<String, dynamic>.from(json));
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  static Future<void> writeCachedRoom(
-    SharedPreferences prefs,
-    RoomRef? room,
-  ) async {
-    if (room == null) {
-      await prefs.remove(roomRefKey);
-    } else {
-      await prefs.setString(roomRefKey, jsonEncode(room.toJson()));
-    }
-  }
-
-  static ElectricityBalance? readCachedBalance(SharedPreferences prefs) {
-    final raw = prefs.getString(balanceKey);
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      final json = jsonDecode(raw);
-      if (json is Map) {
-        return ElectricityBalance.fromJson(Map<String, dynamic>.from(json));
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  static Future<void> writeCachedBalance(
-    SharedPreferences prefs,
-    ElectricityBalance? value,
-  ) async {
-    if (value == null) {
-      await prefs.remove(balanceKey);
-    } else {
-      await prefs.setString(balanceKey, jsonEncode(value.toJson()));
-    }
   }
 
   static ScheduleData? readSchedule(SharedPreferences prefs, {String? owner}) {
@@ -1038,14 +857,6 @@ class SettingsStore extends ChangeNotifier {
       jsonEncode({...value.toJson(), 'owner': ?owner}),
     );
   }
-
-  static String readRoomNo(SharedPreferences prefs) =>
-      prefs.getString(roomNoKey) ?? '';
-
-  static String readDormArea(SharedPreferences prefs) =>
-      prefs.getString(dormAreaKey) == dormAreaRongyuan
-      ? dormAreaRongyuan
-      : dormAreaHexi;
 
   static DateTime? readSemesterStart(SharedPreferences prefs) =>
       DateTime.tryParse(prefs.getString(semesterStartKey) ?? '');

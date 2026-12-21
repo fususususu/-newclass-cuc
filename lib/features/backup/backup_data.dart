@@ -81,6 +81,14 @@ final class BackupData {
       _check(settings.isNotEmpty);
       // Older v1 codes can include retired settings. Never re-export them.
       settings.remove('reminders');
+      final widgets = settings['widgets'];
+      if (widgets is Map) widgets.remove('trend');
+      final appearance = settings['appearance'];
+      if (appearance is Map && appearance['layout'] is List) {
+        (appearance['layout'] as List).removeWhere(
+          (e) => e == 'power' || e == '-power',
+        );
+      }
       for (final entry in settings.entries) {
         final item = BackupItem.values.byName(entry.key);
         final value = entry.value as _Json;
@@ -184,7 +192,6 @@ void _widgets(_Json value) {
     'mode',
     'weather',
     'tasks',
-    'trend',
   });
   final palette = value['palette'] as String;
   _check(
@@ -200,7 +207,7 @@ void _widgets(_Json value) {
     value['radius'] is int && WidgetOptions.radii.contains(value['radius']),
   );
   _check(const {'card', 'text', 'image'}.contains(value['mode']));
-  for (final key in ['tomorrow', 'weather', 'tasks', 'trend']) {
+  for (final key in ['tomorrow', 'weather', 'tasks']) {
     _check(value[key] is bool);
   }
 }

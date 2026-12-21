@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:newclass/core/models/course.dart';
 import 'package:newclass/core/models/schedule_data.dart';
-import 'package:newclass/core/models/electricity_balance.dart';
-import 'package:newclass/core/models/room_ref.dart';
 import 'package:newclass/core/widgets/widget_data.dart';
 
 ScheduleData _schedule() => ScheduleData(
@@ -67,40 +65,5 @@ void main() {
       now: DateTime(2026, 11, 25),
     );
     expect(data, {'state': 'unsynced'});
-  });
-
-  test('electricity widget formats degree, room and time', () {
-    const room = RoomRef(
-      roomNo: '2620',
-      sysid: 'S1',
-      areaid: 'A1',
-      districtid: 'D1',
-      buildid: 'B2',
-      floorid: 'F6',
-      roomid: 'R2620',
-      roomName: '2620室',
-      buildName: '2号学生公寓',
-      floorName: '6楼',
-    );
-    final data = ElectricityWidgetData.build(
-      ElectricityBalance(
-        degree: '77.52001953125',
-        fetchedAt: DateTime(2026, 11, 25, 14, 32),
-        room: room,
-      ),
-    );
-    expect(data['state'], 'ok');
-    expect(data['degree'], '77.52');
-    expect(data['room'], '2号学生公寓 · 6楼 · 2620室');
-    expect(data['build'], '2号学生公寓');
-    expect(data['floor'], '6楼');
-    expect(data['roomName'], '2620室');
-    expect(data['updated'], '14:32');
-  });
-
-  test('electricity widget has an empty state', () {
-    final data = ElectricityWidgetData.build(null);
-    expect(data['state'], 'none');
-    expect(data['degree'], '—');
   });
 }

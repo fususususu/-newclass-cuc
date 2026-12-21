@@ -43,8 +43,9 @@ void main() {
   test('真实结构：完整一周、逗号节次、叠课、第17周不丢课', () {
     final data = ScheduleParser.parse(_html);
     expect(data.semester, '2026-2027-1');
-    // 高数/英语/体育/史纲/程序设计/选修A/选修B，调停课表不冒充课程。
-    expect(data.courses.length, 7);
+    // 高数/英语/体育/史纲(正常周+第17周停课拆分)/程序设计/选修A/选修B，
+    // 调停课表不冒充课程；停341A 补课时间与第18周正常史纲重合，不重复生成。
+    expect(data.courses.length, 8);
     expect(data.notes.length, 1);
     expect(data.notes.single, contains('停341A'));
 
@@ -66,10 +67,26 @@ void main() {
     expect(pe.room, '西区田径场');
     expect(pe.teacher, '王老师');
 
-    final history = data.courses.firstWhere((c) => c.name.contains('史纲要'));
+    // 史纲正常周无标记（不能每一周都显示停课），只有第17周标停课。
+    final history = data.courses.firstWhere(
+      (c) => c.name.contains('史纲要') && c.flag.isEmpty,
+    );
     expect(history.day, 4);
     expect(history.sections, [5, 6]);
-    expect(history.flag, '停341A');
+    expect(history.weeks, containsAll([1, 16, 18]));
+    expect(history.weeks, isNot(contains(17)));
+    final cancelled = data.courses.firstWhere(
+      (c) => c.name.contains('史纲要') && c.flag == '停课',
+    );
+    expect(cancelled.weeks, [17]);
+    expect(cancelled.note, contains('停课（停341A）'));
+    expect(cancelled.note, contains('原定 第17周 周四 第5-6节'));
+    expect(cancelled.note, contains('已安排补课 第18周 周四 第5-6节'));
+    expect(cancelled.note, contains('推迟'));
+    // 第16/18周史纲正常上课、无停课标记；第17周只有停课状态。
+    expect(data.coursesFor(week: 16, day: 4).single.flag, '');
+    expect(data.coursesFor(week: 17, day: 4).single.flag, '停课');
+    expect(data.coursesFor(week: 18, day: 4).single.flag, '');
 
     final coding = data.courses.firstWhere((c) => c.name == '程序设计');
     expect(coding.room, '机房七');
@@ -80,10 +97,7 @@ void main() {
 
     // 第17周：高数/体育/史纲/程序设计都在，不能只剩调停课那门。
     final week17 = data.coursesFor(week: 17).map((c) => c.name).toSet();
-    expect(
-      week17,
-      containsAll(['高等数学', '体育', '中国近现代史纲要', '程序设计']),
-    );
+    expect(week17, containsAll(['高等数学', '体育', '中国近现代史纲要', '程序设计']));
     // 任意周切换都能看到该周完整课表。
     expect(data.coursesFor(week: 1).length, greaterThanOrEqualTo(4));
     expect(data.coursesFor(week: 18).map((c) => c.name), contains('高等数学'));

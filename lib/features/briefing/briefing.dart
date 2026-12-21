@@ -99,8 +99,6 @@ class _BriefingCardState extends State<BriefingCard>
             now: now,
           );
     final lessons = tomorrow ? agenda?.tomorrow : agenda?.today;
-    final balance = settings.balance;
-    final updated = balance?.fetchedAt.toLocal();
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     Widget line(IconData icon, String text) => Padding(
@@ -162,13 +160,6 @@ class _BriefingCardState extends State<BriefingCard>
                   line(
                     Icons.event_outlined,
                     '${event.label} · ${event.status(now)}',
-                  ),
-                if (balance != null &&
-                    updated != null &&
-                    double.tryParse(balance.displayDegree)?.isFinite == true)
-                  line(
-                    Icons.bolt_rounded,
-                    '电量缓存 ${balance.displayDegree} 度 · ${updated.month}/${updated.day} ${weatherTime(updated)} 查询，读数可能延迟',
                   ),
                 if (weather != null)
                   const Align(

@@ -1,10 +1,6 @@
-import 'dart:convert';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:newclass/core/models/course.dart';
-import 'package:newclass/core/models/electricity_balance.dart';
-import 'package:newclass/core/models/room_ref.dart';
 import 'package:newclass/core/models/schedule_data.dart';
 import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/core/widgets/widget_data.dart';
@@ -30,25 +26,6 @@ ScheduleData _term([String semester = '2026-2027-1']) => ScheduleData(
   notes: const [],
   fetchedAt: DateTime(2026, 9, 7),
 );
-RoomRef _room(String building) => RoomRef(
-  roomNo: '000',
-  sysid: 'demo',
-  areaid: 'A',
-  districtid: 'D',
-  buildid: building,
-  floorid: 'F',
-  roomid: 'R',
-  roomName: '示例',
-  buildName: '测试楼',
-  floorName: '测试层',
-);
-ElectricityBalance _reading(String building, int hour, String degree) =>
-    ElectricityBalance(
-      degree: degree,
-      fetchedAt: DateTime(2026, 9, 7, hour),
-      room: _room(building),
-    );
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late SettingsStore store;
@@ -59,11 +36,7 @@ void main() {
     prefs = await SharedPreferences.getInstance();
     credentials = FakeCredentialStore();
     store = SettingsStore(prefs, credentials);
-    await store.saveSetup(
-      account: 'sample',
-      password: 'example',
-      roomNo: '000',
-    );
+    await store.saveSetup(account: 'sample', password: 'example');
   });
 
   test('school sync preserves local edits per account and semester', () async {
@@ -115,38 +88,6 @@ void main() {
     expect(restored.schedule, isNull);
   });
 
-  test('concurrent engines merge unchanged samples and discard stale and previous building readings', () async {
-    await store.setResolvedRoom(_room('A'));
-    await prefs.setString(
-      SettingsStore.balanceKey,
-      jsonEncode(_reading('A', 1, '40').toJson()),
-    );
-    final worker = SettingsStore(prefs, credentials);
-    await worker.load();
-    await Future.wait([
-      store.setBalance(_reading('A', 12, '40.0')),
-      worker.setBalance(_reading('A', 16, '29')),
-    ]);
-    expect(
-      await store.setBalance(
-        _reading('A', 17, '41'),
-        requestedAt: DateTime(2026, 9, 7, 14),
-      ),
-      isFalse,
-    );
-    await store.reloadCaches();
-    expect(store.electricityHistory.readings.length, 2);
-    expect(store.balance!.degree, '29');
-    await store.setResolvedRoom(_room('B'));
-    expect(await worker.setBalance(_reading('A', 19, '12')), isFalse);
-    expect(await store.setBalance(_reading('B', 20, '70')), isTrue);
-    await worker.reloadCaches();
-    expect(worker.electricityHistory.readings.length, 1);
-    expect(worker.electricityHistory.lastChangedAt, isNull);
-    await store.updateRoomNo('111');
-    expect(store.electricityHistory.readings, isEmpty);
-  });
-
   test(
     'background publishing keeps fresh data and uses the edited timetable',
     () async {
@@ -163,18 +104,12 @@ void main() {
         widgets: WidgetPublisher(),
       );
       await worker.load();
-      await worker.setResolvedRoom(_room('A'));
-      await worker.setBalance(_reading('A', 12, '8.25'));
-      await worker.setBalance(_reading('A', 8, '6.50'));
       await worker.reloadCaches(publish: true);
-      expect(worker.balance!.degree, '8.25');
       await worker.saveSchedule(_term());
       await worker.saveEdits(
         worker.edits.hide(worker.schedule!.courses.single.editId),
       );
       expect(worker.schedule!.courses, isEmpty);
-      await worker.updateRoomNo('111');
-      expect(worker.balance, isNull);
     },
   );
 }

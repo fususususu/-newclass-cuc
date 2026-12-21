@@ -20,6 +20,4 @@
     <color name="widget_course_amber_bg">#F5AC55</color>
     <color name="widget_header">#543D25</color>
     <color name="widget_header_end">#493722</color>
-    <color name="widget_power_end">#382D1E</color>
-    <color name="widget_power_wave">#503923</color>
 </resources>

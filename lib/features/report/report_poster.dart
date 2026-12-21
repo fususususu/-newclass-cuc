@@ -27,7 +27,7 @@ class ReportPoster extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context), colors = theme.colorScheme;
     final t = data.total;
-    final task = data.assignments, power = data.power;
+    final task = data.assignments;
     final date = data.busiestDate;
     final generated = data.generated;
     final time =
@@ -142,7 +142,7 @@ class ReportPoster extends StatelessWidget {
               ]),
             ],
             if (archived)
-              const _Panel('关于这份档案', [Text('本次回顾只使用归档课表。作业、待办和电量历史未归档。')])
+              const _Panel('关于这份档案', [Text('本次回顾只使用归档课表。作业与待办未归档。')])
             else ...[
               _Panel('作业与待办', [
                 if (task == null)
@@ -163,23 +163,6 @@ class ReportPoster extends StatelessWidget {
                     Text('关联课程的作业完成 ${task.linkedDone} / ${task.linked} 项。'),
                   const Text('按本学期截止日期统计，包含独立待办。重复任务只计已生成的记录。'),
                 ],
-              ]),
-              _Panel('宿舍电量', [
-                if (power?.decrease case final amount?) ...[
-                  _Headline('${amount.toStringAsFixed(2)} 度', colors.tertiary),
-                  const Text('有效区间的读数降幅合计，不能代表整学期实际用电。'),
-                ] else
-                  const Text('有效记录不足，暂不汇总电量降幅。'),
-                if (power != null &&
-                    (power.drops + power.gaps + power.rises > 0)) ...[
-                  Text(
-                    '有效下降区间 ${power.drops} 段，覆盖学期已过时间的 ${_percent(power.coverage)}。',
-                  ),
-                  Text('已排除 ${power.rises} 段上升和 ${power.gaps} 段间隔过长或异常的读数。'),
-                ],
-                const Text(
-                  '仅计学期内同一宿舍、变化间隔不超过 48 小时的下降记录。至少跨 3 个下降日且累计满 72 小时才汇总。学校读数可能延迟。',
-                ),
               ]),
             ],
             Padding(

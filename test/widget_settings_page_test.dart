@@ -3,10 +3,6 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:newclass/core/models/electricity_balance.dart';
-import 'package:newclass/core/models/electricity_history.dart';
-import 'package:newclass/core/models/room_ref.dart';
-import 'package:newclass/core/widgets/widget_data.dart';
 import 'package:newclass/core/widgets/widget_options.dart';
 import 'package:newclass/features/settings/widget_preferences.dart';
 import 'package:newclass/features/settings/widget_settings_page.dart';
@@ -55,7 +51,6 @@ void main() {
   test('registered providers and no unrecognized instances', () async {
     expect(CampusWidget.values.map((v) => v.provider).toSet(), {
       'TodayScheduleWidgetProvider',
-      'ElectricityWidgetProvider',
       'CombinedWidgetProvider',
       'TasksWidgetProvider',
       'CountdownWidgetProvider',
@@ -91,13 +86,11 @@ void main() {
         ..mode = 'text'
         ..weather = false
         ..tasks = false
-        ..trend = false
         ..opacity = 80;
       await draft.save(target);
       expect((await WidgetOptions.load(20)).weather, isTrue);
       expect((await WidgetOptions.load(12)).font, 80);
       expect((await WidgetOptions.load(12)).tasks, isFalse);
-      expect((await WidgetOptions.load(12)).trend, isFalse);
       expect(saved['widget_opacity'], 40);
       saved['widget_opacity'] = 65;
       expect((await WidgetOptions.load(12)).opacity, 80);
@@ -143,57 +136,6 @@ void main() {
       expect(reset.mode, 'card');
       expect(reset.font, 130);
       expect(reset.radius, 23);
-    },
-  );
-
-  test(
-    'trend is limited to 12 changes from the same room and latest balance',
-    () {
-      RoomRef room(String id) => RoomRef(
-        roomNo: id,
-        roomName: id,
-        buildName: '楼',
-        floorName: '层',
-        sysid: 's',
-        areaid: 'a',
-        districtid: 'd',
-        buildid: 'b',
-        floorid: 'f',
-        roomid: id,
-      );
-      ElectricityBalance reading(int index, [String id = '101']) =>
-          ElectricityBalance(
-            degree: '${50 - index}',
-            fetchedAt: DateTime(2026, 12, 1, index),
-            room: room(id),
-          );
-      var history = const ElectricityHistory();
-      for (var i = 0; i < 16; i++) {
-        history = history.record(reading(i));
-      }
-      final data = ElectricityWidgetData.build(reading(15), history: history);
-      expect(data['trend'], List.generate(12, (i) => 46 - i));
-      expect(
-        ElectricityWidgetData.build(
-          reading(15, '102'),
-          history: history,
-        ).containsKey('trend'),
-        isFalse,
-      );
-      expect(
-        ElectricityWidgetData.build(
-          reading(14),
-          history: history,
-        ).containsKey('trend'),
-        isFalse,
-      );
-      expect(
-        ElectricityWidgetData.build(
-          null,
-          history: history,
-        ).containsKey('trend'),
-        isFalse,
-      );
     },
   );
 

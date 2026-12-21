@@ -122,11 +122,7 @@ void main() {
     await store.saveSchedule(_term(5, room: 'C'));
     expect(store.changeHistory, isEmpty);
     await store.saveSchedule(_term(6, room: 'D'), publisher: WidgetPublisher());
-    await store.saveSetup(
-      account: 'demo-account',
-      password: 'pw',
-      roomNo: '123',
-    );
+    await store.saveSetup(account: 'demo-account', password: 'pw');
     expect(store.changeHistory, isEmpty);
     await store.saveSchedule(_term(7, room: 'X'));
     expect(store.changeHistory.single.changes.single.after!.room, 'B');

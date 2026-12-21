@@ -12,7 +12,6 @@ enum CampusWidget {
   weather('校园天气', 'CampusWeatherWidgetProvider', '2×2 · 从今日页同步气温和降水概率'),
   cat('校园橘猫', 'CampusCatWidgetProvider', '2×2 · 跟随课表和作息，点按打开猫咪小屋'),
   schedule('今日课表', WidgetPublisher.scheduleProvider, '2×2 · 课程进度与上下课倒计时'),
-  power('寝室电费', WidgetPublisher.electricityProvider, '2×2 · 余额与近期读数变化'),
   combined('校园综合', 'CombinedWidgetProvider', '4×2 · 拉高后还能查看天气和待办'),
   tasks('作业与待办', 'TasksWidgetProvider', '3×2 · 按截止时间排序'),
   countdown('校历倒计时', 'CountdownWidgetProvider', '2×1 · 缩小看最近一项，拉高看列表');
@@ -57,7 +56,6 @@ class WidgetOptions {
   Uint8List? image;
   bool weather = true;
   bool tasks = true;
-  bool trend = true;
   bool independent = false;
 
   static Map<String, dynamic>? _decode(String? raw) {
@@ -96,8 +94,7 @@ class WidgetOptions {
       ..font = read('font', 100).clamp(80, 130)
       ..radius = radii.contains(data['radius']) ? read('radius', 23) : 23
       ..weather = read('weather', true)
-      ..tasks = read('tasks', true)
-      ..trend = read('trend', true);
+      ..tasks = read('tasks', true);
     final photo = read('image', '');
     if (photo.isNotEmpty && photo.length <= 131072) {
       try {
@@ -158,7 +155,6 @@ class WidgetOptions {
               if (image != null) 'image': base64Encode(image!),
               'weather': weather,
               'tasks': tasks,
-              'trend': trend,
             }),
     );
     // Every CampusWidgetProvider recomputes all instances, even with no IDs.

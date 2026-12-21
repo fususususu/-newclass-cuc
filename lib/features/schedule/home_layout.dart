@@ -8,7 +8,6 @@ enum HomeModule {
   tasks('作业与待办', Icons.task_alt_rounded),
   calendar('放假倒计时', Icons.beach_access_outlined),
   briefing('每日校园简报', Icons.newspaper_outlined),
-  power('宿舍电量', Icons.bolt_rounded),
   pickup('外卖柜', Icons.takeout_dining_outlined);
 
   const HomeModule(this.label, this.icon);
@@ -22,7 +21,7 @@ final homeLayout = ValueNotifier(const HomeLayout());
 class HomeLayout {
   const HomeLayout({
     this.order = HomeModule.values,
-    this.hidden = const {HomeModule.power, HomeModule.pickup},
+    this.hidden = const {HomeModule.pickup},
   });
   static const _key = 'home.modules.v1';
   final List<HomeModule> order;

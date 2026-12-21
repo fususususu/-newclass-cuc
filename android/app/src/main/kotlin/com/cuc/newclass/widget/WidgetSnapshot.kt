@@ -63,21 +63,6 @@ data class ScheduleSnapshot(
     val inClass get() = upcoming.any { it.current }
 }
 
-internal data class ElectricitySnapshot(
-    val degree: String = "",
-    val build: String = "",
-    val room: String = "",
-    val updated: String = "",
-    val failed: Boolean = false,
-    val trend: List<Double> = emptyList(),
-) {
-    val change: String get() {
-        if (trend.size < 2) return ""
-        val delta = trend.last() - trend[trend.lastIndex - 1]
-        return String.format(Locale.ROOT, "较上次 %+.2f 度", delta)
-    }
-}
-
 // Parse once at a single local instant. Neither an adapter bind nor a second widget
 // should advance the day independently of the date, countdown and alarm.
 internal object WidgetSnapshot {
@@ -95,27 +80,6 @@ internal object WidgetSnapshot {
         if (millis <= 0) return text("updated")
         val time = Instant.ofEpochMilli(millis).atZone(now.zone)
         return time.format(if (time.toLocalDate() == now.toLocalDate()) clock else stamp)
-    }
-
-    fun electricity(raw: String?, now: ZonedDateTime, failed: Boolean): ElectricitySnapshot {
-        val data = raw.asJson()
-        if (data == null || data.text("state") != "ok") {
-            return ElectricitySnapshot(failed = failed || (raw != null && data?.text("state") != "none"))
-        }
-        val parts = data.text("room").split('·').map { it.trim() }
-        val building = data.text("build").ifEmpty { if (parts.size > 1) parts.first() else "" }
-        val floor = data.text("floor").ifEmpty { if (parts.size > 2) parts[1] else "" }
-        val room = data.text("roomName").ifEmpty { parts.last() }
-        val degree = data.text("degree")
-        val trend = data.optJSONArray("trend")?.let { readings ->
-            (maxOf(0, readings.length() - 12) until readings.length()).mapNotNull {
-                (readings.opt(it) as? Number)?.toDouble()?.takeIf { value -> value.isFinite() }
-            }.takeIf { it.lastOrNull() == degree.toDoubleOrNull() && it.size >= 2 }
-        }.orEmpty()
-        return ElectricitySnapshot(
-            degree, building, listOf(floor, room).filter { it.isNotBlank() }.joinToString(" · "),
-            data.updated(now), failed || degree.isBlank(), trend,
-        )
     }
 
     fun schedule(

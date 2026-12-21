@@ -3,7 +3,6 @@
     <string name="shortcut_pinduoduo">拼多多身份码</string>
     <string name="shortcut_taobao">淘宝身份码</string>
     <string name="shortcut_schedule">今日课表</string>
-    <string name="shortcut_electricity">宿舍电量</string>
     <string name="shortcut_invalid">无法识别此快捷方式</string>
     <string name="shortcut_missing">未找到可打开身份码的应用，请先安装或更新对应应用</string>
     <string name="shortcut_blocked">系统限制了此操作，请检查应用权限</string>

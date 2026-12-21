@@ -110,11 +110,7 @@ void main() {
         FakeCredentialStore(),
       );
       await store.load();
-      await store.saveSetup(
-        account: 'sample',
-        password: 'sample',
-        roomNo: '1234',
-      );
+      await store.saveSetup(account: 'sample', password: 'sample');
       service = ScheduleService(
         store: store,
         widgets: WidgetPublisher(enabled: false),
@@ -210,11 +206,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final store = SettingsStore(prefs, FakeCredentialStore());
     await store.load();
-    await store.saveSetup(
-      account: 'testuser',
-      password: 'sample',
-      roomNo: '0000',
-    );
+    await store.saveSetup(account: 'testuser', password: 'sample');
     final now = DateTime.utc(2026, 12, 12, 4);
     final api = _LoginApi(_schedule(now));
     final service = ScheduleService(
@@ -236,11 +228,7 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final store = SettingsStore(prefs, FakeCredentialStore());
       await store.load();
-      await store.saveSetup(
-        account: 'testuser',
-        password: 'secret',
-        roomNo: '2620',
-      );
+      await store.saveSetup(account: 'testuser', password: 'secret');
 
       final now = DateTime.utc(2026, 11, 27, 4);
       final api = _FakeScheduleApi(_schedule(now));
@@ -265,11 +253,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final store = SettingsStore(prefs, FakeCredentialStore());
     await store.load();
-    await store.saveSetup(
-      account: 'testuser',
-      password: 'secret',
-      roomNo: '2620',
-    );
+    await store.saveSetup(account: 'testuser', password: 'secret');
     final now = DateTime.utc(2026, 11, 27, 4);
     await store.saveSchedule(_schedule(now.subtract(const Duration(hours: 2))));
 

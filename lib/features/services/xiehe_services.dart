@@ -5,7 +5,7 @@ import 'records_screen.dart';
 
 /// 「协和服务」：只放 App 内能直接查看/办理的功能。
 /// 只能去微信小程序办理的事项不在这里列入口。
-enum XieheServiceAction { schedule, grades, exams, calendar, electricity }
+enum XieheServiceAction { schedule, grades, exams, calendar }
 
 class XieheServiceItem {
   const XieheServiceItem({
@@ -23,7 +23,6 @@ class XieheServiceItem {
 
 abstract final class XieheServices {
   static const jiaowuGroup = '教务';
-  static const dormGroup = '宿舍';
 
   static const jiaowu = <XieheServiceItem>[
     XieheServiceItem(
@@ -52,34 +51,18 @@ abstract final class XieheServices {
     ),
   ];
 
-  static const dorm = <XieheServiceItem>[
-    XieheServiceItem(
-      title: '宿舍水电',
-      subtitle: '按河西 / 榕苑及楼栋查看水电说明',
-      icon: Icons.bolt_outlined,
-      action: XieheServiceAction.electricity,
-    ),
-  ];
-
-  static const all = <XieheServiceItem>[...jiaowu, ...dorm];
+  static const all = jiaowu;
 }
 
 class XieheServicesScreen extends StatelessWidget {
-  const XieheServicesScreen({
-    super.key,
-    this.onOpenSchedule,
-    this.onOpenElectricity,
-  });
+  const XieheServicesScreen({super.key, this.onOpenSchedule});
 
   final VoidCallback? onOpenSchedule;
-  final VoidCallback? onOpenElectricity;
 
   void _open(BuildContext context, XieheServiceItem item) {
     switch (item.action) {
       case XieheServiceAction.schedule:
         onOpenSchedule?.call();
-      case XieheServiceAction.electricity:
-        onOpenElectricity?.call();
       case XieheServiceAction.calendar:
         Navigator.of(
           context,
@@ -147,8 +130,6 @@ class XieheServicesScreen extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
     children: [
       _group(context, XieheServices.jiaowuGroup, XieheServices.jiaowu),
-      const SizedBox(height: 16),
-      _group(context, XieheServices.dormGroup, XieheServices.dorm),
     ],
   );
 }

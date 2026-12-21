@@ -7,15 +7,12 @@ import 'package:provider/provider.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/ui/app_ui.dart';
 import '../../data/pickup_history.dart';
-import '../electricity/dorm_area.dart';
-import '../electricity/electricity_screen.dart';
 import '../pickup/pickup_screen.dart';
 import '../services/xiehe_services.dart';
 
 enum CampusTab {
   overview('总览'),
   services('协和服务'),
-  electricity('宿舍电费'),
   identity('快递身份码'),
   pickup('外卖查询');
 
@@ -95,11 +92,6 @@ class _CampusScreenState extends State<CampusScreen> {
     ),
     CampusTab.services => XieheServicesScreen(
       onOpenSchedule: widget.onOpenSchedule,
-      onOpenElectricity: () => widget.onSelected(CampusTab.electricity),
-    ),
-    CampusTab.electricity => ElectricityScreen(
-      embedded: true,
-      active: widget.active && widget.tab == tab,
     ),
     CampusTab.identity => const _CampusIdentity(),
     CampusTab.pickup => PickupScreen(
@@ -233,12 +225,6 @@ class _CampusOverview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final balance = context.select((SettingsStore store) => store.balance);
-    final dormArea = context.select((SettingsStore store) => store.dormArea);
-    final dormBuilding = context.select(
-      (SettingsStore store) => store.dormBuilding,
-    );
-    final degree = balance?.displayDegree ?? '';
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final type = theme.textTheme;
@@ -247,40 +233,6 @@ class _CampusOverview extends StatelessWidget {
       primary: false,
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: _CampusSummary(
-            title:
-                '宿舍水电 · ${DormAreaText.electricityTitle(dormArea, dormBuilding)}',
-            icon: Icons.bolt_rounded,
-            onTap: () => onSelected(CampusTab.electricity),
-            details: [
-              if (balance == null)
-                Text(
-                  dormArea == SettingsStore.dormAreaRongyuan
-                      ? '师大每月结算，工行 App 缴费，点开看说明'
-                      : '微信「协和智慧学工」小程序办理，点开看说明',
-                )
-              else ...[
-                Text(
-                  '${degree.isEmpty ? '—' : degree} 度',
-                  style: type.headlineMedium?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text('最近查询 ${format.format(balance.fetchedAt.toLocal())}'),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        DormAreaInfoCard(
-          title: DormAreaText.logisticsTitle(dormArea, dormBuilding),
-          lines: DormAreaText.logisticsLines(dormArea),
-          icon: Icons.home_work_outlined,
-        ),
-        const SizedBox(height: 14),
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -293,7 +245,7 @@ class _CampusOverview extends StatelessWidget {
                   context: context,
                   builder: (_) => AlertDialog(
                     title: const Text('校园地图'),
-                    content: const Text('协和校园地图待制作，河西教学楼、榕苑宿舍区位置确认后上线。'),
+                    content: const Text('协和校园地图待制作，教学楼位置确认后上线。'),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(context),
@@ -416,7 +368,7 @@ class _CampusIdentity extends StatelessWidget {
               title: '更多快捷入口',
               icon: Icons.touch_app_outlined,
               details: [
-                Text('长按桌面上的应用图标，可打开身份码、今日课表或宿舍电量。'),
+                Text('长按桌面上的应用图标，可打开身份码或今日课表。'),
                 Text('下拉展开快捷设置，点「编辑」，将拼多多身份码或淘宝身份码磁贴拖到常用区域。'),
               ],
             ),

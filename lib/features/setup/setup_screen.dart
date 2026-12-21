@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -18,7 +17,6 @@ class SetupScreen extends StatefulWidget {
 class _SetupScreenState extends State<SetupScreen> {
   final _accountController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _roomController = TextEditingController();
   bool _obscurePassword = true;
   bool _saving = false;
   SettingsRestore? _restore;
@@ -56,7 +54,6 @@ class _SetupScreenState extends State<SetupScreen> {
     super.initState();
     _accountController.addListener(_refresh);
     _passwordController.addListener(_refresh);
-    _roomController.addListener(_refresh);
   }
 
   void _refresh() {
@@ -65,8 +62,7 @@ class _SetupScreenState extends State<SetupScreen> {
 
   bool get _valid =>
       _accountController.text.trim().isNotEmpty &&
-      _passwordController.text.isNotEmpty &&
-      SettingsStore.isValidRoomNo(_roomController.text);
+      _passwordController.text.isNotEmpty;
 
   Future<void> _submit() async {
     if (!_valid || _saving) return;
@@ -86,7 +82,6 @@ class _SetupScreenState extends State<SetupScreen> {
       await store.saveSetup(
         account: _accountController.text,
         password: _passwordController.text,
-        roomNo: _roomController.text,
       );
       // saveSetup opens the main shell. Apply the selected preferences only
       // after its account write releases the cache lock.
@@ -105,7 +100,6 @@ class _SetupScreenState extends State<SetupScreen> {
         schedule: store.schedule,
         semesterStart: store.semesterStart,
       );
-      await widgets.publishElectricity(store.balance);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -120,7 +114,6 @@ class _SetupScreenState extends State<SetupScreen> {
   void dispose() {
     _accountController.dispose();
     _passwordController.dispose();
-    _roomController.dispose();
     super.dispose();
   }
 
@@ -206,7 +199,8 @@ class _SetupScreenState extends State<SetupScreen> {
                               TextField(
                                 controller: _passwordController,
                                 obscureText: _obscurePassword,
-                                textInputAction: TextInputAction.next,
+                                textInputAction: TextInputAction.done,
+                                onSubmitted: (_) => _submit(),
                                 autofillHints: const [AutofillHints.password],
                                 decoration: InputDecoration(
                                   labelText: '密码',
@@ -224,33 +218,6 @@ class _SetupScreenState extends State<SetupScreen> {
                                           ? Icons.visibility_off_outlined
                                           : Icons.visibility_outlined,
                                     ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 22),
-                              const SectionLabel(text: '寝室电费'),
-                              const SizedBox(height: 14),
-                              TextField(
-                                controller: _roomController,
-                                keyboardType: TextInputType.number,
-                                textInputAction: TextInputAction.done,
-                                onSubmitted: (_) => _submit(),
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                  LengthLimitingTextInputFormatter(6),
-                                ],
-                                decoration: InputDecoration(
-                                  labelText: '宿舍房间号',
-                                  hintText: '3–6 位数字',
-                                  errorText:
-                                      _roomController.text.isNotEmpty &&
-                                          !SettingsStore.isValidRoomNo(
-                                            _roomController.text,
-                                          )
-                                      ? '请输入 3–6 位数字'
-                                      : null,
-                                  prefixIcon: const Icon(
-                                    Icons.meeting_room_outlined,
                                   ),
                                 ),
                               ),

@@ -4,16 +4,12 @@ import 'package:flutter/rendering.dart'
     show RenderAnimatedOpacity, RenderOpacity;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:newclass/app.dart';
 import 'package:newclass/core/models/course.dart';
 import 'package:newclass/core/models/schedule_data.dart';
 import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/core/widgets/widget_data.dart';
-import 'package:newclass/data/electricity_api.dart';
-import 'package:newclass/data/electricity_service.dart';
 import 'package:newclass/data/schedule_service.dart';
 import 'package:newclass/features/calendar/campus_calendar.dart';
 import 'package:newclass/features/campus/campus_map.dart';
@@ -143,26 +139,12 @@ Future<SettingsStore> _pumpApp(
   final store = SettingsStore(prefs, FakeCredentialStore());
   await store.load();
   if (configured) {
-    await store.saveSetup(
-      account: 'testuser',
-      password: 'secret',
-      roomNo: '2620',
-    );
+    await store.saveSetup(account: 'testuser', password: 'secret');
   }
   final widgets = WidgetPublisher(enabled: false);
-  final electricityApi = ElectricityApi(
-    client: MockClient((_) async => http.Response('unavailable', 500)),
-    baseUrl: 'https://example.test/epay/wxpage/wanxiao',
-  );
-  addTearDown(electricityApi.close);
   await tester.pumpWidget(
     NewClassApp(
       store: store,
-      electricityService: ElectricityService(
-        api: electricityApi,
-        store: store,
-        widgets: widgets,
-      ),
       scheduleService:
           createScheduleService?.call(store, widgets) ??
           ScheduleService(store: store, widgets: widgets),
@@ -188,10 +170,9 @@ void main() {
     }
 
     final fields = find.byType(TextField);
-    expect(fields, findsNWidgets(3));
+    expect(fields, findsNWidgets(2));
     await tester.enterText(fields.at(0), 'testuser');
     await tester.enterText(fields.at(1), 'secret');
-    await tester.enterText(fields.at(2), '2620');
     await tester.pump();
 
     await _tap(tester, find.text('开始使用'));
@@ -202,7 +183,7 @@ void main() {
       await _tap(tester, _mainTab(name));
       _expectMainSelected(tester, name);
     }
-    for (final name in ['overview', 'electricity', 'identity', 'pickup']) {
+    for (final name in ['overview', 'services', 'identity', 'pickup']) {
       expect(_campusTab(name), findsOneWidget);
     }
     await _tap(tester, _campusTab('pickup'));
@@ -218,11 +199,7 @@ void main() {
         await SharedPreferences.getInstance(),
         FakeCredentialStore(),
       );
-      await store.saveSetup(
-        account: 'testuser',
-        password: 'secret',
-        roomNo: '2620',
-      );
+      await store.saveSetup(account: 'testuser', password: 'secret');
       await store.saveScheduleCookies('session-a');
       final revision = store.revision;
       await tester.pumpWidget(
@@ -259,7 +236,6 @@ void main() {
       await _tap(tester, find.text('保存'));
       expect(store.account, 'student-b');
       expect(store.password, ' sample-b ');
-      expect(store.roomNo, '2620');
       expect(store.revision, revision + 1);
       expect(await store.readScheduleCookies(), isNull);
       expect(find.text('student-b'), findsOneWidget);
@@ -303,11 +279,7 @@ void main() {
       expect(find.textContaining('示例老师'), findsWidgets);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await store.saveSetup(
-        account: 'different-demo',
-        password: 'sample',
-        roomNo: '101',
-      );
+      await store.saveSetup(account: 'different-demo', password: 'sample');
       await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,

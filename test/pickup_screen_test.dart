@@ -89,11 +89,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '20261214000008');
-      await store.saveSetup(
-        account: 'fixture-b',
-        password: 'demo',
-        roomNo: '1234',
-      );
+      await store.saveSetup(account: 'fixture-b', password: 'demo');
       await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,

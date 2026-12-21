@@ -205,7 +205,7 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Text('仅统计下列缓存的文件或数据大小。清理不会删除登录凭据、课表、电量历史、作业附件、背景或其他个人数据。'),
+              const Text('仅统计下列缓存的文件或数据大小。清理不会删除登录凭据、课表、作业附件、背景或其他个人数据。'),
               const SizedBox(height: 12),
               if (_busy) const LinearProgressIndicator(),
               if (_usage.isNotEmpty) ..._items.map(_tile),

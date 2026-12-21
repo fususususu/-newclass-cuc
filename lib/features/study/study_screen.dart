@@ -16,9 +16,12 @@ import '../tasks/task_store.dart';
 import '../tasks/tasks.dart';
 
 class StudyScreen extends StatefulWidget {
-  const StudyScreen({super.key, this.now = DateTime.now});
+  const StudyScreen({super.key, this.now = DateTime.now, this.active = true});
 
   final DateTime Function() now;
+
+  /// 在主壳 IndexedStack 中隐藏时为 false：停掉分钟 tick，避免后台重建。
+  final bool active;
 
   @override
   State<StudyScreen> createState() => _StudyScreenState();
@@ -27,17 +30,34 @@ class StudyScreen extends StatefulWidget {
 class _StudyScreenState extends State<StudyScreen> {
   Timer? _tick;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void _syncTick() {
     _tick?.cancel();
-    if (ModalRoute.isCurrentOf(context) == true) {
+    _tick = null;
+    if (widget.active && ModalRoute.isCurrentOf(context) == true) {
       _tick = Timer.periodic(
         const Duration(minutes: 1),
         (_) => setState(() {}),
       );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTick();
+    if (ModalRoute.isCurrentOf(context) == true) {
       final tasks = TaskStore.of(context.watch<SettingsStore>());
       if (!tasks.ready) unawaited(tasks.ensureLoaded());
+    }
+  }
+
+  @override
+  void didUpdateWidget(StudyScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) {
+      _syncTick();
+      // 重新可见时立即刷新时间相关统计，不等下一个整分钟。
+      if (widget.active) setState(() {});
     }
   }
 
