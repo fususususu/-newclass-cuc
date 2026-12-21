@@ -72,12 +72,15 @@ android {
                 // Local builds without key.properties fall back to debug signing.
                 signingConfigs.getByName("debug")
             }
-            // 此前只声明了 proguardFiles 但没开 minify，规则一直未生效。
-            // ONNX 的 keep 规则已在 proguard-rules.pro；其余插件
-            // (workmanager/home_widget/secure_storage 等) 自带 consumer 规则，
-            // Manifest 入口组件由 R8 自动保留。
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // 2026-12-21 CI run 50725172390：首次开启 minify+shrinkResources
+            // 后 Build release APK 失败（Analyze/Test 均过）。R8 首次启用最常见
+            // 失败是插件引用可选/缺失类报 missing class，或 shrinkResources
+            // 与动态资源引用冲突；无日志正文无法定位到具体类。
+            // 先回退保证能打包（arm64-only 的体积收益保留，约省 20MB）；
+            // proguard-rules.pro 已补宽松 dontwarn/keep，日后拿到 R8 日志
+            // 再单独开启验证，不要与其它改动同批上线。
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
