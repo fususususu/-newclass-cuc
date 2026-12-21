@@ -235,7 +235,9 @@ class _CampusOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     final balance = context.select((SettingsStore store) => store.balance);
     final dormArea = context.select((SettingsStore store) => store.dormArea);
-    final dormBuilding = context.select((SettingsStore store) => store.dormBuilding);
+    final dormBuilding = context.select(
+      (SettingsStore store) => store.dormBuilding,
+    );
     final degree = balance?.displayDegree ?? '';
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -248,7 +250,8 @@ class _CampusOverview extends StatelessWidget {
         Card(
           clipBehavior: Clip.antiAlias,
           child: _CampusSummary(
-            title: '宿舍水电 · ${DormAreaText.electricityTitle(dormArea, dormBuilding)}',
+            title:
+                '宿舍水电 · ${DormAreaText.electricityTitle(dormArea, dormBuilding)}',
             icon: Icons.bolt_rounded,
             onTap: () => onSelected(CampusTab.electricity),
             details: [
@@ -282,30 +285,6 @@ class _CampusOverview extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
-              _CampusSummary(
-                accent: colors.secondary,
-                title: '空教室查询',
-                icon: Icons.meeting_room_outlined,
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => AlertDialog(
-                    title: const Text('空教室查询'),
-                    content: const Text(
-                      '协和教务系统的空教室查询页需要在校园网内实测确认后才能接入，'
-                      '暂未开放。需要找自习教室时，可先看课表里河西 A/B 教学楼的占用情况，'
-                      '或在微信「协和智慧教务」小程序里查看。',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('知道了'),
-                      ),
-                    ],
-                  ),
-                ),
-                details: const [Text('协和教务空教室页待校园网实测，暂未开放')],
-              ),
-              const Divider(height: 1, indent: 68, endIndent: 16),
               _CampusSummary(
                 accent: colors.tertiary,
                 title: '校园地图',

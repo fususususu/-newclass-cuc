@@ -69,9 +69,10 @@ void main() {
       DormAreaText.logisticsLines(SettingsStore.dormAreaRongyuan).join(),
       contains('福Star'),
     );
-    expect(
-      DormAreaText.logisticsLines(SettingsStore.dormAreaHexi).join(),
-      contains('协和智慧学工'),
-    );
+    final hexiLogistics = DormAreaText.logisticsLines(
+      SettingsStore.dormAreaHexi,
+    ).join();
+    expect(hexiLogistics, contains('协和'));
+    expect(hexiLogistics, isNot(contains('小程序')));
   });
 }

@@ -54,25 +54,16 @@ class _RecordsScreenState extends State<RecordsScreen> {
       if ((_isGrades ? _grades.isEmpty : _exams.isEmpty) && mounted) {
         _error =
             '没有查到${_isGrades ? '成绩' : '考试'}记录。'
-            '可能尚未公布，或教务页面结构与预期不同（待校园网实测），'
-            '可先在微信「协和学院智慧教务」小程序查看。';
+            '可能尚未公布，或教务页面结构与预期不同（待校园网实测）。';
       }
     } on ScheduleSessionExpiredException {
-      _error =
-          '教务登录已失效。请先连校园网同步一次课表刷新登录，'
-          '或在微信「协和学院智慧教务」小程序查看。';
+      _error = '教务登录已失效。请先连校园网同步一次课表刷新登录。';
     } on SchedulePausedException {
-      _error =
-          '教务系统暂时不可用，请稍后重试，'
-          '或在微信「协和学院智慧教务」小程序查看。';
+      _error = '教务系统暂时不可用，请稍后重试。';
     } on ScheduleException catch (error) {
-      _error =
-          '${error.message}。请确认已连接校园网（或校园 VPN），'
-          '或在微信「协和学院智慧教务」小程序查看。';
+      _error = '${error.message}。请确认已连接校园网（或校园 VPN）。';
     } catch (_) {
-      _error =
-          '查询失败，请确认已连接校园网（或校园 VPN）后重试，'
-          '或在微信「协和学院智慧教务」小程序查看。';
+      _error = '查询失败，请确认已连接校园网（或校园 VPN）后重试。';
     } finally {
       api?.close();
       if (mounted) setState(() => _loading = false);
