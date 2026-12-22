@@ -59,7 +59,13 @@ Future<T> withCacheLock<T>(
       return await write();
     } finally {
       if (acquired) {
-        await backgroundChannel.invokeMethod<void>('release');
+        // release 无界等待会让已完成的写入永不返回（保存课表
+        // 超时截图）；超时/失败直接放弃，锁靠原生侧过期自愈。
+        try {
+          await backgroundChannel
+              .invokeMethod<void>('release')
+              .timeout(const Duration(seconds: 2));
+        } catch (_) {}
       }
     }
   } finally {

@@ -1,3 +1,4 @@
+import 'dart:async' show TimeoutException;
 import 'dart:convert';
 import 'dart:math' show Random;
 
@@ -155,9 +156,32 @@ class SettingsStore extends ChangeNotifier {
 
   Future<T> _write<T>(Future<T> Function() action, {Duration? waitTimeout}) =>
       withCacheLock(() async {
-        await _prefs.reload();
+        // reload 挂起不能堵住写入本身：超时用现有缓存继续。
+        try {
+          await _prefs.reload().timeout(const Duration(seconds: 2));
+        } on TimeoutException {
+          // 用现有缓存继续写入。
+        }
         return action();
       }, waitTimeout: waitTimeout);
+
+  /// 非关键后置写入（备份/安全存储/小组件发布）：有界且失败
+  /// 不影响主课表保存，绝不让同步尾段挂死报「保存课表超时」。
+  static Future<void> _bounded(Future<Object?> task, int seconds) async {
+    try {
+      await task.timeout(Duration(seconds: seconds));
+    } catch (_) {}
+  }
+
+  /// 保存超时后校验：主缓存已写入本次课表就算成功。
+  bool hasSavedSchedule(ScheduleData value) {
+    if (identical(originalSchedule, value)) return true;
+    final cached = _readOriginal();
+    return cached != null &&
+        cached.semester == value.semester &&
+        cached.fetchedAt.isAtSameMomentAs(value.fetchedAt) &&
+        cached.courses.length == value.courses.length;
+  }
 
   static const _scheduleLease = 'refresh.schedule';
   static const _leaseLifetime = Duration(minutes: 5);
@@ -624,80 +648,127 @@ class SettingsStore extends ChangeNotifier {
     WidgetPublisher? publisher,
     RefreshLease? lease,
     ScheduleReviewRequired? confirmation,
-  }) => _write(() async {
-    if (!_current ||
-        (lease != null && !_owns(lease)) ||
-        (expectedRevision != null && expectedRevision != _revision)) {
-      throw StateError('教务账号或同步请求已更改');
-    }
-    final latest = _readOriginal();
-    if (confirmation != null &&
-        (revision != confirmation.revision ||
-            jsonEncode(latest?.toJson()) != confirmation._baseline ||
-            jsonEncode(value.toJson()) != confirmation._candidate)) {
-      throw StateError('课表已变化，请重新同步');
-    }
-    if (latest != null && latest.fetchedAt.isAfter(value.fetchedAt)) return;
-    if (confirmation == null &&
-        latest != null &&
-        ScheduleReviewRequired.needed(latest, value)) {
-      throw ScheduleReviewRequired._(latest, value, revision);
-    }
-    final changes = scheduleChanges(account.isEmpty ? null : latest, value);
-    if (cookies != null) {
-      await _credentials.saveScheduleCookies(cookies);
-      if (passwordRejected) await _prefs.remove(_rejectedRevision);
-    }
-    final switching = latest?.semester != value.semester;
-    if (switching && (latest != null || _localTerm != value.semester)) {
-      await _archiveCurrent();
-    }
-    _loadPreferences();
-    final returning = switching
-        ? scheduleArchives
-              .where((a) => a.semester == value.semester)
-              .firstOrNull
-        : null;
-    if (latest != null && latest.courses.isNotEmpty) {
-      await _prefs.setString(
-        scheduleBackupKey,
-        jsonEncode({...latest.toJson(), 'owner': _accountHash}),
-      );
-    }
-    await writeSchedule(_prefs, value, owner: _accountHash);
-    // 备份写最新一份（含首次保存）：此前只备份被覆盖的旧课表，
-    // 首次保存后主缓存一旦丢失无备份可恢复，首页一直「尚未同步」。
+  }) =>
+      // 保存走可抢占锁等待：队列被挂起的后台写入占住时 2 秒
+      // 跳过直接写，不再无界排队耗到「保存课表超时」。
+      _write(waitTimeout: const Duration(seconds: 2), () async {
+        if (!_current ||
+            (lease != null && !_owns(lease)) ||
+            (expectedRevision != null && expectedRevision != _revision)) {
+          throw StateError('教务账号或同步请求已更改');
+        }
+        final latest = _readOriginal();
+        if (confirmation != null &&
+            (revision != confirmation.revision ||
+                jsonEncode(latest?.toJson()) != confirmation._baseline ||
+                jsonEncode(value.toJson()) != confirmation._candidate)) {
+          throw StateError('课表已变化，请重新同步');
+        }
+        if (latest != null && latest.fetchedAt.isAfter(value.fetchedAt)) {
+          return;
+        }
+        if (confirmation == null &&
+            latest != null &&
+            ScheduleReviewRequired.needed(latest, value)) {
+          throw ScheduleReviewRequired._(latest, value, revision);
+        }
+        final changes = scheduleChanges(account.isEmpty ? null : latest, value);
+        final switching = latest?.semester != value.semester;
+        if (switching && (latest != null || _localTerm != value.semester)) {
+          await _bounded(_archiveCurrent(), 3);
+        }
+        _loadPreferences();
+        final returning = switching
+            ? scheduleArchives
+                  .where((a) => a.semester == value.semester)
+                  .firstOrNull
+            : null;
+        // 主缓存优先写入并立即生效：安全存储/备份/小组件发布
+        // 全部后置有界，任一挂起都不堵主保存。
+        await writeSchedule(_prefs, value, owner: _accountHash);
+        _undo.clear();
+        originalSchedule = value;
+        _mergeSchedule();
+        if (switching) _loadArchives();
+        notifyListeners();
+        await _bounded(
+          _saveScheduleExtras(
+            value,
+            cookies: cookies,
+            publisher: publisher,
+            returning: returning,
+            changes: changes,
+          ),
+          6,
+        );
+        notifyListeners();
+      });
+
+  /// 主缓存写入后的后置项：备份、安全存储、归档恢复、变更
+  /// 记录、小组件发布。整体与单项都有界，失败不回滚主课表。
+  Future<void> _saveScheduleExtras(
+    ScheduleData value, {
+    String? cookies,
+    WidgetPublisher? publisher,
+    ScheduleArchive? returning,
+    required List<ScheduleChange> changes,
+  }) async {
+    // 备份写最新一份（含首次保存）：主缓存丢失时自动恢复。
     if (value.courses.isNotEmpty) {
-      await _prefs.setString(
-        scheduleBackupKey,
-        jsonEncode({...value.toJson(), 'owner': _accountHash}),
+      await _bounded(
+        _prefs.setString(
+          scheduleBackupKey,
+          jsonEncode({...value.toJson(), 'owner': _accountHash}),
+        ),
+        3,
       );
     }
-    _undo.clear();
-    originalSchedule = value;
+    if (cookies != null) {
+      await _bounded(_credentials.saveScheduleCookies(cookies), 3);
+      if (passwordRejected) {
+        await _bounded(_prefs.remove(_rejectedRevision), 2);
+      }
+    }
     if (returning != null) {
-      await _prefs.setString(
-        semesterStartKey,
-        returning.semesterStart.toIso8601String(),
+      await _bounded(
+        _prefs.setString(
+          semesterStartKey,
+          returning.semesterStart.toIso8601String(),
+        ),
+        2,
       );
-      await _prefs.setString(semesterStartForKey, value.semester);
+      await _bounded(
+        _prefs.setString(semesterStartForKey, value.semester),
+        2,
+      );
       if (returning.edits.isEmpty) {
-        await _prefs.remove(scheduleEditsKey);
+        await _bounded(_prefs.remove(scheduleEditsKey), 2);
       } else {
-        await _prefs.setString(
-          scheduleEditsKey,
-          jsonEncode(returning.edits.toJson()),
+        await _bounded(
+          _prefs.setString(
+            scheduleEditsKey,
+            jsonEncode(returning.edits.toJson()),
+          ),
+          2,
         );
       }
       if (returning.changes.isEmpty) {
-        await _prefs.remove(scheduleChangesKey);
+        await _bounded(_prefs.remove(scheduleChangesKey), 2);
       } else {
-        await _prefs.setStringList(scheduleChangesKey, [
-          for (final batch in returning.changes) jsonEncode(batch.toJson()),
-        ]);
+        await _bounded(
+          _prefs.setStringList(scheduleChangesKey, [
+            for (final batch in returning.changes)
+              jsonEncode(batch.toJson()),
+          ]),
+          2,
+        );
       }
       final archives = _object(scheduleArchivesKey)..remove(value.semester);
-      await _prefs.setString(scheduleArchivesKey, jsonEncode(archives));
+      await _bounded(
+        _prefs.setString(scheduleArchivesKey, jsonEncode(archives)),
+        2,
+      );
+      _mergeSchedule();
     }
     _loadChanges();
     if (changes.isNotEmpty) {
@@ -705,22 +776,27 @@ class SettingsStore extends ChangeNotifier {
         ScheduleChangeBatch(value.fetchedAt, changes),
         ...changeHistory.take(ScheduleChangeBatch.historyLimit - 1),
       ];
-      await _prefs.setStringList(
-        scheduleChangesKey,
-        changeHistory.map((batch) => jsonEncode(batch.toJson())).toList(),
+      await _bounded(
+        _prefs.setStringList(
+          scheduleChangesKey,
+          changeHistory.map((batch) => jsonEncode(batch.toJson())).toList(),
+        ),
+        2,
       );
     }
-    _mergeSchedule();
-    if (switching) _loadArchives();
-    await _persistTerm();
+    await _bounded(_persistTerm(), 2);
     final target = publisher ?? widgets;
-    await target?.setError(false);
-    await target?.publishSchedule(
-      schedule: schedule,
-      semesterStart: semesterStart,
-    );
-    notifyListeners();
-  });
+    if (target != null) {
+      await _bounded(target.setError(false), 3);
+      await _bounded(
+        target.publishSchedule(
+          schedule: schedule,
+          semesterStart: semesterStart,
+        ),
+        5,
+      );
+    }
+  }
 
   Future<void> setSemesterStart(DateTime date) => _write(() async {
     await _prefs.setBool(semesterStartManualKey, true);

@@ -307,6 +307,21 @@ void main() {
     await stuck;
   });
 
+  test('saveSchedule skips a stuck cache lock and writes main cache', () async {
+    // 截图回归：已连上教务拉取课表，却报「保存课表超时」——
+    // 保存无界排队等锁。锁被占时保存必须抢占写入主缓存。
+    final gate = Completer<void>();
+    final stuck = withCacheLock(() => gate.future);
+    final data = _data(4);
+    await store
+        .saveSchedule(data, cookies: 'session')
+        .timeout(const Duration(seconds: 10));
+    expect(store.hasSavedSchedule(data), isTrue);
+    expect(prefs.getString(SettingsStore.scheduleKey), isNotNull);
+    gate.complete();
+    await stuck;
+  });
+
   test('manual cookie fetches coalesce and failed manual work never consumes the daily slot', () async {
     final api = _Portal(() async => throw const ScheduleMaintenanceException());
     final sync = service(api);

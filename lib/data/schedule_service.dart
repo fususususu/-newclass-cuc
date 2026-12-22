@@ -390,19 +390,25 @@ class ScheduleService {
   }) async {
     // 保存含安全存储写与小组件发布，设上限防同步尾段挂死；
     // 超时后底层写入可能仍完成，课表数据本身不会因此损坏。
-    await store
-        .saveSchedule(
-          data,
-          expectedRevision: lease.revision,
-          lease: lease,
-          confirmation: confirmation,
-          cookies: api.exportCookiesJson(),
-          publisher: widgets,
-        )
-        .timeout(
-          const Duration(seconds: 15),
-          onTimeout: () => throw const ScheduleException('保存课表超时，请重新打开课表确认'),
-        );
+    try {
+      await store
+          .saveSchedule(
+            data,
+            expectedRevision: lease.revision,
+            lease: lease,
+            confirmation: confirmation,
+            cookies: api.exportCookiesJson(),
+            publisher: widgets,
+          )
+          .timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      // 超时后校验主缓存：已写入本次课表就算同步成功，
+      // 不再让用户对着已更新的课表收到「保存超时」。
+      if (!store.hasSavedSchedule(data)) {
+        throw const ScheduleException('保存课表超时，请重新打开课表确认');
+      }
+      return;
+    }
     if (!identical(store.originalSchedule, data)) {
       throw const ScheduleException('已有更新课表，已保留当前课表');
     }
