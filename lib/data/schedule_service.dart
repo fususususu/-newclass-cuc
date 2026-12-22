@@ -60,23 +60,37 @@ class ScheduleService {
   Future<ScheduleData?>? _silent;
 
   Future<void> begin() async {
-    final gen = ++_beginGen;
     if (ScheduleWindow.paused(clock())) throw const SchedulePausedException();
     final revision = store.revision;
-    if (_lease != null) throw const ScheduleBusyException();
-    // 租约与安全存储读取都设上限，避免同步卡在「连接教务」之前无响应。
-    final lease = await store
-        .claimRefresh(expectedRevision: revision)
-        .timeout(
-          const Duration(seconds: 5),
-          onTimeout: () => throw const ScheduleBusyException(),
-        );
-    if (lease == null) throw const ScheduleBusyException();
+    // 手动同步强制接管：上一轮僵尸会话先清理，后台每日同步
+    // 立即取消，租约 force 抢占。busy 错误不得作为最终失败
+    // 甩给用户（截图：已用 26 秒后「课表正在同步，请稍后查看」）。
+    if (_lease != null) await end();
+    _dailyApi?.close();
+    final gen = ++_beginGen;
+    RefreshLease? lease;
+    for (var attempt = 0; attempt < 3 && lease == null; attempt++) {
+      try {
+        lease = await store
+            .claimRefresh(expectedRevision: revision, force: true)
+            .timeout(const Duration(seconds: 5));
+      } on TimeoutException {
+        // 跨引擎锁被残余流程短暂持有时重试，不直接报 busy。
+        if (attempt == 2) {
+          throw const ScheduleException('无法开始同步，请稍后重试');
+        }
+      }
+    }
+    if (lease == null) {
+      throw ScheduleException(
+        revision != store.revision ? '教务账号已更改' : '无法开始同步，请稍后重试',
+      );
+    }
     if (gen != _beginGen) {
       // 本次 begin 已被总超时放弃：立即释放刚拿到的租约，不留僵尸会话
       // 堵住后续同步（此前表现为再点同步静默失败/一直忙）。
       await store.releaseRefresh(lease);
-      throw const ScheduleBusyException();
+      throw const ScheduleException('同步会话已结束');
     }
     _lease = lease;
     // 课表同步优先级最高：后台预下载等任务让路。

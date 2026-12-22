@@ -166,6 +166,7 @@ class SettingsStore extends ChangeNotifier {
   Future<RefreshLease?> claimRefresh({
     required int expectedRevision,
     DateTime? dailyAt,
+    bool force = false,
   }) {
     return _write(() async {
       if (!_current || revision != expectedRevision) return null;
@@ -180,7 +181,12 @@ class SettingsStore extends ChangeNotifier {
       final now = DateTime.now().millisecondsSinceEpoch;
       final old = _object(_scheduleLease);
       final start = old['start'];
-      if (old['revision'] == revision &&
+      // 手动同步 force 抢占：后台每日同步被取消后仍可能占着租约
+      // 跑残余流程（验证码竞速等），僵尸租约最长堵 5 分钟，
+      // 不能让用户点同步只得到「课表正在同步」。被抢占方后续
+      // _owns 检查失败会自行放弃，release 也只删自己的 token。
+      if (!force &&
+          old['revision'] == revision &&
           start is int &&
           start <= now &&
           now - start < _leaseLifetime.inMilliseconds) {
@@ -227,7 +233,23 @@ class SettingsStore extends ChangeNotifier {
     return _hashValue;
   }
 
-  ScheduleData? _readOriginal() => readSchedule(_prefs, owner: _accountHash);
+  static const scheduleBackupKey = 'cache.schedule.backup';
+
+  ScheduleData? _readOriginal() {
+    final main = readSchedule(_prefs, owner: _accountHash);
+    if (main != null) return main;
+    // 主缓存缺失/损坏时用上一份成功课表兜底：失败同步绝不能
+    // 把已有课表变没（首页「尚未同步课表」）。owner 校验防串账号。
+    final raw = _prefs.getString(scheduleBackupKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final json = jsonDecode(raw);
+      if (json is Map && json['owner'] == _accountHash) {
+        return ScheduleData.fromJson(Map<String, dynamic>.from(json));
+      }
+    } catch (_) {}
+    return null;
+  }
 
   String? _termHashInput;
   String _termHashValue = '';
@@ -619,6 +641,12 @@ class SettingsStore extends ChangeNotifier {
               .where((a) => a.semester == value.semester)
               .firstOrNull
         : null;
+    if (latest != null && latest.courses.isNotEmpty) {
+      await _prefs.setString(
+        scheduleBackupKey,
+        jsonEncode({...latest.toJson(), 'owner': _accountHash}),
+      );
+    }
     await writeSchedule(_prefs, value, owner: _accountHash);
     _undo.clear();
     originalSchedule = value;
@@ -827,6 +855,7 @@ class SettingsStore extends ChangeNotifier {
     await widgets?.setError(false);
     await _publishSchedule();
     await _prefs.remove(scheduleKey);
+    await _prefs.remove(scheduleBackupKey);
     await _prefs.remove(scheduleAutoSyncAttemptKey);
   }
 

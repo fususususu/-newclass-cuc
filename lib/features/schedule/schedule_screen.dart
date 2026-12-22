@@ -358,20 +358,22 @@ class _ScheduleScreenState extends State<ScheduleScreen>
       _syncTicker = null;
       _syncCancel = null;
       _scheduleService.onProgress = null;
-      if (begun || _scheduleService.isBegun) {
-        // 收尾也设上限，保证同步状态一定能复位、租约一定释放，
-        // 不会因为保存/发布挂住而永久转圈。
-        try {
-          if (!succeeded && !cancelled && _store.revision == revision) {
-            await _scheduleService.reportFailure().timeout(
-              const Duration(seconds: 5),
-            );
-          }
-        } catch (_) {}
-        try {
-          await _scheduleService.end().timeout(const Duration(seconds: 5));
-        } catch (_) {}
-      }
+      // 收尾也设上限，保证同步状态一定能复位、租约一定释放，
+      // 不会因为保存/发布挂住而永久转圈。begin 失败时也 end，
+      // 清掉可能残留的僵尸会话，不堵下一次手动同步。
+      try {
+        if ((begun || _scheduleService.isBegun) &&
+            !succeeded &&
+            !cancelled &&
+            _store.revision == revision) {
+          await _scheduleService.reportFailure().timeout(
+            const Duration(seconds: 5),
+          );
+        }
+      } catch (_) {}
+      try {
+        await _scheduleService.end().timeout(const Duration(seconds: 5));
+      } catch (_) {}
       if (mounted) setState(() => _syncing = false);
     }
   }

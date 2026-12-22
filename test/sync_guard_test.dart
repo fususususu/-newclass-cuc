@@ -250,7 +250,9 @@ void main() {
       clock: () => _day,
       scheduleApi: () => api,
     );
-    await expectLater(sync.begin(), throwsA(isA<ScheduleBusyException>()));
+    // 手动同步强制接管：后台占租约时 begin 抢占成功，不再报 busy。
+    await sync.begin();
+    addTearDown(sync.end);
     expect(api.count, 1);
     await store.updatePassword('replacement');
     final other = await store.claimRefresh(expectedRevision: store.revision);
@@ -261,6 +263,29 @@ void main() {
     await store.releaseRefresh(other);
     expect(store.originalSchedule, isNull);
     expect(store.scheduleAutoSyncAttempt, isNull);
+  });
+
+  test('manual sync steals a zombie lease and keeps cached timetable', () async {
+    await store.saveSchedule(_data(4, offset: -2));
+    // 上一轮同步被杀后持久化租约未释放（5 分钟内仍有效）。
+    final zombie = await store.claimRefresh(expectedRevision: store.revision);
+    expect(zombie, isNotNull);
+    final api = _Portal(() async => _data(4));
+    final sync = service(api);
+    await sync.begin();
+    addTearDown(sync.end);
+    expect(await store.ownsRefresh(zombie!), isFalse);
+    expect(await sync.trySilentSync(), isNotNull);
+    expect(store.originalSchedule!.courses, hasLength(4));
+  });
+
+  test('lost main cache falls back to previous timetable backup', () async {
+    await store.saveSchedule(_data(4, offset: -2));
+    await store.saveSchedule(_data(5, offset: -1));
+    await prefs.remove(SettingsStore.scheduleKey);
+    final reloaded = await another();
+    expect(reloaded.originalSchedule!.courses, hasLength(4));
+    expect(reloaded.schedule, isNotNull);
   });
 
   test('manual cookie fetches coalesce and failed manual work never consumes the daily slot', () async {
