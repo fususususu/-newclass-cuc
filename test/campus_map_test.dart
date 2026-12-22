@@ -17,7 +17,7 @@ void main() {
   final viewer = find.byType(InteractiveViewer);
 
   test('图面标签位置在图内，名称和别名逐一可查', () {
-    expect(campusPlaces, hasLength(29));
+    expect(campusPlaces, hasLength(41));
     expect(
       campusPlaces.map((p) => (p.x, p.y)).toSet(),
       hasLength(campusPlaces.length),
@@ -30,20 +30,21 @@ void main() {
       }
     }
     expect(searchCampusPlaces('田径场'), hasLength(3));
-    expect(searchCampusPlaces('图书馆').map((p) => p.name), ['协和图书馆', '师大图书馆']);
-    expect(searchCampusPlaces('楼群'), hasLength(3));
+    expect(searchCampusPlaces('图书馆').map((p) => p.name), ['图书馆']);
+    expect(searchCampusPlaces('协和图书馆').single.name, '协和图书馆');
+    expect(searchCampusPlaces('餐厅'), hasLength(4));
     expect(searchCampusPlaces('榕苑').single.name, '榕苑');
   });
 
   test('带房间号只匹配完整的楼名或别名，不猜测未知教室', () {
-    expect(matchCampusRoom('河西A1-401')?.name, 'A楼群');
-    expect(matchCampusRoom('河西B3-302')?.name, 'B楼群');
+    expect(matchCampusRoom('河西A1-401')?.name, 'A、B楼');
+    expect(matchCampusRoom('河西B3-302')?.name, 'A、B楼');
     expect(matchCampusRoom('西区田径场')?.name, '西区田径场');
-    expect(matchCampusRoom('机房七')?.name, '协和教学区');
-    for (final room in ['', '教', 'A楼群/B楼群', 'IM201', '1316', '未知楼109']) {
+    expect(matchCampusRoom('机房七')?.name, '实验楼');
+    for (final room in ['', '教', 'A、B楼/C楼', 'IM201', '1316', '未知楼109']) {
       expect(matchCampusRoom(room), isNull, reason: room);
     }
-    expect(searchCampusPlaces('A楼群/B楼群').map((p) => p.name), ['A楼群', 'B楼群']);
+    expect(searchCampusPlaces('A、B楼/C楼').map((p) => p.name), ['A、B楼', 'C楼']);
     expect(searchCampusPlaces('1316').length, greaterThan(1));
     expect(searchCampusPlaces('IM201'), searchCampusPlaces('1316'));
     expect(searchCampusPlaces('未知楼109'), isEmpty);
@@ -55,7 +56,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: CampusMapPage()));
     await tester.enterText(find.byType(TextField), '河西A1');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('A楼群'));
+    await tester.tap(find.text('A、B楼'));
     await tester.pumpAndSettle();
     void checkMarker() {
       final rect = tester.getRect(viewer);
@@ -63,11 +64,11 @@ void main() {
         find.image(MemoryImage(campusMapImageBytes)),
       );
       expect(image.width, closeTo(rect.width * 4, .01));
-      final scale = image.width / 1080 < image.height / 1591
+      final scale = image.width / 1080 < image.height / 1527
           ? image.width / 1080
-          : image.height / 1591;
+          : image.height / 1527;
       final expected =
-          image.center + const Offset(190 - 540, 1175 - 795.5) * scale;
+          image.center + const Offset(237 - 540, 1153 - 763.5) * scale;
       expect(tester.getCenter(marker), offsetMoreOrLessEquals(expected));
       expect(rect.contains(expected), isTrue);
     }
@@ -114,14 +115,14 @@ void main() {
     expect(find.text('还没有收藏的地点'), findsOneWidget);
     await tester.tap(find.byTooltip('全部地点'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('收藏协和行政楼'));
+    await tester.tap(find.byTooltip('收藏A、B楼'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await open();
-    await tester.tap(find.text('协和行政楼'));
+    await tester.tap(find.text('A、B楼'));
     await tester.pumpAndSettle();
     expect(marker, findsOneWidget);
-    expect(find.byTooltip('取消收藏协和行政楼'), findsOneWidget);
+    expect(find.byTooltip('取消收藏A、B楼'), findsOneWidget);
     await store.updateAccount('second');
     await tester.pumpAndSettle();
     await open();
@@ -129,7 +130,7 @@ void main() {
     await store.updateAccount('first');
     await tester.pumpAndSettle();
     await open();
-    await tester.tap(find.byTooltip('取消收藏协和行政楼'));
+    await tester.tap(find.byTooltip('取消收藏A、B楼'));
     await tester.pumpAndSettle();
     expect(find.text('还没有收藏的地点'), findsOneWidget);
   });
@@ -175,13 +176,13 @@ void main() {
         await tester.tap(link);
         await tester.pumpAndSettle();
         if (room == '河西A1-401') {
-          expect(find.text('A楼群'), findsOneWidget);
+          expect(find.text('A、B楼'), findsOneWidget);
           expect(marker, findsOneWidget);
         } else if (room == '1316') {
           expect(marker, findsNothing);
-          expect(find.text('A楼群'), findsOneWidget);
-          expect(find.text('B楼群'), findsOneWidget);
-          await tester.tap(find.text('A楼群'));
+          expect(find.text('A、B楼'), findsOneWidget);
+          expect(find.text('C楼'), findsOneWidget);
+          await tester.tap(find.text('A、B楼'));
           await tester.pumpAndSettle();
           expect(marker, findsOneWidget);
         } else {

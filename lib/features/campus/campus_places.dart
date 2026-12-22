@@ -1,8 +1,9 @@
-// 底图为福建师范大学旗山校区平面图（1080x1591，见 campus_map_image.dart），
-// 协和学院教学区/生活区在左下。坐标按图上可见标签估读（左上角起像素），
-// 河西A/B 楼群在图上只标 A/B/C 楼群，教室映射为大致位置，待实测校准。
+// 底图为福建师范大学旗山校区手绘平面图（1080x1527，见 campus_map_image.dart），
+// 协和学院在左下（A、B楼/C楼/协和图书馆/星波湖/实验楼）。坐标按图上可见
+// 标签估读（左上角起像素）；河西A1/A3/B1/B3 具体栋位图上未标，暂映射
+// A、B楼，机房位置图上未标，暂映射实验楼，均待实测校准。
 const campusMapWidth = 1080.0;
-const campusMapHeight = 1591.0;
+const campusMapHeight = 1527.0;
 
 class CampusPlace {
   const CampusPlace(
@@ -21,42 +22,55 @@ class CampusPlace {
 }
 
 const campusPlaces = <CampusPlace>[
-  // 协和学院（左下教学区/生活区）
-  CampusPlace('协和行政楼', 268, 1175, ['行政楼']),
-  // TODO(待实测): 河西A1/A3 具体栋位图上未标，暂映射 A 楼群。
-  CampusPlace('A楼群', 190, 1175, ['河西A1', '河西A3', 'A楼']),
-  // TODO(待实测): 河西B1/B3 具体栋位图上未标，暂映射 B 楼群。
-  CampusPlace('B楼群', 128, 1190, ['河西B1', '河西B3', 'B楼']),
-  CampusPlace('C楼群', 78, 1250, ['C楼']),
-  CampusPlace('协和图书馆', 212, 1335),
-  CampusPlace('星波湖', 165, 1295),
-  CampusPlace('协和生活区', 255, 1470, ['协和宿舍']),
-  // TODO(待实测): 机房具体位置图上未标，暂映射协和教学区。
-  CampusPlace('协和教学区', 430, 1430, ['机房七', '机房']),
-  CampusPlace('实训中心', 575, 1255),
-  CampusPlace('星榕门', 435, 1085),
+  // 协和学院（左下）
+  // TODO(待实测): 河西A1/A3/B1/B3 具体栋位图上未标，暂映射 A、B楼。
+  CampusPlace('A、B楼', 237, 1153, ['河西A1', '河西A3', '河西B1', '河西B3', 'A楼', 'B楼']),
+  CampusPlace('C楼', 171, 1208),
+  CampusPlace('协和图书馆', 316, 1211),
+  // TODO(待实测): 机房具体位置图上未标，暂映射实验楼。
+  CampusPlace('实验楼', 382, 1194, ['机房七', '机房']),
+  CampusPlace('星波湖', 238, 1260),
+  CampusPlace('和熙园餐厅', 299, 1325),
+  CampusPlace('实训中心', 503, 1228),
+  CampusPlace('星榕门', 428, 1034, ['星楼门']),
   // 师大宿舍区
-  CampusPlace('榕苑', 360, 650, ['榕苑宿舍']),
-  CampusPlace('桂苑', 315, 480),
-  CampusPlace('桃苑', 320, 360),
-  CampusPlace('李苑', 565, 385),
-  CampusPlace('兰苑', 665, 1435),
-  // 师大主要地点
-  CampusPlace('西区田径场', 365, 760),
-  CampusPlace('东区田径场', 660, 700),
-  CampusPlace('南区田径场', 880, 1280),
-  CampusPlace('师大图书馆', 675, 830, ['聚览楼']),
-  CampusPlace('知明楼', 625, 915),
-  CampusPlace('宏达厅', 800, 915, ['教工餐厅']),
-  CampusPlace('室内体育场', 800, 1065, ['体育场']),
-  CampusPlace('学生之家', 640, 470, ['社团之家']),
-  CampusPlace('旗山接待中心', 475, 215, ['藤山酒店']),
+  CampusPlace('榕苑', 423, 658, ['榕苑宿舍']),
+  CampusPlace('桂苑', 422, 556),
+  CampusPlace('桃苑', 404, 382),
+  CampusPlace('李苑', 529, 417),
+  CampusPlace('兰苑', 673, 1252),
+  // 师大教学楼与主要地点
+  CampusPlace('理工楼', 499, 783),
+  CampusPlace('知明楼', 496, 918),
+  CampusPlace('笃行楼', 555, 875),
+  CampusPlace('立诚楼', 572, 999),
+  CampusPlace('人文楼', 700, 1048),
+  CampusPlace('音乐楼', 635, 1139),
+  CampusPlace('美术楼', 724, 1096),
+  CampusPlace('体育楼', 808, 983),
+  CampusPlace('致广楼', 627, 951),
+  CampusPlace('图书馆', 662, 854, ['师大图书馆']),
+  CampusPlace('行政楼', 748, 847),
+  CampusPlace('青春剧场', 762, 910),
+  CampusPlace('软件学院', 762, 1167),
+  CampusPlace('旅游学院', 777, 1203),
+  CampusPlace('传播学院', 775, 1232),
+  CampusPlace('文化街', 555, 515),
+  CampusPlace('星雨湖', 606, 1070),
+  // 餐厅
+  CampusPlace('嘉树园餐厅', 444, 487),
+  CampusPlace('花香园餐厅', 464, 721),
+  CampusPlace('随园餐厅', 644, 1211),
+  // 田径场
+  CampusPlace('西区田径场', 348, 782),
+  CampusPlace('东区田径场', 618, 661),
+  CampusPlace('南区田径场', 875, 1167),
   // 校门
-  CampusPlace('北门', 335, 235),
-  CampusPlace('小东门', 555, 260),
-  CampusPlace('西门', 300, 545),
-  CampusPlace('东门', 855, 955),
-  CampusPlace('南门', 770, 1385),
+  CampusPlace('北门', 397, 240),
+  CampusPlace('小东门', 545, 316),
+  CampusPlace('西门', 338, 608),
+  CampusPlace('东门', 829, 854),
+  CampusPlace('南门', 865, 1245),
 ];
 
 String _normalize(String text) => text
@@ -94,7 +108,7 @@ List<CampusPlace> searchCampusPlaces(String text) {
   // A room code alone doesn't identify a building on the map.
   if (_roomNumber.hasMatch(query)) {
     return campusPlaces
-        .where((p) => p.name.endsWith('楼群') || p.name.endsWith('教学区'))
+        .where((p) => p.name.endsWith('楼'))
         .toList();
   }
   return [
