@@ -8,6 +8,7 @@ import 'package:fast_gbk/fast_gbk.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../../data/foreground_network.dart';
 import 'notices.dart';
 
 /// 通知附件：后台附带下载 + App 内打开。
@@ -25,8 +26,8 @@ const noticeAttachmentMaxBytes = 20 * 1024 * 1024;
 const noticeAttachmentCacheMaxBytes = 200 * 1024 * 1024;
 
 /// 一次后台预下载最多抓正文的通知数 / 最多下载的附件数，节制流量。
-const noticePrefetchMaxNotices = 20;
-const noticePrefetchMaxFiles = 20;
+const noticePrefetchMaxNotices = 5;
+const noticePrefetchMaxFiles = 5;
 
 enum AttachmentKind { word, excel, ppt, pdf, text, image, archive, other }
 
@@ -128,6 +129,8 @@ class NoticeAttachmentStore {
   final http.Client? _clientOverride;
   Directory? _root;
   Map<String, dynamic>? _index;
+  bool _prefetching = false;
+  bool get isPrefetching => _prefetching;
 
   Future<Directory> _dir() async {
     if (_root != null) return _root!;
@@ -197,6 +200,7 @@ class NoticeAttachmentStore {
     AttachmentRef ref, {
     int maxBytes = noticeAttachmentMaxBytes,
     void Function(int received, int? total)? onProgress,
+    bool saveIndex = true,
   }) async {
     final existing = await cached(ref);
     if (existing != null) return existing;
@@ -244,7 +248,7 @@ class NoticeAttachmentStore {
         'size': received,
         'at': DateTime.now().toIso8601String(),
       };
-      await _saveIndex();
+      if (saveIndex) await _saveIndex();
       await _prune();
       return CachedAttachment(
         ref: ref,
@@ -314,29 +318,36 @@ class NoticeAttachmentStore {
   Future<int> prefetch(
     List<NoticeItem> notices, {
     Future<NoticeBody> Function(String url)? fetchBody,
+    bool Function()? cancelled,
   }) async {
-    await _loadIndex();
-    final processed = (_index!['processed'] as List).cast<String>().toSet();
-    final todo = [
-      for (final n in notices)
-        if (noticeKept(n.date) && !processed.contains(n.url)) n,
-    ].take(noticePrefetchMaxNotices).toList();
-    if (todo.isEmpty) return 0;
-    final fetch = fetchBody ?? fetchNoticeBody;
-    var downloaded = 0;
-    // 2 并行抓正文+下载，不抢前台带宽。
-    var cursor = 0;
-    Future<void> worker() async {
-      while (cursor < todo.length && downloaded < noticePrefetchMaxFiles) {
-        final notice = todo[cursor++];
+    // 单飞：重复触发直接返回，绝不并发多份预下载抢网络（回归根因）。
+    if (_prefetching) return 0;
+    _prefetching = true;
+    try {
+      await _loadIndex();
+      final processed = (_index!['processed'] as List).cast<String>().toSet();
+      final todo = [
+        for (final n in notices)
+          if (noticeKept(n.date) && !processed.contains(n.url)) n,
+      ].take(noticePrefetchMaxNotices).toList();
+      if (todo.isEmpty) return 0;
+      final fetch = fetchBody ?? fetchNoticeBody;
+      var downloaded = 0;
+      // 严格后台低优先级：单并行、每个请求前等课表同步等前台网络空闲。
+      for (final notice in todo) {
+        if (downloaded >= noticePrefetchMaxFiles) break;
+        if (!await ForegroundNetwork.waitIdle(cancelled: cancelled)) break;
         try {
           final body = await fetch(notice.url);
           for (final entry in body.attachments.entries) {
             if (downloaded >= noticePrefetchMaxFiles) break;
+            if (!await ForegroundNetwork.waitIdle(cancelled: cancelled)) {
+              break;
+            }
             final ref = AttachmentRef(name: entry.key, url: entry.value);
             if (await cached(ref) != null) continue;
             try {
-              await download(ref);
+              await download(ref, saveIndex: false);
               downloaded++;
             } catch (_) {
               // 单个附件失败（过大/网络）跳过，不影响其他。
@@ -344,19 +355,18 @@ class NoticeAttachmentStore {
           }
           processed.add(notice.url);
         } catch (_) {
-          // 正文抓取失败不记已处理，下次更新再试。
+          // 正文抓取失败不记已处理，下次再试。
         }
       }
+      final kept = processed.toList();
+      _index!['processed'] = kept.length > 500
+          ? kept.sublist(kept.length - 500)
+          : kept;
+      await _saveIndex();
+      return downloaded;
+    } finally {
+      _prefetching = false;
     }
-
-    await Future.wait([worker(), worker()]);
-    // 已处理记录封顶。
-    final kept = processed.toList();
-    _index!['processed'] = kept.length > 500
-        ? kept.sublist(kept.length - 500)
-        : kept;
-    await _saveIndex();
-    return downloaded;
   }
 }
 

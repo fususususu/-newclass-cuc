@@ -330,14 +330,14 @@ class _ScheduleScreenState extends State<ScheduleScreen>
       _snack(error.message);
     } on StateError {
       _snack('账号或课表已变化，请重新同步');
-    } catch (_) {
-      _snack('同步失败：教务在校园内网，请连校园网或 VPN 后重试；已同步课表可离线查看');
+    } catch (e) {
+      _snack('同步失败（$_syncStage）：$e。教务在校园内网，请连校园网后重试；已同步课表可离线查看');
     } finally {
       _syncTicker?.cancel();
       _syncTicker = null;
       _syncCancel = null;
       _scheduleService.onProgress = null;
-      if (begun) {
+      if (begun || _scheduleService.isBegun) {
         // 收尾也设上限，保证同步状态一定能复位、租约一定释放，
         // 不会因为保存/发布挂住而永久转圈。
         try {

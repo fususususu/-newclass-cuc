@@ -688,6 +688,24 @@ fetchAllNotices(
     finished = true;
     final cancelled = cancelToken?.isCancelled ?? false;
     // 只用已完成的栏目组装结果；未完成的来源记超时/取消，部分成功照常显示。
+    // 各来源解析并行，避免总超时后还逐个等 isolate（最坏 9×5 秒静默卡住）。
+    final parsedBySource = <String, List<NoticeItem>?>{};
+    await Future.wait([
+      for (final source in sources)
+        () async {
+          final pages = [
+            for (final o in outcomes[source.id]!)
+              if (o.html != null) (o.column, o.html!),
+          ];
+          if (pages.isEmpty) return;
+          try {
+            parsedBySource[source.id] =
+                await _parseSourceInIsolate(source, pages);
+          } catch (_) {
+            parsedBySource[source.id] = null;
+          }
+        }(),
+    ]);
     final results = <NoticeSourceResult>[];
     for (final source in sources) {
       final done = outcomes[source.id]!;
@@ -696,11 +714,11 @@ fetchAllNotices(
           if (o.html != null) (o.column, o.html!),
       ];
       if (pages.isNotEmpty) {
-        try {
-          final items = await _parseSourceInIsolate(source, pages);
+        final items = parsedBySource[source.id];
+        if (items != null) {
           results.add(NoticeSourceResult(source: source, items: items));
           continue;
-        } catch (_) {
+        } else {
           results.add(
             NoticeSourceResult(
               source: source,

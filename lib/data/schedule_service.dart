@@ -7,6 +7,7 @@ import '../core/storage/settings_store.dart';
 import '../core/schedule/sync_window.dart';
 import '../core/widgets/widget_data.dart';
 import 'captcha_ocr.dart';
+import 'foreground_network.dart';
 import 'schedule_api.dart';
 
 /// Exists only while callers are waiting on the same daily operation.
@@ -33,6 +34,11 @@ class ScheduleService {
 
   ScheduleApi? _api;
   RefreshLease? _lease;
+  bool _gateHeld = false;
+  int _beginGen = 0;
+
+  /// 是否持有同步会话（租约）；begin 超时后调用方据此强制收尾。
+  bool get isBegun => _lease != null;
 
   /// 同步阶段进度（连接竞速/已连上哪台/拉取中），转发给 UI 实时文案。
   void Function(String stage)? onProgress;
@@ -41,6 +47,7 @@ class ScheduleService {
   Future<ScheduleData?>? _silent;
 
   Future<void> begin() async {
+    final gen = ++_beginGen;
     if (ScheduleWindow.paused(clock())) throw const SchedulePausedException();
     final revision = store.revision;
     if (_lease != null) throw const ScheduleBusyException();
@@ -52,7 +59,16 @@ class ScheduleService {
           onTimeout: () => throw const ScheduleBusyException(),
         );
     if (lease == null) throw const ScheduleBusyException();
+    if (gen != _beginGen) {
+      // 本次 begin 已被总超时放弃：立即释放刚拿到的租约，不留僵尸会话
+      // 堵住后续同步（此前表现为再点同步静默失败/一直忙）。
+      await store.releaseRefresh(lease);
+      throw const ScheduleBusyException();
+    }
     _lease = lease;
+    // 课表同步优先级最高：后台预下载等任务让路。
+    ForegroundNetwork.begin();
+    _gateHeld = true;
     try {
       String? raw;
       try {
@@ -272,6 +288,11 @@ class ScheduleService {
   }
 
   Future<void> end() async {
+    _beginGen++; // 让仍在途的 begin 完成后自清理
+    if (_gateHeld) {
+      _gateHeld = false;
+      ForegroundNetwork.end();
+    }
     final lease = _lease;
     _lease = null;
     _silent = null;

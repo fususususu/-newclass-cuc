@@ -52,6 +52,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
   static const _kLastSource = 'notices.last_source';
   static const _kSubscribed = 'notices.subscribed';
   static const _kRead = 'notices.read_ids';
+  static const _kPrefetch = 'notices.prefetch_attachments';
   static const _allId = 'all';
 
   SharedPreferences? _prefs;
@@ -71,11 +72,14 @@ class _NoticesScreenState extends State<NoticesScreen> {
   int _totalColumns = 0;
   int _elapsedSec = 0;
   Timer? _elapsedTimer;
+  Timer? _prefetchTimer;
+  bool _prefetchEnabled = false; // 默认关：保稳定，附件点击时下载。
 
   @override
   void dispose() {
     _cancelToken?.cancel();
     _elapsedTimer?.cancel();
+    _prefetchTimer?.cancel();
     super.dispose();
   }
 
@@ -94,8 +98,19 @@ class _NoticesScreenState extends State<NoticesScreen> {
       _subscribed = (prefs.getStringList(_kSubscribed) ?? ['jw']).toSet();
       if (_subscribed.isEmpty) _subscribed = {'jw'};
       _read = (prefs.getStringList(_kRead) ?? []).toSet();
+      _prefetchEnabled = prefs.getBool(_kPrefetch) ?? false;
     });
-    await _load();
+    await _showCache();
+    final cachedAt = _cachedAt;
+    final fresh =
+        cachedAt != null &&
+        DateTime.now().difference(cachedAt) < const Duration(minutes: 30);
+    if (fresh) {
+      // 缓存还新：进页面不自动抓取，避免每次进来都卡/抢网络。
+      if (mounted) setState(() => _loading = false);
+    } else {
+      await _load();
+    }
   }
 
   List<NoticeSource> get _activeSources => _selected == _allId
@@ -125,7 +140,11 @@ class _NoticesScreenState extends State<NoticesScreen> {
       }
       return;
     }
-    final decoded = await Isolate.run(() => _decodeNoticeCache(raws));
+    final decoded = await Isolate.run(() => _decodeNoticeCache(raws))
+        .timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => (items: <NoticeItem>[], latest: null),
+        );
     // 期间已切来源/已拿到网络数据则丢弃过期缓存结果。
     if (!mounted || token != _cacheToken) return;
     setState(() {
@@ -138,6 +157,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
   /// 全程 60 秒总超时、可取消；无论成功/失败/超时/取消，
   /// _loading 都在 finally 复位，不会永远「更新中」。
   Future<({int added, bool cancelled, bool timedOut})> _load() async {
+    _prefetchTimer?.cancel();
     _cancelToken?.cancel();
     final gen = ++_loadGen;
     final token = NoticeCancelToken();
@@ -216,18 +236,28 @@ class _NoticesScreenState extends State<NoticesScreen> {
             (b.date ?? DateTime(2000)).compareTo(a.date ?? DateTime(2000)),
       );
       final added = result.items.where((e) => !before.contains(e.id)).length;
-      // 后台附带下载附件（12 月通知、限额、已下载跳过），不阻塞前台。
-      if (display.isNotEmpty) {
-        unawaited(noticeAttachmentStore.prefetch(display).catchError((_) => 0));
-      }
       final allFailed = result.failures == sources.length;
+      // 附件预下载默认关（曾拖死更新与同步）；开启后也等更新完全结束
+      // 延迟 20 秒、单飞低优先级执行，新一轮更新/离开页面即取消。
+      _prefetchTimer?.cancel();
+      if (_prefetchEnabled && !allFailed && display.isNotEmpty) {
+        final snapshot = List<NoticeItem>.of(display);
+        _prefetchTimer = Timer(const Duration(seconds: 20), () {
+          unawaited(
+            noticeAttachmentStore
+                .prefetch(snapshot, cancelled: () => !mounted || _loading)
+                .catchError((_) => 0),
+          );
+        });
+      }
       setState(() {
         // 结果为空不清空已有列表（种子/缓存），避免越更新越空白。
         if (display.isNotEmpty) _items = display;
         _diag =
             '诊断：栏目 ${result.doneColumns}/${result.totalColumns} 完成 · '
             '解析 ${result.items.length} 条 · 显示 ${display.length} 条 · '
-            '失败来源 ${result.failures} 个';
+            '失败来源 ${result.failures} 个'
+            '${result.errorSummary == null ? '' : ' · ${result.errorSummary}'}';
         if (!allFailed) _cachedAt = DateTime.now();
         _error = result.cancelled
             ? '已取消更新，显示已有通知'
@@ -261,7 +291,12 @@ class _NoticesScreenState extends State<NoticesScreen> {
   }
 
   Future<void> _updateNow() async {
-    if (_loading) return;
+    if (_loading) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('正在更新中，请等本轮结束或点取消')),
+      );
+      return;
+    }
     final result = await _load();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -349,10 +384,28 @@ class _NoticesScreenState extends State<NoticesScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('附件缓存'),
-        content: Text(
-          '已下载附件共 ${formatBytes(total)}。更新通知时会自动后台下载'
-          '12 月通知的附件（单个不超过 20 MB），点击即可在 App 内打开'
-          'Word/Excel/PPT。',
+        content: StatefulBuilder(
+          builder: (context, setDialogState) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '已下载附件共 ${formatBytes(total)}。附件点击时下载并在 '
+                'App 内打开 Word/Excel/PPT（单个不超过 20 MB）。',
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('后台预下载附件'),
+                subtitle: const Text('默认关。开启后更新通知结束 20 秒后低优先级下载，可能占网络'),
+                value: _prefetchEnabled,
+                onChanged: (v) async {
+                  setDialogState(() => _prefetchEnabled = v);
+                  await _prefs?.setBool(_kPrefetch, v);
+                  if (!v) _prefetchTimer?.cancel();
+                },
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -834,8 +887,11 @@ class _AttachmentTileState extends State<_AttachmentTile> {
       final cached = await noticeAttachmentStore.download(
         widget.attachment,
         onProgress: (received, total) {
-          if (mounted && total != null && total > 0) {
-            setState(() => _progress = received / total);
+          if (!mounted || total == null || total <= 0) return;
+          final next = received / total;
+          // 只在百分比变化时重建，避免下载流每块都刷界面。
+          if (_progress == null || (next * 100).round() != (_progress! * 100).round()) {
+            setState(() => _progress = next);
           }
         },
       );

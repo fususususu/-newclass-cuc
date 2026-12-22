@@ -5,6 +5,9 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'dart:async';
+
+import 'package:newclass/data/foreground_network.dart';
 import 'package:newclass/features/notices/notice_attachments.dart';
 import 'package:newclass/features/notices/notices.dart';
 
@@ -168,6 +171,49 @@ void main() {
       // 再次预下载：已处理跳过，不重复抓正文/下载。
       expect(await store.prefetch(notices, fetchBody: fetchBody), 0);
       expect(bodyFetches, 1);
+    });
+
+    test('预下载单飞且课表同步时让路', () async {
+      var bodyFetches = 0;
+      final gate = Completer<void>();
+      final client = MockClient(
+        (request) async => http.Response.bytes([9, 9], 200),
+      );
+      final store = NoticeAttachmentStore(root: tmp, client: client);
+      final notices = [
+        NoticeItem(
+          sourceId: 'jw',
+          title: '12月通知',
+          url: 'https://x/n9',
+          date: DateTime(2026, 12, 16),
+        ),
+      ];
+      Future<NoticeBody> fetchBody(String url) async {
+        bodyFetches++;
+        await gate.future;
+        return const NoticeBody(
+          paragraphs: [],
+          images: [],
+          attachments: {'a.docx': 'https://x/a.docx'},
+        );
+      }
+
+      ForegroundNetwork.begin();
+      try {
+        final first = store.prefetch(notices, fetchBody: fetchBody);
+        // 同步进行中预下载不发请求；并发第二次触发直接返回 0。
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(bodyFetches, 0, reason: '课表同步时预下载应让路');
+        expect(await store.prefetch(notices, fetchBody: fetchBody), 0);
+        ForegroundNetwork.end();
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        expect(bodyFetches, 1);
+        gate.complete();
+        expect(await first, 1);
+      } finally {
+        if (ForegroundNetwork.isBusy) ForegroundNetwork.end();
+        if (!gate.isCompleted) gate.complete();
+      }
     });
   });
 }
