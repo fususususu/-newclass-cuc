@@ -153,10 +153,11 @@ class SettingsStore extends ChangeNotifier {
     return week;
   }
 
-  Future<T> _write<T>(Future<T> Function() action) => withCacheLock(() async {
-    await _prefs.reload();
-    return action();
-  });
+  Future<T> _write<T>(Future<T> Function() action, {Duration? waitTimeout}) =>
+      withCacheLock(() async {
+        await _prefs.reload();
+        return action();
+      }, waitTimeout: waitTimeout);
 
   static const _scheduleLease = 'refresh.schedule';
   static const _leaseLifetime = Duration(minutes: 5);
@@ -168,7 +169,9 @@ class SettingsStore extends ChangeNotifier {
     DateTime? dailyAt,
     bool force = false,
   }) {
-    return _write(() async {
+    // 租约 claim 不得在锁上久等：手动 force 2 秒、后台 5 秒，
+    // 超时跳过锁直接写（本地队列/跨引擎锁都可抢占）。
+    return _write(waitTimeout: Duration(seconds: force ? 2 : 5), () async {
       if (!_current || revision != expectedRevision) return null;
       if (dailyAt != null &&
           !scheduleAutoSyncDue(
@@ -208,11 +211,14 @@ class SettingsStore extends ChangeNotifier {
       _prefs.get(lease.key) == lease.token;
 
   Future<bool> ownsRefresh(RefreshLease lease) =>
-      _write(() async => _owns(lease));
+      _write(waitTimeout: const Duration(seconds: 2), () async => _owns(lease));
 
-  Future<void> releaseRefresh(RefreshLease lease) => _write(() async {
-    if (_prefs.get(lease.key) == lease.token) await _prefs.remove(lease.key);
-  });
+  Future<void> releaseRefresh(RefreshLease lease) =>
+      _write(waitTimeout: const Duration(seconds: 2), () async {
+        if (_prefs.get(lease.key) == lease.token) {
+          await _prefs.remove(lease.key);
+        }
+      });
 
   Future<void> reportRefreshError(
     RefreshLease lease,
@@ -561,6 +567,17 @@ class SettingsStore extends ChangeNotifier {
     _revision = _prefs.getInt(_identityRevision) ?? 0;
     _undo.clear();
     _reloadSchedule();
+    // 备份自愈：主缓存还在但备份缺失（旧版本保存的课表）时补写，
+    // 之后主缓存丢失也能恢复，不会变「尚未同步课表」。
+    final current = originalSchedule;
+    if (current != null &&
+        current.courses.isNotEmpty &&
+        (_prefs.getString(scheduleBackupKey) ?? '').isEmpty) {
+      await _prefs.setString(
+        scheduleBackupKey,
+        jsonEncode({...current.toJson(), 'owner': _accountHash}),
+      );
+    }
     if (schedule != null && readSemesterStart(_prefs) != semesterStart) {
       await _persistTerm();
     }
@@ -648,6 +665,14 @@ class SettingsStore extends ChangeNotifier {
       );
     }
     await writeSchedule(_prefs, value, owner: _accountHash);
+    // 备份写最新一份（含首次保存）：此前只备份被覆盖的旧课表，
+    // 首次保存后主缓存一旦丢失无备份可恢复，首页一直「尚未同步」。
+    if (value.courses.isNotEmpty) {
+      await _prefs.setString(
+        scheduleBackupKey,
+        jsonEncode({...value.toJson(), 'owner': _accountHash}),
+      );
+    }
     _undo.clear();
     originalSchedule = value;
     if (returning != null) {
@@ -826,7 +851,7 @@ class SettingsStore extends ChangeNotifier {
 
   Future<String?> readScheduleCookies() {
     final owner = revision;
-    return _write(() async {
+    return _write(waitTimeout: const Duration(seconds: 1), () async {
       if (!_current || owner != revision) return null;
       return _credentials.readScheduleCookies();
     });

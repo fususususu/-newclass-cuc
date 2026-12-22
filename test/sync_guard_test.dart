@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:campus_bridge/campus_bridge.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:newclass/core/background/background_diagnostics.dart';
 import 'package:newclass/core/background/background_tasks_io.dart';
@@ -265,27 +266,45 @@ void main() {
     expect(store.scheduleAutoSyncAttempt, isNull);
   });
 
-  test('manual sync steals a zombie lease and keeps cached timetable', () async {
-    await store.saveSchedule(_data(4, offset: -2));
-    // 上一轮同步被杀后持久化租约未释放（5 分钟内仍有效）。
-    final zombie = await store.claimRefresh(expectedRevision: store.revision);
-    expect(zombie, isNotNull);
-    final api = _Portal(() async => _data(4));
-    final sync = service(api);
-    await sync.begin();
-    addTearDown(sync.end);
-    expect(await store.ownsRefresh(zombie!), isFalse);
-    expect(await sync.trySilentSync(), isNotNull);
-    expect(store.originalSchedule!.courses, hasLength(4));
-  });
+  test(
+    'manual sync steals a zombie lease and keeps cached timetable',
+    () async {
+      await store.saveSchedule(_data(4, offset: -2));
+      // 上一轮同步被杀后持久化租约未释放（5 分钟内仍有效）。
+      final zombie = await store.claimRefresh(expectedRevision: store.revision);
+      expect(zombie, isNotNull);
+      final api = _Portal(() async => _data(4));
+      final sync = service(api);
+      await sync.begin();
+      addTearDown(sync.end);
+      expect(await store.ownsRefresh(zombie!), isFalse);
+      expect(await sync.trySilentSync(), isNotNull);
+      expect(store.originalSchedule!.courses, hasLength(4));
+    },
+  );
 
-  test('lost main cache falls back to previous timetable backup', () async {
+  test('lost main cache falls back to latest timetable backup', () async {
     await store.saveSchedule(_data(4, offset: -2));
     await store.saveSchedule(_data(5, offset: -1));
     await prefs.remove(SettingsStore.scheduleKey);
     final reloaded = await another();
-    expect(reloaded.originalSchedule!.courses, hasLength(4));
+    expect(reloaded.originalSchedule!.courses, hasLength(5));
     expect(reloaded.schedule, isNotNull);
+  });
+
+  test('first save writes backup and begin skips a stuck cache lock', () async {
+    await store.saveSchedule(_data(4, offset: -2));
+    expect(prefs.getString(SettingsStore.scheduleBackupKey), isNotNull);
+    // 模拟锁被挂起的后台写入占住：手动 begin 必须秒级接管，
+    // 不能在锁/租约上耗几十秒（截图：已用 35 秒无法开始同步）。
+    final gate = Completer<void>();
+    final stuck = withCacheLock(() => gate.future);
+    final sync = service(_Portal(() async => _data(4)));
+    await sync.begin().timeout(const Duration(seconds: 10));
+    expect(sync.isBegun, isTrue);
+    await sync.end();
+    gate.complete();
+    await stuck;
   });
 
   test('manual cookie fetches coalesce and failed manual work never consumes the daily slot', () async {

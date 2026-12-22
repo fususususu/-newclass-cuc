@@ -68,22 +68,20 @@ class ScheduleService {
     if (_lease != null) await end();
     _dailyApi?.close();
     final gen = ++_beginGen;
-    RefreshLease? lease;
-    for (var attempt = 0; attempt < 3 && lease == null; attempt++) {
-      try {
-        lease = await store
-            .claimRefresh(expectedRevision: revision, force: true)
-            .timeout(const Duration(seconds: 5));
-      } on TimeoutException {
-        // 跨引擎锁被残余流程短暂持有时重试，不直接报 busy。
-        if (attempt == 2) {
-          throw const ScheduleException('无法开始同步，请稍后重试');
-        }
-      }
+    // 单次 claim、锁等待可抢占（store 内 2 秒跳过锁）：此前
+    // 3 次 × 5 秒超时重试且每次排队的 claim 后续还会执行写
+    // 僵尸租约，叠加等后台 20 秒正好耗 35 秒才报无法开始。
+    final RefreshLease? lease;
+    try {
+      lease = await store
+          .claimRefresh(expectedRevision: revision, force: true)
+          .timeout(const Duration(seconds: 4));
+    } on TimeoutException {
+      throw const ScheduleException('无法开始同步：本地锁等待超时（后台任务未释放）');
     }
     if (lease == null) {
       throw ScheduleException(
-        revision != store.revision ? '教务账号已更改' : '无法开始同步，请稍后重试',
+        revision != store.revision ? '教务账号已更改' : '无法开始同步：租约写入失败，请重试',
       );
     }
     if (gen != _beginGen) {
@@ -146,17 +144,15 @@ class ScheduleService {
     final revision = store.revision;
     final run = _daily[revision];
     if (run == null) return false;
-    // 连接阶段硬上限：后台每日同步最坏可跑近两分钟，手动同步无限
-    // 等待它会冻结在「连接教务」文案。等 15 秒未结束就接管：
-    // 关闭后台 api 立即结束其竞速、释放租约，手动流程新鲜重试。
+    // 手动同步开始阶段必须秒级进入连接：等后台最多 4 秒，
+    // 未结束立即关闭其 api 接管，不再等它收尾（此前等
+    // 15+5 秒，叠加 claim 超时耗 35 秒才失败）。
     bool saved;
     try {
-      saved = await run.result.timeout(const Duration(seconds: 15));
+      saved = await run.result.timeout(const Duration(seconds: 4));
     } on TimeoutException {
       _dailyApi?.close();
-      try {
-        await run.result.timeout(const Duration(seconds: 5));
-      } catch (_) {}
+      unawaited(run.result.catchError((_) => false));
       return false;
     }
     if (revision != store.revision) throw const ScheduleException('教务账号已更改');
