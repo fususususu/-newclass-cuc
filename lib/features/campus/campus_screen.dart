@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/ui/app_ui.dart';
 import '../services/xiehe_services.dart';
+import 'campus_map.dart';
 
 enum CampusTab {
   overview('总览'),
@@ -201,20 +202,12 @@ class _CampusOverview extends StatelessWidget {
                 accent: colors.tertiary,
                 title: '校园地图',
                 icon: Icons.map_outlined,
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => AlertDialog(
-                    title: const Text('校园地图'),
-                    content: const Text('协和校园地图待制作，教学楼位置确认后上线。'),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('知道了'),
-                      ),
-                    ],
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CampusMapPage(),
                   ),
                 ),
-                details: const [Text('协和校园地图待制作')],
+                details: const [Text('旗山校区平面图，含协和教学区')],
               ),
             ],
           ),

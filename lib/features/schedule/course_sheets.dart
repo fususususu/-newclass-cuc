@@ -296,7 +296,7 @@ class _CourseDetails extends StatelessWidget {
                           style: Theme.of(context).textTheme.titleSmall,
                         ),
                       ),
-                      // 协和地图地点未标注前隐藏地图入口。
+                      // 教室跳转校园地图定位。
                       if (label == '教室' &&
                           campusPlaces.isNotEmpty &&
                           value.trim().isNotEmpty &&

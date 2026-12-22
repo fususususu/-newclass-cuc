@@ -8,6 +8,7 @@ import '../../theme/appearance.dart';
 import '../backup/backup.dart';
 import '../calendar/calendar_data.dart';
 import '../calendar/campus_calendar.dart';
+import '../campus/campus_map.dart';
 import '../friends/friends.dart';
 import '../report/semester_report.dart';
 import '../schedule/cat_profile.dart';
@@ -61,8 +62,13 @@ final _shortcuts = <SearchEntry<Widget>>[
   ),
   SearchEntry(SearchGroup.campus, '学期回顾', '生成学期报告', const SemesterReportPage()),
   SearchEntry(SearchGroup.campus, '课表变动', '近期教务变更', const ChangesPage(), '调课'),
-  // TODO(待实测): 协和校园地图未制作，入口隐藏。
-  // SearchEntry(SearchGroup.campus, '校园地图', '离线查看，双指缩放', const CampusMapPage()),
+  SearchEntry(
+    SearchGroup.campus,
+    '校园地图',
+    '旗山校区平面图，离线查看，双指缩放',
+    const CampusMapPage(),
+    '地图 榕苑 协和',
+  ),
   SearchEntry(
     SearchGroup.settings,
     '自定义今日主页',

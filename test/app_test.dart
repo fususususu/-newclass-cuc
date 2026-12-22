@@ -12,6 +12,7 @@ import 'package:newclass/core/widgets/widget_data.dart';
 import 'package:newclass/data/schedule_service.dart';
 import 'package:newclass/features/calendar/campus_calendar.dart';
 import 'package:newclass/features/campus/campus_map.dart';
+import 'package:newclass/features/campus/campus_map_image.dart';
 import 'package:newclass/features/campus/campus_screen.dart';
 import 'package:newclass/features/friends/friends.dart';
 import 'package:newclass/features/report/semester_report.dart';
@@ -319,7 +320,7 @@ void main() {
     await _tap(tester, _mainTab('campus'));
     final entry = find.text('校园地图');
 
-    const asset = AssetImage('assets/campus_map.webp');
+    final asset = MemoryImage(campusMapImageBytes);
     await tester.runAsync(() => precacheImage(asset, tester.element(entry)));
     await _tap(tester, entry);
     final viewer = find.byType(InteractiveViewer);

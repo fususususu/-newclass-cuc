@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/storage/settings_store.dart';
+import 'campus_map_image.dart';
 import 'campus_places.dart';
 
 class CampusMapPage extends StatelessWidget {
@@ -296,7 +297,7 @@ class _MapViewState extends State<_MapView> {
         transformationController: _transform,
         minScale: 1,
         maxScale: 6,
-        child: Image.asset('assets/campus_map.webp', fit: BoxFit.contain),
+        child: Image.memory(campusMapImageBytes, fit: BoxFit.contain),
       ),
       if (_anchor case final point?)
         ValueListenableBuilder(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:newclass/core/models/course.dart';
 import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/features/campus/campus_map.dart';
+import 'package:newclass/features/campus/campus_map_image.dart';
 import 'package:newclass/features/campus/campus_places.dart';
 import 'package:newclass/features/schedule/schedule_screen.dart';
 import 'package:provider/provider.dart';
@@ -16,7 +17,7 @@ void main() {
   final viewer = find.byType(InteractiveViewer);
 
   test('图面标签位置在图内，名称和别名逐一可查', () {
-    expect(campusPlaces, hasLength(25));
+    expect(campusPlaces, hasLength(29));
     expect(
       campusPlaces.map((p) => (p.x, p.y)).toSet(),
       hasLength(campusPlaces.length),
@@ -28,21 +29,21 @@ void main() {
         expect(searchCampusPlaces(term), [place], reason: term);
       }
     }
-    expect(searchCampusPlaces('食堂').map((p) => p.name), ['一食堂', '二食堂']);
-    expect(searchCampusPlaces('教学楼'), hasLength(4));
-    expect(searchCampusPlaces('宿舍'), hasLength(8));
-    expect(searchCampusPlaces('第 ２ 教学楼').single.name, '二教');
+    expect(searchCampusPlaces('田径场'), hasLength(3));
+    expect(searchCampusPlaces('图书馆').map((p) => p.name), ['协和图书馆', '师大图书馆']);
+    expect(searchCampusPlaces('楼群'), hasLength(3));
+    expect(searchCampusPlaces('榕苑').single.name, '榕苑');
   });
 
   test('带房间号只匹配完整的楼名或别名，不猜测未知教室', () {
-    expect(matchCampusRoom(' 敏行楼 Ｂ１０１ ')?.name, '敏行楼');
-    expect(matchCampusRoom('笃行楼224')?.name, '笃行楼');
-    expect(matchCampusRoom('3教-301室')?.name, '三教');
-    expect(matchCampusRoom('第 4 教学楼 201')?.name, '四教');
-    for (final room in ['', '教', '一教/二教', 'IM201', '1316', '未知楼109', '十一教']) {
+    expect(matchCampusRoom('河西A1-401')?.name, 'A楼群');
+    expect(matchCampusRoom('河西B3-302')?.name, 'B楼群');
+    expect(matchCampusRoom('西区田径场')?.name, '西区田径场');
+    expect(matchCampusRoom('机房七')?.name, '协和教学区');
+    for (final room in ['', '教', 'A楼群/B楼群', 'IM201', '1316', '未知楼109']) {
       expect(matchCampusRoom(room), isNull, reason: room);
     }
-    expect(searchCampusPlaces('一教/二教').map((p) => p.name), ['一教', '二教']);
+    expect(searchCampusPlaces('A楼群/B楼群').map((p) => p.name), ['A楼群', 'B楼群']);
     expect(searchCampusPlaces('1316').length, greaterThan(1));
     expect(searchCampusPlaces('IM201'), searchCampusPlaces('1316'));
     expect(searchCampusPlaces('未知楼109'), isEmpty);
@@ -52,21 +53,21 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: CampusMapPage()));
-    await tester.enterText(find.byType(TextField), '2号教学楼');
+    await tester.enterText(find.byType(TextField), '河西A1');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('二教'));
+    await tester.tap(find.text('A楼群'));
     await tester.pumpAndSettle();
     void checkMarker() {
       final rect = tester.getRect(viewer);
       final image = tester.getRect(
-        find.image(const AssetImage('assets/campus_map.webp')),
+        find.image(MemoryImage(campusMapImageBytes)),
       );
       expect(image.width, closeTo(rect.width * 4, .01));
-      final scale = image.width / 1280 < image.height / 937
-          ? image.width / 1280
-          : image.height / 937;
+      final scale = image.width / 1080 < image.height / 1591
+          ? image.width / 1080
+          : image.height / 1591;
       final expected =
-          image.center + const Offset(756 - 640, 708 - 468.5) * scale;
+          image.center + const Offset(190 - 540, 1175 - 795.5) * scale;
       expect(tester.getCenter(marker), offsetMoreOrLessEquals(expected));
       expect(rect.contains(expected), isTrue);
     }
@@ -113,14 +114,14 @@ void main() {
     expect(find.text('还没有收藏的地点'), findsOneWidget);
     await tester.tap(find.byTooltip('全部地点'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('收藏一教'));
+    await tester.tap(find.byTooltip('收藏协和行政楼'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await open();
-    await tester.tap(find.text('一教'));
+    await tester.tap(find.text('协和行政楼'));
     await tester.pumpAndSettle();
     expect(marker, findsOneWidget);
-    expect(find.byTooltip('取消收藏一教'), findsOneWidget);
+    expect(find.byTooltip('取消收藏协和行政楼'), findsOneWidget);
     await store.updateAccount('second');
     await tester.pumpAndSettle();
     await open();
@@ -128,7 +129,7 @@ void main() {
     await store.updateAccount('first');
     await tester.pumpAndSettle();
     await open();
-    await tester.tap(find.byTooltip('取消收藏一教'));
+    await tester.tap(find.byTooltip('取消收藏协和行政楼'));
     await tester.pumpAndSettle();
     expect(find.text('还没有收藏的地点'), findsOneWidget);
   });
@@ -139,7 +140,7 @@ void main() {
       FakeCredentialStore(),
     );
     await store.load();
-    for (final room in ['敏行楼B101', '1316', '未知楼109', '', '停课']) {
+    for (final room in ['河西A1-401', '1316', '未知楼109', '', '停课']) {
       await tester.pumpWidget(
         ChangeNotifierProvider.value(
           value: store,
@@ -173,22 +174,22 @@ void main() {
       } else {
         await tester.tap(link);
         await tester.pumpAndSettle();
-        if (room == '敏行楼B101') {
-          expect(find.text('敏行楼'), findsOneWidget);
+        if (room == '河西A1-401') {
+          expect(find.text('A楼群'), findsOneWidget);
           expect(marker, findsOneWidget);
         } else if (room == '1316') {
           expect(marker, findsNothing);
-          expect(find.text('一教'), findsOneWidget);
-          expect(find.text('二教'), findsOneWidget);
-          await tester.tap(find.text('二教'));
+          expect(find.text('A楼群'), findsOneWidget);
+          expect(find.text('B楼群'), findsOneWidget);
+          await tester.tap(find.text('A楼群'));
           await tester.pumpAndSettle();
           expect(marker, findsOneWidget);
         } else {
           expect(marker, findsNothing);
           expect(find.textContaining('未找到匹配地点'), findsOneWidget);
-          await tester.enterText(find.byType(TextField), '大活');
+          await tester.enterText(find.byType(TextField), '星波湖');
           await tester.pumpAndSettle();
-          expect(find.text('大学生活动中心'), findsOneWidget);
+          expect(find.text('星波湖'), findsWidgets);
         }
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
