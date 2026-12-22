@@ -25,7 +25,7 @@ void main() {
     // 阶段上限覆盖串行子请求，避免慢服务器被误判超时。
     expect(CookieSession().timeout, const Duration(seconds: 12));
     expect(CookieSession().requestDeadline, const Duration(seconds: 18));
-    expect(ScheduleApi.captchaTimeout, const Duration(seconds: 25));
+    expect(ScheduleApi.captchaTimeout, const Duration(seconds: 20));
     expect(ScheduleApi.loginTimeout, const Duration(seconds: 25));
     expect(ScheduleApi.scheduleTimeout, const Duration(seconds: 30));
     expect(

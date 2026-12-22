@@ -54,6 +54,7 @@ class ScheduleService {
     _api?.onProgress = callback;
     _dailyApi?.onProgress = callback;
   }
+
   static const maxCaptchaAttempts = 3;
   final _daily = <int, _DailyRun>{};
   Future<ScheduleData?>? _silent;
@@ -67,7 +68,7 @@ class ScheduleService {
     final lease = await store
         .claimRefresh(expectedRevision: revision)
         .timeout(
-          const Duration(seconds: 10),
+          const Duration(seconds: 5),
           onTimeout: () => throw const ScheduleBusyException(),
         );
     if (lease == null) throw const ScheduleBusyException();
@@ -85,7 +86,7 @@ class ScheduleService {
       String? raw;
       try {
         raw = await store.readScheduleCookies().timeout(
-          const Duration(seconds: 5),
+          const Duration(seconds: 3),
         );
       } on TimeoutException {
         raw = null; // 读不到旧会话就走登录流程，不阻塞同步。
@@ -131,7 +132,19 @@ class ScheduleService {
     final revision = store.revision;
     final run = _daily[revision];
     if (run == null) return false;
-    final saved = await run.result;
+    // 连接阶段硬上限：后台每日同步最坏可跑近两分钟，手动同步无限
+    // 等待它会冻结在「连接教务」文案。等 15 秒未结束就接管：
+    // 关闭后台 api 立即结束其竞速、释放租约，手动流程新鲜重试。
+    bool saved;
+    try {
+      saved = await run.result.timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      _dailyApi?.close();
+      try {
+        await run.result.timeout(const Duration(seconds: 5));
+      } catch (_) {}
+      return false;
+    }
     if (revision != store.revision) throw const ScheduleException('教务账号已更改');
     // 后台每日同步失败不堵手动同步：返回 false 让手动流程新鲜重试，
     // 而不是把后台的超时错误直接甩给用户、课表收不到。
@@ -169,13 +182,19 @@ class ScheduleService {
     ScheduleApi? api;
     RefreshLease? lease;
     try {
-      lease = await store.claimRefresh(
-        expectedRevision: revision,
-        dailyAt: current,
-      );
+      lease = await store
+          .claimRefresh(expectedRevision: revision, dailyAt: current)
+          .timeout(const Duration(seconds: 10), onTimeout: () => null);
       if (lease == null || store.passwordRejected) return false;
       final cookiesOnly = defaultTargetPlatform == TargetPlatform.iOS;
-      final raw = await store.readScheduleCookies();
+      String? raw;
+      try {
+        raw = await store.readScheduleCookies().timeout(
+          const Duration(seconds: 5),
+        );
+      } on TimeoutException {
+        raw = null;
+      }
       if (revision != store.revision) return false;
       if (cookiesOnly && (raw == null || raw.trim().isEmpty)) return false;
       api = _apiFactory();
@@ -187,7 +206,9 @@ class ScheduleService {
       final hasCookies = api.hasCookies;
       if (cookiesOnly && !hasCookies) return false;
 
-      if (!await store.markScheduleAutoSyncAttempt(current, lease: lease)) {
+      if (!await store
+          .markScheduleAutoSyncAttempt(current, lease: lease)
+          .timeout(const Duration(seconds: 5), onTimeout: () => false)) {
         return false;
       }
       ScheduleData? data;
@@ -260,6 +281,21 @@ class ScheduleService {
   Future<void> _checkSession(RefreshLease lease) async {
     if (!await store.ownsRefresh(lease) || store.revision != lease.revision) {
       throw const ScheduleException('账号或同步请求已更改');
+    }
+  }
+
+  /// 同步失败时连接自检三台服务器（独立 api，不依赖同步会话）。
+  Future<String> probeServers() async {
+    final api = _api ?? _apiFactory();
+    try {
+      return await api.probeServers().timeout(
+        const Duration(seconds: 8),
+        onTimeout: () => '连接自检：超时',
+      );
+    } catch (_) {
+      return '连接自检：失败';
+    } finally {
+      if (!identical(api, _api)) api.close();
     }
   }
 

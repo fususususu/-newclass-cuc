@@ -323,10 +323,11 @@ class _ScheduleScreenState extends State<ScheduleScreen>
       cancelled = true;
       _snack('已取消同步');
     } on TimeoutException {
+      final probe = await _scheduleService.probeServers();
       _snack(
         '同步超时：卡在「$_syncStage」阶段，已用 '
-        '${stopwatch.elapsed.inSeconds} 秒。请确认已连接校园网后重试；'
-        '已同步课表可离线查看',
+        '${stopwatch.elapsed.inSeconds} 秒。$probe。'
+        '请确认已连接校园网后重试；已同步课表可离线查看',
         diagnostic: true,
       );
     } on SchedulePausedException catch (error) {
@@ -334,10 +335,14 @@ class _ScheduleScreenState extends State<ScheduleScreen>
       _snack(error.message);
     } on ScheduleException catch (error) {
       final silent = _scheduleService.lastSilentError;
+      final probe = error is ScheduleNetworkException
+          ? '。${await _scheduleService.probeServers()}'
+          : '';
       _snack(
         '同步失败（阶段：$_syncStage，已用 ${stopwatch.elapsed.inSeconds} 秒）：'
         '${error.message}'
-        '${silent == null || error.message.contains(silent) ? '' : '；静默拉取：$silent'}',
+        '${silent == null || error.message.contains(silent) ? '' : '；静默拉取：$silent'}'
+        '$probe',
         diagnostic: true,
       );
     } on StateError {

@@ -236,4 +236,49 @@ void main() {
       ),
     );
   });
+
+  test('竞速全失败报错带三台各自结果（拒绝/HTTP码）', () async {
+    final api = _api((request) async {
+      if (request.url.host == '10.134.240.60') {
+        throw const SocketException('Connection refused');
+      }
+      return http.Response('err', 503);
+    });
+    await expectLater(
+      api.fetchCaptcha(),
+      throwsA(
+        isA<ScheduleException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('10.134.240.60'), contains('连接被拒绝')),
+        ),
+      ),
+    );
+  });
+
+  test('close 立即结束在途竞速，不等阶段超时', () async {
+    final api = _api((request) async {
+      await Completer<void>().future;
+      return _loginPage();
+    });
+    final future = api.fetchCaptcha();
+    final watch = Stopwatch()..start();
+    api.close();
+    await expectLater(future, throwsA(isA<ScheduleNetworkException>()));
+    expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+  });
+
+  test('连接自检并行测三台并汇总结果', () async {
+    final api = _api((request) async {
+      if (request.url.host == '10.134.240.68') {
+        throw const SocketException('Connection refused');
+      }
+      return _loginPage();
+    });
+    final result = await api.probeServers();
+    expect(result, contains('连接自检'));
+    expect(result, contains('10.134.240.60 HTTP 200'));
+    expect(result, contains('10.134.240.68 连接被拒绝'));
+    expect(result, contains('10.134.240.248 HTTP 200'));
+  });
 }

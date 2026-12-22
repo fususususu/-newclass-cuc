@@ -119,7 +119,7 @@ class ScheduleApi {
   // 校园网教务服务器响应慢：验证码=登录页+图片两次请求，登录=提交+跳转
   // (+身份页)，课表=身份页+大页+解析，阶段上限须覆盖串行子请求，
   // 否则服务器只是慢就被误判超时。竞速并行，阶段内不叠加三台等待。
-  static const captchaTimeout = Duration(seconds: 25);
+  static const captchaTimeout = Duration(seconds: 20);
   static const loginTimeout = Duration(seconds: 25);
   static const scheduleTimeout = Duration(seconds: 30);
 
@@ -130,6 +130,34 @@ class ScheduleApi {
 
   /// 阶段进度回调（正在竞速哪几台、已连上哪台），供 UI 实时文案。
   void Function(String stage)? onProgress;
+
+  /// 在途竞速的取消器：close() 时立即结束竞速等待，
+  /// 否则手动同步抢占后台同步时要等满阶段超时、阶段文案冻结。
+  final _raceCancellers = <void Function()>{};
+
+  /// 三台结果摘要：每台连接拒绝/超时/HTTP 码/无响应，诊断截图可定位。
+  static String _outcomeSummary(
+    List<String> candidates,
+    Map<String, String> outcomes,
+  ) => candidates
+      .map((b) => '${_hostLabel(b)} ${outcomes[b] ?? '无响应'}')
+      .join('、');
+
+  static String _classifyOutcome(Object error) {
+    final text = '$error';
+    if (error is TimeoutException || text.contains('连接超时')) return '连接超时';
+    if (text.contains('Connection refused') ||
+        text.contains('连接被拒绝') ||
+        text.contains('refused')) {
+      return '连接被拒绝';
+    }
+    final http = RegExp(r'HTTP (\d{3})').firstMatch(text);
+    if (http != null) return 'HTTP ${http.group(1)}';
+    if (error is ScheduleSessionExpiredException) return '登录状态已失效';
+    if (error is ScheduleMaintenanceException) return '系统维护';
+    if (error is ScheduleException) return error.message;
+    return '网络连接失败';
+  }
 
   /// 本次同步的候选服务器：上次成功优先，但已确认不通的直接跳过，
   /// 不再排到队尾重复等一轮超时（旧逻辑的卡死点之一）。
@@ -165,24 +193,36 @@ class ScheduleApi {
     final sessions = {for (final base in candidates) base: session.clone()};
     final completer = Completer<T>();
     final errors = <Object>[];
+    final outcomes = <String, String>{};
     var settled = false;
     var remaining = candidates.length;
+    late final void Function() canceller;
 
     void finish(void Function() complete) {
       if (settled) return;
       settled = true;
+      _raceCancellers.remove(canceller);
       for (final clone in sessions.values) {
         clone.close();
       }
       complete();
     }
 
+    canceller = () {
+      finish(
+        () => completer.completeError(
+          const ScheduleNetworkException('同步已被手动同步接管'),
+        ),
+      );
+    };
+    _raceCancellers.add(canceller);
+
     final timer = Timer(timeout, () {
       finish(
         () => completer.completeError(
           ScheduleNetworkException(
-            '$stageLabel超时（已等 ${timeout.inSeconds} 秒，服务器 '
-            '${candidates.map(_hostLabel).join('、')} 均未响应），'
+            '$stageLabel超时（已等 ${timeout.inSeconds} 秒；三台结果：'
+            '${_outcomeSummary(candidates, outcomes)}），'
             '请确认已连接校园网后重试',
           ),
         ),
@@ -209,11 +249,23 @@ class ScheduleApi {
           if (error is ScheduleNetworkException || error is TimeoutException) {
             _deadBases.add(base);
           }
+          outcomes[base] = _classifyOutcome(error);
           errors.add(_withHost(error, base));
           remaining--;
           if (remaining == 0) {
             timer.cancel();
-            finish(() => completer.completeError(pickError(errors)));
+            final picked = pickError(errors);
+            finish(
+              () => completer.completeError(
+                picked is ScheduleNetworkException ||
+                        picked is ScheduleMaintenanceException
+                    ? ScheduleNetworkException(
+                        '${picked.message}；三台结果：'
+                        '${_outcomeSummary(candidates, outcomes)}',
+                      )
+                    : picked,
+              ),
+            );
           }
         },
       );
@@ -265,7 +317,35 @@ class ScheduleApi {
 
   bool get hasCookies => session.exportCookies().isNotEmpty;
 
-  void close() => session.close();
+  void close() {
+    for (final cancel in _raceCancellers.toList()) {
+      cancel();
+    }
+    session.close();
+  }
+
+  /// 连接自检：并行测三台登录页连通性（每台 6 秒上限），
+  /// 同步失败时显示结果，区分校园网不通与单台服务器故障。
+  Future<String> probeServers() async {
+    final results = await Future.wait(
+      bases.map((base) async {
+        final branch = session.clone();
+        final watch = Stopwatch()..start();
+        try {
+          final response = await branch
+              .get(Uri.parse('$base$_loginPath'))
+              .timeout(const Duration(seconds: 6));
+          return '${_hostLabel(base)} HTTP ${response.statusCode}'
+              '（${watch.elapsed.inMilliseconds}ms）';
+        } catch (error) {
+          return '${_hostLabel(base)} ${_classifyOutcome(error)}';
+        } finally {
+          branch.close();
+        }
+      }),
+    );
+    return '连接自检：${results.join('、')}';
+  }
 
   /// Cookie 与登录身份（服务器/学号/姓名编码）一起持久化，
   /// 静默同步时无需重新登录即可拼课表 URL。兼容旧版纯 Cookie JSON。
@@ -346,7 +426,7 @@ class ScheduleApi {
       final page = await branch.get(Uri.parse('$base$_loginPath'));
       final html = _checkedBody(page);
       if (page.statusCode >= 400) {
-        throw const ScheduleException('验证码加载失败');
+        throw ScheduleException('验证码加载失败（HTTP ${page.statusCode}）');
       }
       final hiddenFields = _parseHiddenFields(html);
       final image = await branch.get(
@@ -356,7 +436,7 @@ class ScheduleApi {
         headers: {'Referer': '$base$_loginPath'},
       );
       if (image.statusCode >= 400 || image.bodyBytes.isEmpty) {
-        throw const ScheduleException('验证码加载失败');
+        throw ScheduleException('验证码加载失败（HTTP ${image.statusCode}）');
       }
       return (
         challenge: CaptchaChallenge(
@@ -373,7 +453,11 @@ class ScheduleApi {
       if (_isCleartextBlocked(error)) {
         throw const ScheduleNetworkException('教务跳转地址被系统拦截，请稍后重试');
       }
-      throw const ScheduleNetworkException('网络连接失败，请确认已连接校园网后重试');
+      throw ScheduleNetworkException(
+        '$error'.contains('refused')
+            ? '连接被拒绝，请确认已连接校园网后重试'
+            : '网络连接失败，请确认已连接校园网后重试',
+      );
     }
   }
 
@@ -467,7 +551,11 @@ class ScheduleApi {
       if (_isCleartextBlocked(error)) {
         throw const ScheduleNetworkException('教务跳转地址被系统拦截，请稍后重试');
       }
-      throw const ScheduleNetworkException('网络连接失败，请确认已连接校园网后重试');
+      throw ScheduleNetworkException(
+        '$error'.contains('refused')
+            ? '连接被拒绝，请确认已连接校园网后重试'
+            : '网络连接失败，请确认已连接校园网后重试',
+      );
     }
   }
 
@@ -537,7 +625,11 @@ class ScheduleApi {
       if (_isCleartextBlocked(error)) {
         throw const ScheduleNetworkException('教务跳转地址被系统拦截，请稍后重试');
       }
-      throw const ScheduleNetworkException('网络连接失败，请确认已连接校园网后重试');
+      throw ScheduleNetworkException(
+        '$error'.contains('refused')
+            ? '连接被拒绝，请确认已连接校园网后重试'
+            : '网络连接失败，请确认已连接校园网后重试',
+      );
     }
   }
 
@@ -617,7 +709,11 @@ class ScheduleApi {
       if (_isCleartextBlocked(error)) {
         throw const ScheduleNetworkException('教务跳转地址被系统拦截，请稍后重试');
       }
-      throw const ScheduleNetworkException('网络连接失败，请确认已连接校园网后重试');
+      throw ScheduleNetworkException(
+        '$error'.contains('refused')
+            ? '连接被拒绝，请确认已连接校园网后重试'
+            : '网络连接失败，请确认已连接校园网后重试',
+      );
     }
   }
 
@@ -651,11 +747,15 @@ class ScheduleApi {
   /// 部分正方部署会拒绝登录且只回登录页，表现为静默失败。
   static Map<String, String> _parseHiddenFields(String html) {
     final fields = <String, String>{};
-    for (final tag in RegExp(r'<input[^>]*>', caseSensitive: false)
-        .allMatches(html)) {
+    for (final tag in RegExp(
+      r'<input[^>]*>',
+      caseSensitive: false,
+    ).allMatches(html)) {
       final text = tag.group(0)!;
-      if (!RegExp(r'type\s*=\s*"?hidden', caseSensitive: false)
-          .hasMatch(text)) {
+      if (!RegExp(
+        r'type\s*=\s*"?hidden',
+        caseSensitive: false,
+      ).hasMatch(text)) {
         continue;
       }
       final name = RegExp(r'name\s*=\s*"([^"]+)"').firstMatch(text)?.group(1);
