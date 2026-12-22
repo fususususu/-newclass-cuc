@@ -229,7 +229,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     if (_syncing) return;
     final stopwatch = Stopwatch()..start();
     final cancel = _syncCancel = Completer<void>();
-    // 全程硬性总超时 90 秒（手动输验证码的等待不计入，见下方顺延）。
+    // 全程硬性总超时 120 秒（手动输验证码的等待不计入，见下方顺延）。
     var deadline = DateTime.now().add(syncTotalTimeout);
     setState(() {
       _syncing = true;
@@ -255,6 +255,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     var cancelled = false;
     final revision = _store.revision;
     try {
+      stage('连接教务…');
       if (await guard(
         _scheduleService.joinDailySync((review) async {
           if (!mounted || revision != _store.revision) return false;
@@ -268,7 +269,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
       await guard(_scheduleService.begin());
       begun = true;
       try {
-        stage('拉取课表…');
+        stage('用已保存登录状态拉取课表…');
         var data = await guard(_scheduleService.trySilentSync());
         const limit = ScheduleService.maxCaptchaAttempts;
         String? notice;
@@ -283,7 +284,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
             stage('识别验证码…');
             answer = await guard(CaptchaOcr.solve(challenge.imageBytes));
           } else {
-            // 手动输入不计入 90 秒总时限：等多久，总闸就顺延多久。
+            // 手动输入不计入总时限：等多久，总闸就顺延多久。
             final sheetStart = DateTime.now();
             answer = await showCaptchaSheet(context, challenge, notice: notice);
             deadline = deadline.add(DateTime.now().difference(sheetStart));
@@ -322,16 +323,31 @@ class _ScheduleScreenState extends State<ScheduleScreen>
       cancelled = true;
       _snack('已取消同步');
     } on TimeoutException {
-      _snack('同步超时（90 秒），请确认已连接校园网后重试；已同步课表可离线查看');
+      _snack(
+        '同步超时：卡在「$_syncStage」阶段，已用 '
+        '${stopwatch.elapsed.inSeconds} 秒。请确认已连接校园网后重试；'
+        '已同步课表可离线查看',
+        diagnostic: true,
+      );
     } on SchedulePausedException catch (error) {
       cancelled = true;
       _snack(error.message);
     } on ScheduleException catch (error) {
-      _snack(error.message);
+      final silent = _scheduleService.lastSilentError;
+      _snack(
+        '同步失败（阶段：$_syncStage，已用 ${stopwatch.elapsed.inSeconds} 秒）：'
+        '${error.message}'
+        '${silent == null || error.message.contains(silent) ? '' : '；静默拉取：$silent'}',
+        diagnostic: true,
+      );
     } on StateError {
       _snack('账号或课表已变化，请重新同步');
     } catch (e) {
-      _snack('同步失败（$_syncStage）：$e。教务在校园内网，请连校园网后重试；已同步课表可离线查看');
+      _snack(
+        '同步失败（阶段：$_syncStage，已用 ${stopwatch.elapsed.inSeconds} 秒）：$e。'
+        '教务在校园内网，请连校园网后重试；已同步课表可离线查看',
+        diagnostic: true,
+      );
     } finally {
       _syncTicker?.cancel();
       _syncTicker = null;
@@ -355,10 +371,15 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     }
   }
 
-  void _snack(String message) {
+  void _snack(String message, {bool diagnostic = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        // 诊断文案停留久一点，用户来得及截图发回定位。
+        duration: Duration(seconds: diagnostic ? 10 : 4),
+      ),
+    );
   }
 
   void _shiftWeek(int delta) {

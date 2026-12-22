@@ -41,7 +41,19 @@ class ScheduleService {
   bool get isBegun => _lease != null;
 
   /// 同步阶段进度（连接竞速/已连上哪台/拉取中），转发给 UI 实时文案。
-  void Function(String stage)? onProgress;
+  /// setter 同时转发给手动与后台每日同步的 api：后台同步先启动时
+  /// 其 api 捕获的是旧回调，手动同步加入等待期间阶段文案会冻结，
+  /// 超时提示只剩通用文案、无阶段信息。
+  void Function(String stage)? _onProgress;
+  ScheduleApi? _dailyApi;
+
+  void Function(String stage)? get onProgress => _onProgress;
+
+  set onProgress(void Function(String stage)? callback) {
+    _onProgress = callback;
+    _api?.onProgress = callback;
+    _dailyApi?.onProgress = callback;
+  }
   static const maxCaptchaAttempts = 3;
   final _daily = <int, _DailyRun>{};
   Future<ScheduleData?>? _silent;
@@ -90,15 +102,23 @@ class ScheduleService {
 
   Future<ScheduleData?> trySilentSync() => _silent ??= _tryCookies();
 
+  /// 静默拉取失败原因（转登录后若仍失败，诊断里一并呈现）。
+  String? lastSilentError;
+
   Future<ScheduleData?> _tryCookies() async {
     final api = _requireApi();
     if (!api.hasCookies) return null;
     final lease = _lease!;
     try {
-      final data = await api.fetchSchedule();
+      final data = await api.fetchSchedule(silent: true);
       await _save(data, api, lease);
       return data;
-    } on ScheduleSessionExpiredException {
+    } on ScheduleReviewRequired {
+      rethrow; // 课表已收到、待用户确认，不能当失败转登录。
+    } on ScheduleException catch (error) {
+      // 会话过期、服务器慢、页面异常都先转验证码登录再试，
+      // 不能静默阶段一超时就整轮同步失败、课表收不到。
+      lastSilentError = error.message;
       return null;
     }
   }
@@ -113,7 +133,9 @@ class ScheduleService {
     if (run == null) return false;
     final saved = await run.result;
     if (revision != store.revision) throw const ScheduleException('教务账号已更改');
-    if (run.error != null) throw run.error!;
+    // 后台每日同步失败不堵手动同步：返回 false 让手动流程新鲜重试，
+    // 而不是把后台的超时错误直接甩给用户、课表收不到。
+    if (run.error != null) return false;
     final review = run.review;
     if (review == null) return saved;
     if (!await ask(review)) throw const ScheduleException('已保留原课表');
@@ -157,6 +179,7 @@ class ScheduleService {
       if (revision != store.revision) return false;
       if (cookiesOnly && (raw == null || raw.trim().isEmpty)) return false;
       api = _apiFactory();
+      _dailyApi = api;
       api.onProgress = onProgress;
       if (raw != null && raw.isNotEmpty) {
         api.importCookiesJson(raw);
@@ -170,9 +193,11 @@ class ScheduleService {
       ScheduleData? data;
       if (hasCookies) {
         try {
-          data = await api.fetchSchedule();
-        } on ScheduleSessionExpiredException {
-          data = null;
+          data = await api.fetchSchedule(silent: true);
+        } on ScheduleReviewRequired {
+          rethrow;
+        } on ScheduleException {
+          data = null; // 静默失败转 OCR 登录，不直接放弃。
         }
       }
       if (data == null && !cookiesOnly && revision == store.revision) {
@@ -201,6 +226,7 @@ class ScheduleService {
       }
       return false;
     } finally {
+      if (identical(_dailyApi, api)) _dailyApi = null;
       api?.close();
       if (lease != null) await store.releaseRefresh(lease);
     }
@@ -211,7 +237,7 @@ class ScheduleService {
     RefreshLease lease,
   ) async {
     if (!CaptchaOcr.isSupported) return null;
-    // 静默登录总限时：验证码竞速 15s + OCR 10s + 登录 15s + 拉取 20s
+    // 静默登录总限时：验证码竞速 25s + OCR 10s + 登录 25s + 拉取 30s
     // 单轮最坏已不短，三轮叠加必须有总闸，不能后台无限拖。
     final stopwatch = Stopwatch()..start();
     for (var attempt = 0; attempt < maxCaptchaAttempts; attempt++) {
@@ -219,7 +245,7 @@ class ScheduleService {
         throw const ScheduleNetworkException('连接教务超时，请确认已连接校园网后重试');
       }
       await _checkSession(lease);
-      final challenge = await api.fetchCaptcha();
+      final challenge = await api.fetchCaptcha(retryDead: true);
       final answer = await CaptchaOcr.solve(challenge.imageBytes);
       if (answer == null) continue;
       try {
@@ -240,7 +266,8 @@ class ScheduleService {
   Future<CaptchaChallenge> fetchCaptcha() async {
     final api = _requireApi();
     await _checkSession(_lease!);
-    return api.fetchCaptcha();
+    // 静默阶段失败过：被判死的服务器可能只是慢，验证码阶段重试三台。
+    return api.fetchCaptcha(retryDead: lastSilentError != null);
   }
 
   Future<ScheduleData> _login(

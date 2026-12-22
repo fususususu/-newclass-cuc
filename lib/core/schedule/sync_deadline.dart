@@ -9,7 +9,7 @@ class SyncCancelledException implements Exception {
 }
 
 /// 同步全程硬性总超时（不含用户手动输入验证码的等待时间）。
-const syncTotalTimeout = Duration(seconds: 90);
+const syncTotalTimeout = Duration(seconds: 120);
 
 /// 给任意同步阶段套上总时限与取消信号。
 ///

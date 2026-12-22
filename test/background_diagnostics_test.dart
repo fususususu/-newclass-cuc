@@ -27,7 +27,7 @@ class _Schedule extends ScheduleApi {
   _Schedule(this.fetch);
   final Future<ScheduleData> Function() fetch;
   @override
-  Future<ScheduleData> fetchSchedule() => fetch();
+  Future<ScheduleData> fetchSchedule({bool silent = false}) => fetch();
 }
 
 void main() {

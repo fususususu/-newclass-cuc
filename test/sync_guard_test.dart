@@ -47,7 +47,7 @@ class _Portal extends ScheduleApi {
   int submissions = 0;
   LoginException? reject;
   @override
-  Future<ScheduleData> fetchSchedule() {
+  Future<ScheduleData> fetchSchedule({bool silent = false}) {
     count++;
     return respond();
   }
@@ -55,7 +55,7 @@ class _Portal extends ScheduleApi {
   @override
   String exportCookiesJson() => '{"test":{"new":"session"}}';
   @override
-  Future<CaptchaChallenge> fetchCaptcha() async =>
+  Future<CaptchaChallenge> fetchCaptcha({bool retryDead = false}) async =>
       CaptchaChallenge(uid: '${++challenges}', imageBytes: Uint8List(1));
   @override
   Future<void> login({
@@ -270,14 +270,17 @@ void main() {
     final first = sync.trySilentSync();
     final second = sync.trySilentSync();
     expect(first, same(second));
-    await expectLater(first, throwsA(isA<ScheduleMaintenanceException>()));
+    // 静默拉取失败（维护/超时/过期）转验证码登录，不再整轮同步失败。
+    expect(await first, isNull);
+    expect(sync.lastSilentError, isNotNull);
     expect(await sync.maybeDailySilentSync(), isFalse);
     expect(store.scheduleAutoSyncAttempt, isNull);
     expect(api.count, 1);
     await sync.end();
     expect(await sync.maybeDailySilentSync(), isFalse);
     expect(api.count, 2);
-    expect(api.challenges, 0);
+    // 每日同步静默失败后转 OCR 登录尝试（识别不到则放弃）。
+    expect(api.challenges, ScheduleService.maxCaptchaAttempts);
     expect(store.scheduleAutoSyncAttempt, _day);
   });
 

@@ -42,7 +42,7 @@ class _FakeScheduleApi extends ScheduleApi {
   String exportCookiesJson() => '{"fake":true}';
 
   @override
-  Future<ScheduleData> fetchSchedule() async {
+  Future<ScheduleData> fetchSchedule({bool silent = false}) async {
     fetchCount++;
     return data;
   }
@@ -61,7 +61,7 @@ class _LoginApi extends _FakeScheduleApi {
   bool get hasCookies => false;
 
   @override
-  Future<CaptchaChallenge> fetchCaptcha() async {
+  Future<CaptchaChallenge> fetchCaptcha({bool retryDead = false}) async {
     challenges++;
     return CaptchaChallenge(
       uid: 'sample-$challenges',

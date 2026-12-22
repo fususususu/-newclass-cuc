@@ -47,10 +47,12 @@ class CaptchaOcr {
           .timeout(timeout);
       if (texts == null) return null;
       for (final text in texts) {
-        final answer = solveText(text);
-        if (answer != null) return '$answer';
+        // 协和验证码是 4 位字母数字：先按代码提取。先算算术会把
+        // 含 x/数字的代码（如 2x34）误算成算式答案，验证码必错。
         final code = solveCode(text);
         if (code != null) return code;
+        final answer = solveText(text);
+        if (answer != null) return '$answer';
       }
     } catch (_) {}
     return null;

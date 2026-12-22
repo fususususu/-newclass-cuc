@@ -11,8 +11,8 @@ class CookieSession {
     this.userAgent =
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
         '(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
-    this.timeout = const Duration(seconds: 8),
-    this.requestDeadline = const Duration(seconds: 12),
+    this.timeout = const Duration(seconds: 12),
+    this.requestDeadline = const Duration(seconds: 18),
   }) : _client = client ?? createEduHttpClient(),
        _ownsClient = client == null;
 

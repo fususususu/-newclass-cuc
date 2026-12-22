@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -152,5 +153,87 @@ void main() {
     main.mergeFrom(branch);
     expect(main.exportCookies()['10.134.240.68'], {'b': '2'});
     expect(main.exportCookies()['10.134.240.60'], {'a': '1'});
+  });
+
+  test('静默失败后验证码阶段重试被判死的服务器，不被死名单毒化', () async {
+    final hits = <String, int>{};
+    var failAll = true;
+    final api = _api((request) async {
+      hits.update(request.url.host, (n) => n + 1, ifAbsent: () => 1);
+      if (failAll) throw const SocketException('slow');
+      if (request.url.path.contains('CheckCode')) {
+        return http.Response.bytes([7], 200);
+      }
+      return _loginPage();
+    });
+    await expectLater(
+      api.fetchCaptcha(),
+      throwsA(isA<ScheduleNetworkException>()),
+    );
+    failAll = false;
+    final challenge = await api.fetchCaptcha(retryDead: true);
+    expect(challenge.imageBytes, [7]);
+    expect(hits.values.every((n) => n >= 2), isTrue);
+  });
+
+  test('登录提交全部隐藏字段（含 EVENTVALIDATION）', () async {
+    String? postedBody;
+    final api = _api((request) async {
+      if (request.method == 'POST') {
+        postedBody = String.fromCharCodes(request.bodyBytes);
+        return http.Response(
+          '<a href="xs_main.aspx?xh=1">主页</a>安全退出',
+          200,
+          headers: {'content-type': 'text/html; charset=utf-8'},
+        );
+      }
+      if (request.url.path.contains('CheckCode')) {
+        return http.Response.bytes([1], 200);
+      }
+      return http.Response(
+        '<input type="hidden" name="__VIEWSTATE" value="vs1" />'
+        '<input type="hidden" name="__EVENTVALIDATION" value="ev1" />'
+        '<input type="hidden" name="__VIEWSTATEGENERATOR" value="vg1" />',
+        200,
+        headers: {'content-type': 'text/html'},
+      );
+    });
+    final challenge = await api.fetchCaptcha();
+    await api.login(
+      username: 'u',
+      password: 'p',
+      captchaUid: challenge.uid,
+      answer: 'aB3d',
+    );
+    expect(postedBody, contains('__VIEWSTATE=vs1'));
+    expect(postedBody, contains('__EVENTVALIDATION=ev1'));
+    expect(postedBody, contains('__VIEWSTATEGENERATOR=vg1'));
+    expect(postedBody, contains('txtSecretCode=aB3d'));
+  });
+
+  test('课表页无星期一字样也能解析，解析失败带页面诊断', () {
+    final html =
+        '<table id="Table1"><tr><td>周一</td></tr>'
+        '<tr><td>高等数学<br>周一第1,2节{第1-16周}<br>张老师<br>河西A1-401</td></tr></table>';
+    final data = decodeAndParseSchedule(
+      Uint8List.fromList(utf8.encode(html)),
+      200,
+      false,
+    );
+    expect(data.courses, isNotEmpty);
+    expect(
+      () => decodeAndParseSchedule(
+        Uint8List.fromList(utf8.encode('<html>空页面</html>')),
+        200,
+        false,
+      ),
+      throwsA(
+        isA<ScheduleException>().having(
+          (e) => e.message,
+          'message',
+          contains('课表解析失败'),
+        ),
+      ),
+    );
   });
 }

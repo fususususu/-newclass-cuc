@@ -116,10 +116,17 @@ class ScheduleApi {
   }
 
   /// 各阶段硬超时：连接阶段不再串行叠加三台服务器的等待。
-  static const captchaTimeout = Duration(seconds: 15);
-  static const loginTimeout = Duration(seconds: 15);
-  static const scheduleTimeout = Duration(seconds: 20);
-  static const recordTimeout = Duration(seconds: 20);
+  // 校园网教务服务器响应慢：验证码=登录页+图片两次请求，登录=提交+跳转
+  // (+身份页)，课表=身份页+大页+解析，阶段上限须覆盖串行子请求，
+  // 否则服务器只是慢就被误判超时。竞速并行，阶段内不叠加三台等待。
+  static const captchaTimeout = Duration(seconds: 25);
+  static const loginTimeout = Duration(seconds: 25);
+  static const scheduleTimeout = Duration(seconds: 30);
+
+  /// 静默（已保存会话）拉取上限较短：会话多半已过期，快速失败转登录，
+  /// 不把总闸耗在注定失败的静默尝试上。
+  static const silentScheduleTimeout = Duration(seconds: 15);
+  static const recordTimeout = Duration(seconds: 30);
 
   /// 阶段进度回调（正在竞速哪几台、已连上哪台），供 UI 实时文案。
   void Function(String stage)? onProgress;
@@ -174,7 +181,9 @@ class ScheduleApi {
       finish(
         () => completer.completeError(
           ScheduleNetworkException(
-            '$stageLabel超时（${timeout.inSeconds} 秒），请确认已连接校园网后重试',
+            '$stageLabel超时（已等 ${timeout.inSeconds} 秒，服务器 '
+            '${candidates.map(_hostLabel).join('、')} 均未响应），'
+            '请确认已连接校园网后重试',
           ),
         ),
       );
@@ -200,7 +209,7 @@ class ScheduleApi {
           if (error is ScheduleNetworkException || error is TimeoutException) {
             _deadBases.add(base);
           }
-          errors.add(error);
+          errors.add(_withHost(error, base));
           remaining--;
           if (remaining == 0) {
             timer.cancel();
@@ -229,12 +238,28 @@ class ScheduleApi {
     return const ScheduleNetworkException('网络连接失败，请确认已连接校园网后重试');
   }
 
+  /// 给竞速分支错误标注服务器，诊断截图能看出哪台出了什么问题。
+  static Object _withHost(Object error, String base) {
+    final host = _hostLabel(base);
+    if (error is ScheduleSessionExpiredException) {
+      return ScheduleSessionExpiredException('登录状态已失效（$host）');
+    }
+    if (error is ScheduleMaintenanceException) return error;
+    if (error is ScheduleNetworkException) {
+      return ScheduleNetworkException('${error.message}（服务器 $host）');
+    }
+    if (error is ScheduleException) {
+      return ScheduleException('${error.message}（服务器 $host）');
+    }
+    return error;
+  }
+
   /// Android 明文流量被拦（跳转到了配置外的 http 地址）时给出明确提示，
   /// 而不是笼统的网络失败让人误以为没连校园网。
   static bool _isCleartextBlocked(Object error) =>
       '$error'.contains('CLEARTEXT') || '$error'.contains('cleartext');
 
-  String _viewState = '';
+  Map<String, String> _hiddenFields = {};
   String _username = '';
   String _encodedName = '';
 
@@ -298,24 +323,32 @@ class ScheduleApi {
   /// 打开登录页（抓 __VIEWSTATE 与会话 Cookie），再拉验证码图片。
   /// 三台服务器并行竞速，谁先通谁用；连接阶段硬超时 15 秒。
   /// 上次成功的服务器若已挂，不再串行等它超时才轮到下一台。
-  Future<CaptchaChallenge> fetchCaptcha() => _raceBases(
-    _fetchCaptchaFrom,
-    timeout: captchaTimeout,
-    stageLabel: '连接教务',
-    pickError: _pickRaceError,
-  );
+  /// [retryDead]：静默拉取失败后转登录时为 true——静默阶段被判死的
+  /// 服务器可能只是慢不是真死，验证码阶段重新给三台机会，
+  /// 否则死名单会毒化后续阶段、同步直接报三台无响应收不到课表。
+  Future<CaptchaChallenge> fetchCaptcha({bool retryDead = false}) async {
+    if (retryDead) _deadBases.clear();
+    final result = await _raceBases(
+      _fetchCaptchaFrom,
+      timeout: captchaTimeout,
+      stageLabel: '连接教务获取验证码',
+      pickError: _pickRaceError,
+    );
+    // 只有胜出分支的服务器/隐藏字段生效，落败分支不污染共享状态。
+    _base = result.challenge.uid;
+    _hiddenFields = result.hiddenFields;
+    return result.challenge;
+  }
 
-  Future<CaptchaChallenge> _fetchCaptchaFrom(
-    String base,
-    CookieSession branch,
-  ) async {
+  Future<({CaptchaChallenge challenge, Map<String, String> hiddenFields})>
+  _fetchCaptchaFrom(String base, CookieSession branch) async {
     try {
       final page = await branch.get(Uri.parse('$base$_loginPath'));
       final html = _checkedBody(page);
       if (page.statusCode >= 400) {
         throw const ScheduleException('验证码加载失败');
       }
-      final viewState = _hiddenField(html, '__VIEWSTATE');
+      final hiddenFields = _parseHiddenFields(html);
       final image = await branch.get(
         Uri.parse('$base$_captchaPath').replace(
           queryParameters: {'t': '${DateTime.now().millisecondsSinceEpoch}'},
@@ -325,11 +358,12 @@ class ScheduleApi {
       if (image.statusCode >= 400 || image.bodyBytes.isEmpty) {
         throw const ScheduleException('验证码加载失败');
       }
-      _base = base;
-      _viewState = viewState;
-      return CaptchaChallenge(
-        uid: base,
-        imageBytes: Uint8List.fromList(image.bodyBytes),
+      return (
+        challenge: CaptchaChallenge(
+          uid: base,
+          imageBytes: Uint8List.fromList(image.bodyBytes),
+        ),
+        hiddenFields: hiddenFields,
       );
     } on ScheduleException {
       rethrow;
@@ -356,8 +390,11 @@ class ScheduleApi {
         answer: answer,
       ).timeout(
         loginTimeout,
-        onTimeout: () =>
-            throw const ScheduleNetworkException('登录教务超时，请确认已连接校园网后重试'),
+        onTimeout: () => throw ScheduleNetworkException(
+          '登录教务超时（已等 ${loginTimeout.inSeconds} 秒，服务器 '
+          '${_hostLabel(bases.contains(captchaUid) ? captchaUid : _base)}），'
+          '请确认已连接校园网后重试',
+        ),
       );
 
   Future<void> _login({
@@ -368,10 +405,11 @@ class ScheduleApi {
   }) async {
     // 验证码会话绑定单台服务器，登录必须回到同一台，不做中途切换。
     final base = bases.contains(captchaUid) ? captchaUid : _base;
+    _progress('登录教务（${_hostLabel(base)}）…');
     try {
-      if (_viewState.isEmpty) {
+      if (_hiddenFields.isEmpty) {
         final page = await session.get(Uri.parse('$base$_loginPath'));
-        _viewState = _hiddenField(_checkedBody(page), '__VIEWSTATE');
+        _hiddenFields = _parseHiddenFields(_checkedBody(page));
       }
       final response = await session.post(
         Uri.parse('$base$_loginPath'),
@@ -380,7 +418,7 @@ class ScheduleApi {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         bodyBytes: _gbkForm({
-          '__VIEWSTATE': _viewState,
+          ..._hiddenFields,
           // TODO(校园网实测): 以下字段名与身份值暂按老正方惯例。
           'txtUserName': username,
           'TextBox2': password,
@@ -391,10 +429,15 @@ class ScheduleApi {
       );
       final body = _checkedBody(response);
       final landed = session.lastUri?.path ?? '';
-      if (landed.contains('xs_main') || body.contains('xs_main')) {
+      if (landed.contains('xs_main') ||
+          body.contains('xs_main') ||
+          body.contains('安全退出') ||
+          body.contains('退出登录')) {
         _base = base;
+        _deadBases.remove(base); // 刚登录成功，这台必然活着。
         _username = username;
-        _captureIdentity(body);
+        final captured = _captureIdentity(body);
+        if (captured.isNotEmpty) _encodedName = captured;
         if (_encodedName.isEmpty) {
           _encodedName = await _loadIdentity(session, base, username);
         }
@@ -402,13 +445,18 @@ class ScheduleApi {
       }
       // Never display a server-supplied message or retry an unknown rejection.
       if (RegExp(r'验证码.{0,5}(错误|不正确|失效)').hasMatch(body)) {
-        _viewState = _hiddenField(body, '__VIEWSTATE');
+        _hiddenFields = _parseHiddenFields(body);
         throw const CaptchaRejectedException();
       }
       if (RegExp(r'(用户名|密码|账号).{0,5}(错误|不正确|不存在)').hasMatch(body)) {
         throw const PasswordRejectedException();
       }
-      throw const LoginException('登录失败，请稍后重试');
+      // 服务器只回登录页且无明确原因：带上服务器与状态码供截图定位，
+      // 不回显服务器原文。
+      throw LoginException(
+        '登录失败：服务器 ${_hostLabel(base)} 返回登录页'
+        '（HTTP ${response.statusCode}），可能是验证码失效或表单不匹配，请重试',
+      );
     } on ScheduleException {
       rethrow;
     } on TimeoutException {
@@ -436,17 +484,20 @@ class ScheduleApi {
 
   /// 拉取课表：三台服务器并行竞速（会话只在登录的那台有效，
   /// 其余分支会报会话失效被忽略），硬超时 20 秒。
-  Future<ScheduleData> fetchSchedule() => _raceBases(
-    _fetchScheduleFrom,
-    timeout: scheduleTimeout,
-    stageLabel: '拉取课表',
-    pickError: _pickRaceError,
-  );
+  Future<ScheduleData> fetchSchedule({bool silent = false}) async {
+    final result = await _raceBases(
+      _fetchScheduleFrom,
+      timeout: silent ? silentScheduleTimeout : scheduleTimeout,
+      stageLabel: silent ? '用已保存登录状态拉取课表' : '拉取课表',
+      pickError: _pickRaceError,
+    );
+    _base = result.base;
+    if (result.encodedName.isNotEmpty) _encodedName = result.encodedName;
+    return result.data;
+  }
 
-  Future<ScheduleData> _fetchScheduleFrom(
-    String base,
-    CookieSession branch,
-  ) async {
+  Future<({ScheduleData data, String base, String encodedName})>
+  _fetchScheduleFrom(String base, CookieSession branch) async {
     try {
       var encodedName = _encodedName;
       if (_username.isNotEmpty && encodedName.isEmpty) {
@@ -475,9 +526,7 @@ class ScheduleApi {
             const Duration(seconds: 10),
             onTimeout: () => throw const ScheduleException('课表解析超时，请重试'),
           );
-      _base = base;
-      if (encodedName.isNotEmpty) _encodedName = encodedName;
-      return data;
+      return (data: data, base: base, encodedName: encodedName);
     } on ScheduleException {
       rethrow;
     } on TimeoutException {
@@ -516,14 +565,20 @@ class ScheduleApi {
   }
 
   /// 复用课表登录会话抓成绩/考试页，三台服务器并行竞速，硬超时 20 秒。
-  Future<Uint8List> _fetchRecordPage(String path, String gnmkdm) => _raceBases(
-    (base, branch) => _fetchRecordPageFrom(branch, base, path, gnmkdm),
-    timeout: recordTimeout,
-    stageLabel: '连接教务',
-    pickError: _pickRaceError,
-  );
+  Future<Uint8List> _fetchRecordPage(String path, String gnmkdm) async {
+    final result = await _raceBases(
+      (base, branch) => _fetchRecordPageFrom(branch, base, path, gnmkdm),
+      timeout: recordTimeout,
+      stageLabel: '连接教务',
+      pickError: _pickRaceError,
+    );
+    _base = result.base;
+    if (result.encodedName.isNotEmpty) _encodedName = result.encodedName;
+    return result.bytes;
+  }
 
-  Future<Uint8List> _fetchRecordPageFrom(
+  Future<({Uint8List bytes, String base, String encodedName})>
+  _fetchRecordPageFrom(
     CookieSession branch,
     String base,
     String path,
@@ -553,9 +608,7 @@ class ScheduleApi {
             const Duration(seconds: 10),
             onTimeout: () => throw const ScheduleException('教务页面解析超时，请重试'),
           );
-      _base = base;
-      if (encodedName.isNotEmpty) _encodedName = encodedName;
-      return bytes;
+      return (bytes: bytes, base: base, encodedName: encodedName);
     } on ScheduleException {
       rethrow;
     } on TimeoutException {
@@ -586,16 +639,31 @@ class ScheduleApi {
     }
   }
 
+  /// 纯解析不写共享状态：竞速落败分支不能覆盖胜出分支的姓名编码。
   String _captureIdentity(String html) {
     final match = RegExp(r'''xskbcx\.aspx\?[^"'<>]*?xm=([^&"'<>]+)''')
         .firstMatch(html);
-    if (match != null) _encodedName = match.group(1)!;
-    return _encodedName;
+    return match?.group(1) ?? '';
   }
 
-  static String _hiddenField(String html, String name) {
-    final match = RegExp('name="$name"[^>]*value="([^"]*)"').firstMatch(html);
-    return match?.group(1) ?? '';
+  /// 抓登录页全部隐藏字段（__VIEWSTATE/__EVENTVALIDATION/
+  /// __VIEWSTATEGENERATOR 等），原样回提交；只回 VIEWSTATE 时
+  /// 部分正方部署会拒绝登录且只回登录页，表现为静默失败。
+  static Map<String, String> _parseHiddenFields(String html) {
+    final fields = <String, String>{};
+    for (final tag in RegExp(r'<input[^>]*>', caseSensitive: false)
+        .allMatches(html)) {
+      final text = tag.group(0)!;
+      if (!RegExp(r'type\s*=\s*"?hidden', caseSensitive: false)
+          .hasMatch(text)) {
+        continue;
+      }
+      final name = RegExp(r'name\s*=\s*"([^"]+)"').firstMatch(text)?.group(1);
+      if (name == null || name.isEmpty) continue;
+      fields[name] =
+          RegExp(r'value\s*=\s*"([^"]*)"').firstMatch(text)?.group(1) ?? '';
+    }
+    return fields;
   }
 
   /// 表单按 GB2312 字节百分号编码（身份值“学生”等中文须如此提交）。
@@ -676,7 +744,11 @@ ScheduleData decodeAndParseSchedule(
   if (statusCode >= 400) {
     throw const ScheduleException('课表请求失败');
   }
-  if (!html.contains('星期一') || !RegExp(r'周[一二三四五六日天]第\d+').hasMatch(html)) {
+  // 不再用「星期一+周X第N」硬门槛拦截：表头写法不同（周一/星期一）
+  // 时页面明明有课却被判异常。先解析，解析不到再分类失败原因。
+  try {
+    return ScheduleParser.parse(html);
+  } on ScheduleParseException catch (error) {
     if (html.contains('维护')) throw const ScheduleMaintenanceException();
     if (RegExp(
           r'请重新登录|登录状态|用户登录|default2?\.aspx',
@@ -685,9 +757,12 @@ ScheduleData decodeAndParseSchedule(
         landedOnLogin) {
       throw const ScheduleSessionExpiredException();
     }
-    throw const ScheduleException('课表页面异常，请稍后重试');
+    throw ScheduleException(
+      '课表解析失败：${error.message}'
+      '（页面 ${(bytes.length / 1024).toStringAsFixed(0)} KB，'
+      'HTTP $statusCode），请重试同步',
+    );
   }
-  return ScheduleParser.parse(html);
 }
 
 /// 成绩/考试页解码+状态校验（后台 isolate 执行）。
