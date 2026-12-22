@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:home_widget/home_widget.dart';
@@ -84,19 +85,87 @@ class WidgetPublisher {
 
   final bool enabled;
 
+  // 发布合并+去重：启动/resume/同步保存常在几百毫秒内连发多次
+  // 内容相同或相近的发布，每次都跨通道写数据+刷新桌面组件。
+  // 首发立即执行（await 语义不变），300ms 窗口内的后续发布只
+  // 保留最新一份尾随发出；内容与上次已发布完全一致直接跳过。
+  String? _lastPublished;
+  String? _pendingData;
+  List<Completer<void>> _pendingWaiters = [];
+  Timer? _coalesceTimer;
+  DateTime? _lastPublishAt;
+
   Future<void> publishSchedule({
     required ScheduleData? schedule,
     required DateTime? semesterStart,
     DateTime? now,
-  }) => _publish(
-    scheduleKey,
-    ScheduleWidgetData.build(
-      schedule: schedule,
-      semesterStart: semesterStart,
-      now: now ?? DateTime.now(),
-    ),
-    scheduleProvider,
-  );
+  }) {
+    if (!enabled) return Future<void>.value();
+    final data = jsonEncode(
+      ScheduleWidgetData.build(
+        schedule: schedule,
+        semesterStart: semesterStart,
+        now: now ?? DateTime.now(),
+      ),
+    );
+    if (data == _lastPublished && _pendingData == null) {
+      return Future<void>.value();
+    }
+    final last = _lastPublishAt;
+    final elapsed = last == null ? null : DateTime.now().difference(last);
+    if (_pendingData == null &&
+        (elapsed == null || elapsed >= const Duration(milliseconds: 300))) {
+      _lastPublished = data;
+      _lastPublishAt = DateTime.now();
+      return _publishEncoded(data);
+    }
+    _pendingData = data;
+    final waiter = Completer<void>();
+    _pendingWaiters.add(waiter);
+    _coalesceTimer ??= Timer(
+      const Duration(milliseconds: 300) - (elapsed ?? Duration.zero),
+      _flushPending,
+    );
+    return waiter.future;
+  }
+
+  void _flushPending() {
+    _coalesceTimer = null;
+    final data = _pendingData;
+    final waiters = _pendingWaiters;
+    _pendingData = null;
+    _pendingWaiters = [];
+    if (data == null || data == _lastPublished) {
+      for (final waiter in waiters) {
+        waiter.complete();
+      }
+      return;
+    }
+    _lastPublished = data;
+    _lastPublishAt = DateTime.now();
+    unawaited(
+      _publishEncoded(data).whenComplete(() {
+        for (final waiter in waiters) {
+          waiter.complete();
+        }
+      }),
+    );
+  }
+
+  Future<void> _publishEncoded(String data) async {
+    try {
+      await publishWidgetData(
+        key: scheduleKey,
+        data: data,
+        provider: scheduleProvider,
+        qualifiedProvider: '$androidPackage.widget.$scheduleProvider',
+      );
+    } catch (_) {
+      // Widgets are optional; never break the app because of them.
+      // 发布失败清掉去重记录，下次同内容仍可重试。
+      if (_lastPublished == data) _lastPublished = null;
+    }
+  }
 
   Future<void> publishAll({
     required ScheduleData? schedule,
@@ -137,24 +206,6 @@ class WidgetPublisher {
       );
     } catch (_) {
       return false;
-    }
-  }
-
-  Future<void> _publish(
-    String key,
-    Map<String, dynamic> data,
-    String provider,
-  ) async {
-    if (!enabled) return;
-    try {
-      await publishWidgetData(
-        key: key,
-        data: jsonEncode(data),
-        provider: provider,
-        qualifiedProvider: '$androidPackage.widget.$provider',
-      );
-    } catch (_) {
-      // Widgets are optional; never break the app because of them.
     }
   }
 }

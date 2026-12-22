@@ -47,7 +47,7 @@ void main() {
       expect(history.flag, '', reason: '第$week周不应有标记');
     }
     final cancelled = data.coursesFor(week: 17, day: 4).single;
-    expect(cancelled.flag, '停课');
+    expect(cancelled.flag, '停·原周四第5-6节·待补');
     expect(cancelled.note, contains('原定 第17周 周四 第5-6节（12月24日）'));
     expect(cancelled.note, contains('河西A1-403 张老师'));
     expect(cancelled.note, contains('尚未安排补课（待补）'));
@@ -68,9 +68,12 @@ void main() {
       ),
     );
 
-    expect(data.coursesFor(week: 17, day: 4).single.flag, '停课');
+    expect(
+      data.coursesFor(week: 17, day: 4).single.flag,
+      '停·原周四第5-6节→补到周六第5-6节',
+    );
     final makeup = data.coursesFor(week: 17, day: 6).single;
-    expect(makeup.flag, '补·原周四');
+    expect(makeup.flag, '补·原周四第5-6节补到周六第5-6节');
     expect(makeup.room, '河西B2-101');
     expect(makeup.note, contains('已安排补课 第17周 周六 第5-6节'));
     expect(makeup.note, contains('推迟'));
@@ -94,14 +97,14 @@ void main() {
     );
 
     final original = data.coursesFor(week: 10, day: 4).single;
-    expect(original.flag, '调·推迟至周五');
+    expect(original.flag, '调·推迟至周五第7-8节');
     expect(original.note, contains('调课（调208A）：原 第10周 周四 第5-6节'));
     expect(original.note, contains('现 第10周 周五 第7-8节'));
     expect(original.note, contains('河西B1-203'));
     expect(original.note, contains('（推迟）'));
 
     final moved = data.coursesFor(week: 10, day: 5).single;
-    expect(moved.flag, '调·原周四');
+    expect(moved.flag, '调·原周四第5-6节');
     expect(moved.sections, [7, 8]);
     expect(moved.room, '河西B1-203');
     // 其他周周四正常无标记，周五无多余课程。
@@ -125,9 +128,9 @@ void main() {
       ),
     );
 
-    expect(data.coursesFor(week: 10, day: 4).single.flag, '调·提前至周三');
+    expect(data.coursesFor(week: 10, day: 4).single.flag, '调·提前至周三第5-6节');
     final moved = data.coursesFor(week: 10, day: 3).single;
-    expect(moved.flag, '调·原周四');
+    expect(moved.flag, '调·原周四第5-6节');
     expect(moved.note, contains('（提前）'));
     expect(data.coursesFor(week: 9, day: 3), isEmpty);
   });
@@ -145,7 +148,7 @@ void main() {
     );
 
     final makeup = data.coursesFor(week: 18, day: 6).single;
-    expect(makeup.flag, '补·原周四');
+    expect(makeup.flag, '补·原第17周周四第5-6节补到周六第5-6节');
     // 12月24日 = 第17周周四，备注同时给出周次与日期。
     expect(makeup.note, contains('补 第17周 周四 第5-6节（12月24日）'));
     expect(makeup.note, contains('现 第18周 周六 第5-6节'));
@@ -166,7 +169,7 @@ void main() {
       ),
     );
 
-    expect(data.coursesFor(week: 17, day: 4).single.flag, '停课');
+    expect(data.coursesFor(week: 17, day: 4).single.flag, '停·原周四第5-6节·待补');
     expect(data.coursesFor(week: 16, day: 4).single.flag, '');
     expect(
       data.coursesFor(week: 17, day: 4).single.note,

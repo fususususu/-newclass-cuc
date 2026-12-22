@@ -8,7 +8,6 @@ import '../../theme/appearance.dart';
 import '../backup/backup.dart';
 import '../calendar/calendar_data.dart';
 import '../calendar/campus_calendar.dart';
-import '../classrooms/classrooms.dart';
 import '../friends/friends.dart';
 import '../report/semester_report.dart';
 import '../schedule/cat_profile.dart';
@@ -39,13 +38,6 @@ Widget _panel(String title, Widget child) => Scaffold(
 );
 
 final _shortcuts = <SearchEntry<Widget>>[
-  SearchEntry(
-    SearchGroup.campus,
-    '空教室查询',
-    '空闲时段、教学楼与收藏',
-    const ClassroomsPage(),
-    '自习 座位',
-  ),
   SearchEntry(
     SearchGroup.campus,
     '好友课表',

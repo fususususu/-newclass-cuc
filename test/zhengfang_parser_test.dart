@@ -93,12 +93,15 @@ void main() {
     expect(makeup.sections, [5, 6]);
     expect(makeup.weeks, [12]);
     expect(makeup.room, '河西B1-203');
-    expect(makeup.flag, '补·原周五');
+    expect(makeup.flag, '补·原第8周周五第1-2节补到周四第5-6节');
     expect(makeup.note, contains('补 第8周 周五 第1-2节'));
     expect(makeup.note, contains('现 第12周 周四 第5-6节'));
     expect(makeup.note, contains('推迟补课'));
     expect(data.coursesFor(week: 11, day: 4), isEmpty);
-    expect(data.coursesFor(week: 12, day: 4).single.flag, '补·原周五');
+    expect(
+      data.coursesFor(week: 12, day: 4).single.flag,
+      '补·原第8周周五第1-2节补到周四第5-6节',
+    );
 
     expect(data.coursesFor(week: 2, day: 3).length, 1);
     expect(data.coursesFor(week: 3, day: 3).length, 1);

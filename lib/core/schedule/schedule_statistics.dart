@@ -64,7 +64,7 @@ class ScheduleStatistics {
           schedule,
           w,
           recurringDays: recurringDays,
-        ).where((l) => l.course.flag != '停课'),
+        ).where((l) => !l.course.flag.startsWith('停')),
     ];
     final agenda = TodayAgenda(
       schedule: ScheduleData(

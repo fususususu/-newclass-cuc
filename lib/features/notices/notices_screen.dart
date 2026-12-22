@@ -123,6 +123,13 @@ class _NoticesScreenState extends State<NoticesScreen> {
   ));
   Timer? _elapsedTimer;
   Timer? _prefetchTimer;
+
+  // 栏目结果节流合并：多栏目几乎同时完成时逐个 setState 会
+  // 连续重建整页列表；首个立即显示，300ms 窗口内的后续栏目
+  // 先缓冲、到点一次性合并刷新。
+  Timer? _columnFlushTimer;
+  final _pendingColumns = <(NoticeSource, List<NoticeItem>)>[];
+  DateTime? _lastColumnFlush;
   bool _prefetchEnabled = false; // 默认关：保稳定，附件点击时下载。
 
   @override
@@ -130,6 +137,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
     _cancelToken?.cancel();
     _elapsedTimer?.cancel();
     _prefetchTimer?.cancel();
+    _columnFlushTimer?.cancel();
     _progress.dispose();
     super.dispose();
   }
@@ -203,6 +211,30 @@ class _NoticesScreenState extends State<NoticesScreen> {
     });
   }
 
+  void _applyColumnItems(NoticeSource source, List<NoticeItem> items) {
+    final columns = {for (final n in items) n.columnName};
+    final kept = [
+      for (final e in _items)
+        if (!(e.sourceId == source.id && columns.contains(e.columnName))) e,
+    ];
+    _items = _mergeSortedNotices(kept, items);
+  }
+
+  void _flushPendingColumns(int gen) {
+    _columnFlushTimer = null;
+    if (!mounted || gen != _loadGen || _pendingColumns.isEmpty) {
+      _pendingColumns.clear();
+      return;
+    }
+    _lastColumnFlush = DateTime.now();
+    setState(() {
+      for (final (source, items) in _pendingColumns) {
+        _applyColumnItems(source, items);
+      }
+      _pendingColumns.clear();
+    });
+  }
+
   /// 后台抓取全部来源，完成后一次性刷新列表；前台只显示缓存+进度。
   /// 全程 60 秒总超时、可取消；无论成功/失败/超时/取消，
   /// _loading 都在 finally 复位，不会永远「更新中」。
@@ -216,6 +248,10 @@ class _NoticesScreenState extends State<NoticesScreen> {
     if (!mounted || gen != _loadGen) {
       return (added: -1, cancelled: true, timedOut: false);
     }
+    _columnFlushTimer?.cancel();
+    _columnFlushTimer = null;
+    _pendingColumns.clear();
+    _lastColumnFlush = null;
     final before = _items.map((e) => e.id).toSet();
     final sources = _activeSources;
     _progress.value = (
@@ -251,20 +287,30 @@ class _NoticesScreenState extends State<NoticesScreen> {
             );
           }
         },
-        // 每完成一个栏目立即合并显示，不等全部抓完。栏目名先收进
-        // Set（此前每条旧通知都 items.any 线性扫新条目，O(n·m)），
-        // 再与已排序旧列表线性归并，不全量重排。
+        // 每完成一个栏目合并显示，不等全部抓完；300ms 内连到
+        // 的栏目节流合并为一次 setState（见 _pendingColumns）。
         onColumnItems: (source, items) {
           if (!mounted || gen != _loadGen || items.isEmpty) return;
-          final columns = {for (final n in items) n.columnName};
-          final kept = [
-            for (final e in _items)
-              if (!(e.sourceId == source.id && columns.contains(e.columnName)))
-                e,
-          ];
-          setState(() => _items = _mergeSortedNotices(kept, items));
+          final last = _lastColumnFlush;
+          final elapsed = last == null ? null : DateTime.now().difference(last);
+          if (_pendingColumns.isEmpty &&
+              (elapsed == null ||
+                  elapsed >= const Duration(milliseconds: 300))) {
+            _lastColumnFlush = DateTime.now();
+            setState(() => _applyColumnItems(source, items));
+            return;
+          }
+          _pendingColumns.add((source, items));
+          _columnFlushTimer ??= Timer(
+            const Duration(milliseconds: 300) - (elapsed ?? Duration.zero),
+            () => _flushPendingColumns(gen),
+          );
         },
       );
+      // 最终合并 supersede 节流缓冲，避免迟到 flush 覆盖结果。
+      _columnFlushTimer?.cancel();
+      _columnFlushTimer = null;
+      _pendingColumns.clear();
       if (!mounted || gen != _loadGen) {
         return (added: -1, cancelled: true, timedOut: result.timedOut);
       }
@@ -394,7 +440,14 @@ class _NoticesScreenState extends State<NoticesScreen> {
     if (_selected == id) return;
     setState(() => _selected = id);
     await _prefs?.setString(_kLastSource, id);
-    await _load();
+    // 切来源先显示缓存，30 分钟内新鲜就不联网（与进页面一致），
+    // 避免每次切换都抓取卡顿；点「立即更新」仍强制刷新。
+    await _showCache();
+    final cachedAt = _cachedAt;
+    final fresh =
+        cachedAt != null &&
+        DateTime.now().difference(cachedAt) < const Duration(minutes: 30);
+    if (!fresh) await _load();
   }
 
   Future<void> _editSubscriptions() async {
@@ -711,6 +764,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
                               _sourceById[item.sourceId] ??
                               NoticeSources.all.first;
                           return ListTile(
+                            key: ValueKey(item.id),
                             contentPadding: EdgeInsets.zero,
                             leading: isUnread
                                 ? Container(

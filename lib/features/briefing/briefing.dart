@@ -28,6 +28,8 @@ class _BriefingCardState extends State<BriefingCard>
   bool? _preview;
   bool _visible = true;
   bool _scheduled = false;
+  (Object, DateTime?, DateTime)? _agendaKey;
+  TodayAgenda? _agendaCache;
 
   @override
   void initState() {
@@ -90,14 +92,22 @@ class _BriefingCardState extends State<BriefingCard>
     final target = DateUtils.addDaysToDate(now, tomorrow ? 1 : 0);
     final label = tomorrow ? '明日' : '今日';
     final schedule = settings.schedule;
-    final agenda = schedule == null
-        ? null
-        : TodayAgenda(
-            schedule: schedule,
-            semesterStart:
-                settings.semesterStart ?? SemesterCalendar.mondayOf(now),
-            now: now,
-          );
+    // agenda 构造扫全部课程×周次；同一分钟内复用，不随每次 build 重算。
+    TodayAgenda? agenda;
+    if (schedule != null) {
+      final minute = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+      final key = (schedule, settings.semesterStart, minute);
+      if (_agendaKey != key) {
+        _agendaKey = key;
+        _agendaCache = TodayAgenda(
+          schedule: schedule,
+          semesterStart:
+              settings.semesterStart ?? SemesterCalendar.mondayOf(now),
+          now: now,
+        );
+      }
+      agenda = _agendaCache;
+    }
     final lessons = tomorrow ? agenda?.tomorrow : agenda?.today;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;

@@ -135,7 +135,16 @@ class BackgroundPhoto {
           descriptor.width * descriptor.height > 6010000) {
         throw const FormatException('图片尺寸过大');
       }
-      final codec = await descriptor.instantiateCodec();
+      // 背景图按最长边 2048 解码（cacheWidth 等价）：原图可达
+      // 3072px 全尺寸常驻显存，每帧合成/模糊都付全图成本；
+      // 2048 对全屏背景+壁纸导出足够，像素量约降一半。
+      const maxSide = 2048;
+      final longest = math.max(descriptor.width, descriptor.height);
+      final scale = longest > maxSide ? maxSide / longest : 1.0;
+      final codec = await descriptor.instantiateCodec(
+        targetWidth: (descriptor.width * scale).round(),
+        targetHeight: (descriptor.height * scale).round(),
+      );
       final image = (await codec.getNextFrame().whenComplete(codec.dispose))
           .image;
       try {

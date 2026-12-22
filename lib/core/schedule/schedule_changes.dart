@@ -14,8 +14,8 @@ class ScheduleChange {
   ScheduleChangeKind get kind {
     final a = before, b = after;
     if (b == null) return ScheduleChangeKind.removed;
-    if (b.flag == '停课') return ScheduleChangeKind.cancelled;
-    if (a == null || a.flag == '停课') return ScheduleChangeKind.added;
+    if (b.flag.startsWith('停')) return ScheduleChangeKind.cancelled;
+    if (a == null || a.flag.startsWith('停')) return ScheduleChangeKind.added;
     if (_slot(a) == _slot(b) &&
         a.weeks.first == b.weeks.first &&
         a.room != b.room) {
@@ -194,7 +194,9 @@ List<ScheduleChange> scheduleChanges(
     available.removeAll(round.values);
   }
   for (final a in old) {
-    if (matched.containsKey(a) || a.flag != '停课') record(a, matched[a]);
+    if (matched.containsKey(a) || !a.flag.startsWith('停')) {
+      record(a, matched[a]);
+    }
   }
   for (final b in available) {
     record(null, b);

@@ -132,7 +132,7 @@ class FriendPlan {
     for (var week = 1; week <= weeks; week++) {
       for (final lesson in weekLessons(data, week, recurringDays: recurring)) {
         final c = lesson.course;
-        if (c.flag == '停课') continue;
+        if (c.flag.startsWith('停')) continue;
         final offset = (week - 1) * 7 + c.day - 1;
         days = math.max(days, offset + 1);
         final time = switch ((lesson.start, lesson.end)) {

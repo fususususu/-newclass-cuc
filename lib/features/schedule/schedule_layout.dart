@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/course.dart';
 import '../../core/models/schedule_data.dart';
 
+import '../../core/schedule/schedule_change_marks.dart';
 import '../../core/schedule/schedule_lessons.dart' show lessonTime;
 
 // Light paper/ink, dark paper/ink, accent and picker label. The original
@@ -47,6 +48,28 @@ const courseSwatches = [
 
 Color scheduleCourseAccent(Course course, {required bool dark}) =>
     _coursePalette(course, dark).accent;
+
+/// 调停补课醒目配色：停=红、调=橙、补=绿，与普通课程色块明显区分。
+({Color paper, Color ink, Color accent}) changeMarkColors(
+  ChangeMarkKind kind, {
+  required bool dark,
+}) => switch (kind) {
+  ChangeMarkKind.cancelled => (
+    paper: Color(dark ? 0xFF4A1F24 : 0xFFFFD9DC),
+    ink: Color(dark ? 0xFFFFB3BA : 0xFF8F1220),
+    accent: const Color(0xFFE5484D),
+  ),
+  ChangeMarkKind.movedAway || ChangeMarkKind.movedIn => (
+    paper: Color(dark ? 0xFF4A3418 : 0xFFFFE3B3),
+    ink: Color(dark ? 0xFFFFCF8A : 0xFF8A4B00),
+    accent: const Color(0xFFF08C00),
+  ),
+  ChangeMarkKind.makeup => (
+    paper: Color(dark ? 0xFF173D2A : 0xFFC9F2D8),
+    ink: Color(dark ? 0xFF8FE3B0 : 0xFF0B5C2E),
+    accent: const Color(0xFF1FA855),
+  ),
+};
 
 ({Color paper, Color ink}) scheduleCourseColors(
   Course course, {

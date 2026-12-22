@@ -4,6 +4,8 @@ import 'dart:isolate';
 
 import 'package:http/http.dart' as http;
 
+import '../../data/foreground_network.dart';
+
 /// 只保留 2026 年 12 月起的通知，更早的不显示、不缓存（用户要求）。
 final noticeCutoff = DateTime(2026, 12, 1);
 
@@ -456,6 +458,10 @@ class _FetchContext {
   _FetchContext(this.client, {this.cancelToken});
   final http.Client client;
   final NoticeCancelToken? cancelToken;
+
+  /// 每栏目请求前让路手动同步的闸门（fetchAllNotices 注入；
+  /// 详情页用户主动打开不设闸）。
+  Future<void> Function()? gate;
   final semaphore = _Semaphore(noticeMaxConcurrent);
   final cookies = <String, String>{};
 
@@ -480,6 +486,9 @@ class _FetchContext {
 }
 
 Future<String> _getOnce(_FetchContext ctx, String url, String referer) async {
+  if (ctx.cancelToken?.isCancelled ?? false) throw _cancelledError;
+  // 课表同步进行中时通知请求先等空闲，不抢校园网带宽拖慢同步。
+  await ctx.gate?.call();
   if (ctx.cancelToken?.isCancelled ?? false) throw _cancelledError;
   final http.Response response;
   try {
@@ -644,6 +653,12 @@ fetchAllNotices(
   final totalColumns = sources.fold<int>(0, (n, s) => n + s.columns.length);
   var doneColumns = 0;
   var finished = false;
+  ctx.gate = () async {
+    final idle = await ForegroundNetwork.waitIdle(
+      cancelled: () => finished || (cancelToken?.isCancelled ?? false),
+    );
+    if (!idle) throw _cancelledError;
+  };
   final outcomes = <String, List<_ColumnOutcome>>{
     for (final s in sources) s.id: [],
   };

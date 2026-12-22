@@ -505,6 +505,9 @@ class _Preview extends StatelessWidget {
                       if (photo != null)
                         Image.memory(
                           photo,
+                          // 预览卡约 360dp 宽：限解码宽度，
+                          // 不把原图全尺寸解进内存。
+                          cacheWidth: 720,
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) =>
                               ColoredBox(color: colors.paper),

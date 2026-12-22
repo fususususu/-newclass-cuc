@@ -673,27 +673,38 @@ class _CourseBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = _courseColors(context, course);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final mark = changeMark(course);
+    final markTone = mark == null
+        ? null
+        : changeMarkColors(mark.kind, dark: dark);
+    final tone = markTone == null
+        ? _courseColors(context, course)
+        : (paper: markTone.paper, ink: markTone.ink);
     final prefs = context.select<SettingsStore, SchedulePreferences>(
       (store) => store.schedulePreferences,
     );
     final block = Material(
       color: tone.paper.withValues(alpha: prefs.opacity),
-      borderRadius: BorderRadius.circular(12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: markTone == null
+            ? BorderSide.none
+            : BorderSide(color: markTone.accent, width: 1.6),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: LayoutBuilder(
           builder: (context, bounds) {
             final scaler = MediaQuery.textScalerOf(context);
-            final flagLabel = course.flag == 'P' ? '调' : course.flag;
-            final name =
-                '${flagLabel.isEmpty ? '' : '$flagLabel · '}${course.name}';
+            final name = course.name;
             final inset = bounds.maxWidth < 58 || name.length > 6 ? 4.0 : 7.0;
             final available = bounds.maxWidth - inset * 2;
             final titleHeight =
                 bounds.maxHeight -
                 21 -
+                (mark == null ? 0 : scaler.scale(11) * 1.25 * 2 + 2) -
                 details.length * scaler.scale(11.5) * 1.25;
             // Use the space above the location for as many full lines as fit.
             final fontSize = name.length > 6 && available < scaler.scale(13) * 5
@@ -708,6 +719,11 @@ class _CourseBlock extends StatelessWidget {
               fontSize: fontSize,
               height: 1.25,
               fontWeight: FontWeight.w700,
+              decoration: mark?.kind == ChangeMarkKind.cancelled
+                  ? TextDecoration.lineThrough
+                  : null,
+              decorationColor: markTone?.accent,
+              decorationThickness: 2,
             );
             final detailStyle = TextStyle(
               color: tone.ink,
@@ -741,10 +757,9 @@ class _CourseBlock extends StatelessWidget {
                     width: 15,
                     height: 3,
                     decoration: BoxDecoration(
-                      color: scheduleCourseAccent(
-                        course,
-                        dark: Theme.of(context).brightness == Brightness.dark,
-                      ),
+                      color:
+                          markTone?.accent ??
+                          scheduleCourseAccent(course, dark: dark),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -760,6 +775,18 @@ class _CourseBlock extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (mark != null)
+                    Text(
+                      mark.label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: markTone!.ink,
+                        fontSize: 11,
+                        height: 1.25,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   if (room != null)
                     FittedBox(
                       fit: BoxFit.scaleDown,
@@ -814,7 +841,39 @@ class _CourseBlock extends StatelessWidget {
         ),
       ),
       childWhenDragging: Opacity(opacity: .35, child: block),
-      child: block,
+      child: mark == null
+          ? block
+          : Stack(
+              children: [
+                Positioned.fill(child: block),
+                Positioned(
+                  top: 3,
+                  right: 3,
+                  child: Container(
+                    width: 19,
+                    height: 19,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: markTone!.accent,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.surface,
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Text(
+                      mark.badge,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        height: 1,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

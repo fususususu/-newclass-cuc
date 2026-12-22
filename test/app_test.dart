@@ -13,7 +13,6 @@ import 'package:newclass/data/schedule_service.dart';
 import 'package:newclass/features/calendar/campus_calendar.dart';
 import 'package:newclass/features/campus/campus_map.dart';
 import 'package:newclass/features/campus/campus_screen.dart';
-import 'package:newclass/features/classrooms/classrooms.dart';
 import 'package:newclass/features/friends/friends.dart';
 import 'package:newclass/features/report/semester_report.dart';
 import 'package:newclass/features/schedule/home_layout.dart';
@@ -319,8 +318,6 @@ void main() {
     await _pumpApp(tester, configured: true);
     await _tap(tester, _mainTab('campus'));
     final entry = find.text('校园地图');
-    final y = tester.getCenter(entry).dy;
-    expect(y, greaterThan(tester.getCenter(find.text('空教室查询')).dy));
 
     const asset = AssetImage('assets/campus_map.webp');
     await tester.runAsync(() => precacheImage(asset, tester.element(entry)));
@@ -358,7 +355,6 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     _expectMainSelected(tester, 'campus');
-    expect(find.text('空教室查询'), findsOneWidget);
   });
 
   testWidgets('schedule tools only offer editing, restore and exports', (
@@ -469,7 +465,6 @@ void main() {
         (find.text('作业与待办'), TasksPage),
         (find.text('课程统计'), StatisticsPage),
         (find.text('校历与倒计时'), CalendarPage),
-        (find.text('空教室查询'), ClassroomsPage),
         (find.text('好友课表'), FriendsPage),
         (find.text('课表变动'), ChangesPage),
         (find.text('学期回顾'), SemesterReportPage),

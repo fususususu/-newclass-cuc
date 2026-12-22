@@ -24,14 +24,16 @@ LessonTime? lessonTime(String value) {
 String _clockText(int minute) =>
     '${(minute ~/ 60).toString().padLeft(2, '0')}:${(minute % 60).toString().padLeft(2, '0')}';
 
-String _clean(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
+final _whitespace = RegExp(r'\s+');
+
+String _clean(String text) => text.trim().replaceAll(_whitespace, ' ');
 
 // The portal also uses P for ordinary rescheduling. Never infer cancellation
 // from that flag, a missing row, the timetable notes or a local annotation.
 final _cancelled = RegExp(r'[（(【\[]\s*停课\s*[）)】\]]|^停课[：: ]+|\s+停课$');
 
 bool lessonCancelled(Course c) =>
-    c.flag.trim() == '停课' ||
+    c.flag.trim().startsWith('停') ||
     _cancelled.hasMatch(c.name) ||
     c.room.trim() == '停课' ||
     _cancelled.hasMatch(c.rawWeeks);

@@ -191,11 +191,16 @@ class ScheduleService {
   Future<bool> _dailySync(DateTime current, int revision, _DailyRun run) async {
     ScheduleApi? api;
     RefreshLease? lease;
+    var gateHeld = false;
     try {
       lease = await store
           .claimRefresh(expectedRevision: revision, dailyAt: current)
           .timeout(const Duration(seconds: 10), onTimeout: () => null);
       if (lease == null || store.passwordRejected) return false;
+      // 每日同步同样占前台网络闸门：通知更新/附件预下载在它
+      // 期间让路，不与教务请求抢带宽（此前只有手动同步占闸）。
+      ForegroundNetwork.begin();
+      gateHeld = true;
       final cookiesOnly = defaultTargetPlatform == TargetPlatform.iOS;
       String? raw;
       try {
@@ -257,6 +262,7 @@ class ScheduleService {
       }
       return false;
     } finally {
+      if (gateHeld) ForegroundNetwork.end();
       if (identical(_dailyApi, api)) _dailyApi = null;
       api?.close();
       if (lease != null) await store.releaseRefresh(lease);

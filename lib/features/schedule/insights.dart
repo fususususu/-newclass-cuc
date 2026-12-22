@@ -129,7 +129,7 @@ class _ChangeDetails extends StatelessWidget {
     if (c.timeRange.isNotEmpty) c.timeRange,
     c.room.isEmpty ? '未注明教室' : c.room,
     if (c.teacher.isNotEmpty) c.teacher,
-    if (c.flag == '停课' && c.room != '停课') '停课',
+    if (c.flag.startsWith('停') && c.room != '停课') '停课',
   ].join(' · ');
 
   @override
@@ -189,7 +189,22 @@ class _ChangeDetails extends StatelessWidget {
   }
 }
 
+(Object, DateTime?, DateTime)? _statsKey;
+ScheduleStatistics? _statsCache;
+
+/// 全学期统计展开 20 周课次，build 里反复调用很贵；同一分钟内复用。
 ScheduleStatistics courseStatistics(SettingsStore store, DateTime now) {
+  final data = store.schedule!;
+  final minute = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+  final key = (data, store.semesterStart, minute);
+  if (_statsKey == key && _statsCache != null) return _statsCache!;
+  final stats = _courseStatistics(store, now);
+  _statsKey = key;
+  _statsCache = stats;
+  return stats;
+}
+
+ScheduleStatistics _courseStatistics(SettingsStore store, DateTime now) {
   final data = store.schedule!;
   final official = schoolTerm(data.semester);
   return ScheduleStatistics(

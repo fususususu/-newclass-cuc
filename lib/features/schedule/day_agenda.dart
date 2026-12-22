@@ -341,9 +341,20 @@ class _DayAgenda extends StatelessWidget {
       );
     }
 
+    final todayChanges = [
+      for (final lesson in today)
+        if (changeMark(lesson.course) != null) lesson,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (todayChanges.isNotEmpty) ...[
+          _TodayChangeCard(
+            lessons: todayChanges,
+            onOpen: (course) => onOpen(course, agenda.week!),
+          ),
+          const SizedBox(height: 4),
+        ],
         // Unknown times must not push today's classes below tomorrow's preview.
         if (!finished && today.isNotEmpty) timeline(preview: false),
         if (focus == null && !afterTerm) ...[
@@ -760,11 +771,42 @@ class _AgendaEntryState extends State<_AgendaEntry> {
           Text(course.room, style: muted),
         ],
         if (!hasTime) Text('时间待确认', style: muted),
-        if (course.flag.isNotEmpty)
-          Text(
-            course.flag == 'P' ? '调课' : '调停课 ${course.flag}',
-            style: muted?.copyWith(color: c.error, fontWeight: FontWeight.w700),
+        if (changeMark(course) case final mark?) ...[
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 19,
+                height: 19,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: changeMarkColors(mark.kind, dark: dark).accent,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  mark.badge,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  mark.label,
+                  style: muted?.copyWith(
+                    color: changeMarkColors(mark.kind, dark: dark).ink,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
           ),
+        ],
       ],
     );
     final accent = Container(
@@ -868,6 +910,117 @@ class _AgendaEntryState extends State<_AgendaEntry> {
                       curve: Curves.easeOutCubic,
                       child: content,
                     ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 今日调停补课显著提醒卡：当天有变动时置于今日日程上方，
+/// 逐条列课程、原→新标签与完整说明（原/现时间地点、提前/推迟）。
+class _TodayChangeCard extends StatelessWidget {
+  const _TodayChangeCard({required this.lessons, required this.onOpen});
+  final List<AgendaLesson> lessons;
+  final ValueChanged<Course> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      color: dark ? const Color(0xFF3A2A14) : const Color(0xFFFFF3D6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFF08C00), width: 1.4),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.campaign_rounded,
+                  color: Color(0xFFF08C00),
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '今日课表变动 · ${lessons.length} 处',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+            for (final lesson in lessons)
+              Builder(
+                builder: (context) {
+                  final course = lesson.course;
+                  final mark = changeMark(course)!;
+                  final tone = changeMarkColors(mark.kind, dark: dark);
+                  return InkWell(
+                    onTap: () => onOpen(course),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 21,
+                            height: 21,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: tone.accent,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              mark.badge,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                height: 1,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${course.name} · ${mark.label}',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: tone.ink,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                if (course.note.trim().isNotEmpty)
+                                  Text(
+                                    course.note.trim(),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
           ],
         ),
       ),

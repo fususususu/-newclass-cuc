@@ -88,7 +88,7 @@ class ScheduleApi {
     'http://10.134.240.248',
   ];
 
-  // 兼容旧引用（idle_classroom_api 等）；空教室业务待下一阶段适配。
+  // 兼容旧引用（idle_classroom_api 等桩文件）。
   static const casBase = 'http://10.134.240.60';
   static const jwBase = casBase;
   static const casService = '$jwBase/default2.aspx';
@@ -559,7 +559,7 @@ class ScheduleApi {
     }
   }
 
-  /// 兼容旧接口：老正方无 CAS 票据，空教室业务待下一阶段适配。
+  /// 兼容旧接口：老正方无 CAS 票据，空教室查询已下线。
   Future<String> requestServiceTicket({
     required String service,
     required String username,
@@ -567,7 +567,7 @@ class ScheduleApi {
     required String captchaUid,
     required String answer,
   }) async {
-    throw const LoginException('该功能尚未适配协和学院教务');
+    throw const LoginException('该功能已下线');
   }
 
   /// 拉取课表：三台服务器并行竞速（会话只在登录的那台有效，

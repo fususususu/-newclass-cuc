@@ -165,12 +165,27 @@ class _CourseDetails extends StatelessWidget {
                         background: tone.paper,
                         foreground: tone.ink,
                       ),
-                      if (course.flag.isNotEmpty)
-                        Text(
-                          course.flag == 'P' ? '调课' : course.flag,
-                          style: TextStyle(
-                            color: c.tertiary,
-                            fontWeight: FontWeight.w700,
+                      if (changeMark(course) case final mark?)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: ShapeDecoration(
+                            color: changeMarkColors(
+                              mark.kind,
+                              dark:
+                                  Theme.of(context).brightness ==
+                                  Brightness.dark,
+                            ).accent,
+                            shape: const StadiumBorder(),
+                          ),
+                          child: Text(
+                            mark.title,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
                         ),
                     ],
@@ -181,6 +196,70 @@ class _CourseDetails extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(course.name, style: Theme.of(context).textTheme.headlineSmall),
+            if (changeMark(course) case final mark?) ...[
+              const SizedBox(height: 14),
+              Builder(
+                builder: (context) {
+                  final dark = Theme.of(context).brightness == Brightness.dark;
+                  final tone = changeMarkColors(mark.kind, dark: dark);
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: tone.paper,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: tone.accent, width: 1.5),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 23,
+                              height: 23,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: tone.accent,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text(
+                                mark.badge,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  height: 1,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                mark.label,
+                                style: TextStyle(
+                                  color: tone.ink,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (course.note.trim().isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            course.note.trim(),
+                            style: TextStyle(color: tone.ink, height: 1.5),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
             const SizedBox(height: 24),
             const Divider(),
             for (final (label, value) in [
@@ -196,10 +275,7 @@ class _CourseDetails extends StatelessWidget {
               ('周次', _weeks),
               if (course.movedFromWeek case final int source)
                 ('原周次', '第 $source 周'),
-              (
-                RegExp(r'^(调课|停课|补课)（').hasMatch(course.note) ? '调停补课' : '备注',
-                course.note,
-              ),
+              if (changeMark(course) == null) ('备注', course.note),
             ])
               if (value.isNotEmpty)
                 Padding(

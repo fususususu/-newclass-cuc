@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/models/course.dart';
 import '../../core/models/schedule_data.dart';
+import '../../core/schedule/schedule_change_marks.dart';
 import '../../core/schedule/schedule_preferences.dart';
 import '../../core/schedule/sync_deadline.dart';
 import '../../core/schedule/study_insights.dart';
@@ -31,7 +32,11 @@ import 'schedule_preferences.dart' show pickScheduleDate;
 import 'captcha_sheet.dart';
 import 'schedule_sync_review.dart';
 import 'schedule_layout.dart'
-    show dragScheduleCourse, ScheduleRows, scheduleCourseAccent;
+    show
+        changeMarkColors,
+        dragScheduleCourse,
+        ScheduleRows,
+        scheduleCourseAccent;
 import 'schedule_tools.dart';
 
 part 'week_grid.dart';
@@ -70,8 +75,13 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   int _week = 1;
   DateTime? _selectedDate;
   bool _syncing = false;
-  String _syncStage = '正在同步课表…';
-  int _syncElapsedSeconds = 0;
+  // 同步阶段/秒数只驱动进度行局部刷新：此前每秒 setState 整页
+  // （含今日列表/周网格头部）重建，同步期间滚动明显卡顿。
+  final _syncProgress = ValueNotifier<({String stage, int seconds})>((
+    stage: '正在同步课表…',
+    seconds: 0,
+  ));
+  String get _syncStage => _syncProgress.value.stage;
   Timer? _syncTicker;
   Completer<void>? _syncCancel;
   bool get _showToday => widget.showToday;
@@ -125,10 +135,18 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     }
   }
 
+  @override
+  void didUpdateWidget(ScheduleScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 切回可见时补刷一次时钟，不等下一个整分钟。
+    if (widget.active && !oldWidget.active) _refreshClock();
+  }
+
   void _refreshClock() {
     final now = widget.now();
     _scheduleTick(now);
-    if (_showToday || !DateUtils.isSameDay(_previous, now)) {
+    // 隐藏页不整页重建：切 tab/切周时隐藏的今日页每分钟 rebuild 是卡顿源。
+    if (widget.active && (_showToday || !DateUtils.isSameDay(_previous, now))) {
       setState(() {
         if (_week == _store.currentWeek(_previous)) {
           _week = _store.currentWeek(now);
@@ -173,6 +191,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     _store.removeListener(_onStoreChanged);
     _clock?.cancel();
     _syncTicker?.cancel();
+    _syncProgress.dispose();
     super.dispose();
   }
 
@@ -228,19 +247,27 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     final cancel = _syncCancel = Completer<void>();
     // 全程硬性总超时 120 秒（手动输验证码的等待不计入，见下方顺延）。
     var deadline = DateTime.now().add(syncTotalTimeout);
-    setState(() {
-      _syncing = true;
-      _syncStage = '连接教务…';
-      _syncElapsedSeconds = 0;
-    });
+    _syncProgress.value = (stage: '连接教务…', seconds: 0);
+    setState(() => _syncing = true);
     _syncTicker?.cancel();
     _syncTicker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _syncing) {
-        setState(() => _syncElapsedSeconds = stopwatch.elapsed.inSeconds);
+        final seconds = stopwatch.elapsed.inSeconds;
+        if (seconds != _syncProgress.value.seconds) {
+          _syncProgress.value = (
+            stage: _syncProgress.value.stage,
+            seconds: seconds,
+          );
+        }
       }
     });
     void stage(String text) {
-      if (mounted) setState(() => _syncStage = text);
+      if (mounted && text != _syncProgress.value.stage) {
+        _syncProgress.value = (
+          stage: text,
+          seconds: _syncProgress.value.seconds,
+        );
+      }
     }
 
     _scheduleService.onProgress = stage;
@@ -519,7 +546,11 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (_syncing)
-                    LoadingPlaceholder(label: _syncStage)
+                    ValueListenableBuilder(
+                      valueListenable: _syncProgress,
+                      builder: (_, progress, _) =>
+                          LoadingPlaceholder(label: progress.stage),
+                    )
                   else ...[
                     Text('尚未同步课表', style: theme.textTheme.titleMedium),
                     const SizedBox(height: 4),
@@ -714,12 +745,15 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        '$_syncStage 已用 $_syncElapsedSeconds 秒',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: colors.onSurfaceVariant),
+                      child: ValueListenableBuilder(
+                        valueListenable: _syncProgress,
+                        builder: (_, progress, _) => Text(
+                          '${progress.stage} 已用 ${progress.seconds} 秒',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colors.onSurfaceVariant),
+                        ),
                       ),
                     ),
                     TextButton(onPressed: _cancelSync, child: const Text('取消')),
@@ -749,6 +783,12 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                     ),
                   ],
                 ),
+              ),
+            if (!_showToday && agenda != null)
+              _WeekChangeBar(
+                week: _week,
+                courses: _weekCourses,
+                onOpen: (course) => _showCourse(course, _week),
               ),
             Expanded(
               child: _refreshable(
@@ -782,6 +822,169 @@ class _ScheduleScreenState extends State<ScheduleScreen>
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 本周调停补课汇总条：本周有变动时显示在课表上方，点开逐条列表。
+class _WeekChangeBar extends StatelessWidget {
+  const _WeekChangeBar({
+    required this.week,
+    required this.courses,
+    required this.onOpen,
+  });
+  final int week;
+  final List<Course> courses;
+  final ValueChanged<Course> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final changes = weekChangeCourses(courses, week);
+    if (changes.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    int count(ChangeMarkKind kind) =>
+        changes.where((c) => changeMark(c)!.kind == kind).length;
+    final parts = [
+      if (count(ChangeMarkKind.cancelled) > 0)
+        '停 ${count(ChangeMarkKind.cancelled)}',
+      if (count(ChangeMarkKind.movedAway) + count(ChangeMarkKind.movedIn) > 0)
+        '调 ${count(ChangeMarkKind.movedAway) + count(ChangeMarkKind.movedIn)}',
+      if (count(ChangeMarkKind.makeup) > 0) '补 ${count(ChangeMarkKind.makeup)}',
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
+      child: Material(
+        color: dark ? const Color(0xFF3A2A14) : const Color(0xFFFFF3D6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Color(0xFFF08C00), width: 1.3),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => showModalBottomSheet<void>(
+            context: context,
+            showDragHandle: true,
+            builder: (sheetContext) => SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '第 $week 周课表变动 · ${changes.length} 处',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final course in changes)
+                      Builder(
+                        builder: (context) {
+                          final mark = changeMark(course)!;
+                          final tone = changeMarkColors(mark.kind, dark: dark);
+                          return InkWell(
+                            onTap: () {
+                              Navigator.pop(sheetContext);
+                              onOpen(course);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: 21,
+                                    height: 21,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: tone.accent,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Text(
+                                      mark.badge,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        height: 1,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '周${_days[course.day - 1]} ${course.periodLabel} · ${course.name}',
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                        ),
+                                        Text(
+                                          mark.label,
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                                color: tone.ink,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                        ),
+                                        if (course.note.trim().isNotEmpty)
+                                          Text(
+                                            course.note.trim(),
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: theme
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                  height: 1.4,
+                                                ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.campaign_rounded,
+                  color: Color(0xFFF08C00),
+                  size: 19,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '本周 ${changes.length} 处调停补课变动（${parts.join(' · ')}）',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

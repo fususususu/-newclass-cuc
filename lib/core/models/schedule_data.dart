@@ -51,6 +51,8 @@ class ScheduleSlot {
   );
 }
 
+final _maxWeekCache = Expando<int>('maxWeek');
+
 class ScheduleData {
   const ScheduleData({
     required this.semester,
@@ -78,7 +80,7 @@ class ScheduleData {
   /// Keep the semester navigable when hiding or moving its final lesson.
   final int weekCount;
 
-  int get maxWeek {
+  int get maxWeek => _maxWeekCache[this] ??= () {
     var max = weekCount;
     for (final course in courses) {
       for (final week in course.weeks) {
@@ -86,7 +88,7 @@ class ScheduleData {
       }
     }
     return max == 0 ? 20 : max;
-  }
+  }();
 
   List<Course> coursesFor({required int week, int? day}) => courses
       .where(

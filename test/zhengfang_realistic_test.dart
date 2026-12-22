@@ -76,7 +76,7 @@ void main() {
     expect(history.weeks, containsAll([1, 16, 18]));
     expect(history.weeks, isNot(contains(17)));
     final cancelled = data.courses.firstWhere(
-      (c) => c.name.contains('史纲要') && c.flag == '停课',
+      (c) => c.name.contains('史纲要') && c.flag.startsWith('停'),
     );
     expect(cancelled.weeks, [17]);
     expect(cancelled.note, contains('停课（停341A）'));
@@ -85,7 +85,10 @@ void main() {
     expect(cancelled.note, contains('推迟'));
     // 第16/18周史纲正常上课、无停课标记；第17周只有停课状态。
     expect(data.coursesFor(week: 16, day: 4).single.flag, '');
-    expect(data.coursesFor(week: 17, day: 4).single.flag, '停课');
+    expect(
+      data.coursesFor(week: 17, day: 4).single.flag,
+      '停·原周四第5-6节→补到第18周周四第5-6节',
+    );
     expect(data.coursesFor(week: 18, day: 4).single.flag, '');
 
     final coding = data.courses.firstWhere((c) => c.name == '程序设计');

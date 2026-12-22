@@ -511,7 +511,7 @@ class ScheduleParser {
         entries,
         record,
         current,
-        _provenanceLabel('补', original),
+        _provenanceLabel('补', original, current),
         description,
         fallback: _sameNameCourse(entries, record.name),
       );
@@ -531,7 +531,9 @@ class ScheduleParser {
         .toList();
     final codes = {...entry.codes}..remove(record.code);
 
-    final flag = record.kind == '停' ? '停课' : _movedLabel(original, current);
+    final flag = record.kind == '停'
+        ? _cancelledLabel(original, current)
+        : _movedLabel(original, current);
     entries[index] = _Entry(
       entry.course.copyWith(
         weeks: affected,
@@ -554,7 +556,7 @@ class ScheduleParser {
         entries,
         record,
         current,
-        _provenanceLabel(record.kind == '调' ? '调' : '补', original),
+        _provenanceLabel(record.kind == '调' ? '调' : '补', original, current),
         description,
         fallback: entry.course,
       );
@@ -581,7 +583,7 @@ class ScheduleParser {
     if (name.isEmpty) return;
     for (final entry in entries) {
       final course = entry.course;
-      if (course.flag != '停课' &&
+      if (!course.flag.startsWith('停') &&
           _sameName(course.name, name) &&
           course.day == slot.day &&
           course.sections.any(slot.sections.contains) &&
@@ -690,7 +692,37 @@ class ScheduleParser {
     return '';
   }
 
-  /// 调课原周简标：说明调到哪天、提前还是推迟。
+  /// 时段短写：周X第N-M节；与参照周不同时带周次，如第18周周一第5-6节。
+  static String _slotShort(
+    _ChangeSlot slot, {
+    List<int> referenceWeeks = const [],
+  }) {
+    final weekPart =
+        slot.weeks.isNotEmpty &&
+            referenceWeeks.isNotEmpty &&
+            !slot.weeks.any(referenceWeeks.contains)
+        ? '第${slot.weeks.first}周'
+        : '';
+    final sections = slot.sections;
+    final sectionPart = sections.isEmpty
+        ? ''
+        : '第${sections.first}'
+              '${sections.length > 1 ? '-${sections.last}' : ''}节';
+    return '$weekPart周${_dayName(slot.day!)}$sectionPart';
+  }
+
+  /// 停课简标：原哪节停、补到什么时候（未安排则标待补）。
+  static String _cancelledLabel(_ChangeSlot original, _ChangeSlot? current) {
+    final from = original.day == null ? '' : '·原${_slotShort(original)}';
+    if (current == null ||
+        current.day == null ||
+        _sameSlot(original, current)) {
+      return '停$from·待补';
+    }
+    return '停$from→补到${_slotShort(current, referenceWeeks: original.weeks)}';
+  }
+
+  /// 调课原周简标：说明调到哪天哪节、提前还是推迟。
   static String _movedLabel(_ChangeSlot original, _ChangeSlot? current) {
     if (current?.day == null) return '调课';
     if (current!.day == original.day &&
@@ -702,13 +734,25 @@ class ScheduleParser {
           '${sections.length > 1 ? '-${sections.last}' : ''}节';
     }
     final direction = _direction(original, current);
-    return '调·${direction.isEmpty ? '' : direction}至周${_dayName(current.day!)}';
+    return '调·${direction.isEmpty ? '' : direction}至'
+        '${_slotShort(current, referenceWeeks: original.weeks)}';
   }
 
-  /// 现/补课时间简标：说明是从哪天调/补过来的。
-  static String _provenanceLabel(String kind, _ChangeSlot? original) {
+  /// 现/补课时间简标：原哪节、补/调到哪节，一眼看清来龙去脉。
+  static String _provenanceLabel(
+    String kind,
+    _ChangeSlot? original,
+    _ChangeSlot? current,
+  ) {
     if (original?.day == null) return kind == '补' ? '补课' : '调课';
-    return '$kind·原周${_dayName(original!.day!)}';
+    final from = _slotShort(
+      original!,
+      referenceWeeks: current?.weeks ?? const [],
+    );
+    if (kind == '补' && current?.day != null) {
+      return '补·原$from补到${_slotShort(current!)}';
+    }
+    return '$kind·原$from';
   }
 
   /// 详情页完整说明：原/现时间地点教师对比 + 提前/推迟方向；

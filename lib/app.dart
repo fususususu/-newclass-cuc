@@ -13,6 +13,7 @@ import 'core/schedule/sync_window.dart';
 import 'core/storage/settings_store.dart';
 import 'core/widgets/widget_bridge.dart';
 import 'core/widgets/widget_data.dart';
+import 'data/foreground_network.dart';
 import 'data/schedule_service.dart';
 import 'features/calendar/campus_calendar.dart';
 import 'features/tasks/tasks.dart';
@@ -69,18 +70,67 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
   int? _lastRevision;
   bool _openedFromShortcut = false;
 
+  // resume/启动任务风暴治理：planner（任务/校历/天气）去抖后
+  // 错峰延迟到空闲再跑，距上次刷新 <10 分钟直接跳过，手动
+  // 同步进行中推迟到同步结束，避免回前台瞬间多路网络+锁
+  // 争抢把界面和同步一起拖卡。
+  Timer? _plannerTimer;
+  final _plannerStagger = <Timer>[];
+  DateTime? _lastPlannerRefresh;
+  DateTime? _lastResumeAt;
+
   void _onIdentityChanged() {
     if (_lastRevision == widget.store.revision) return;
     _lastRevision = widget.store.revision;
+    // 切账号立即同步任务投影，清掉旧账号小组件数据，不等去抖。
+    _lastPlannerRefresh = null;
     unawaited(syncTasks(widget.store).catchError((_) {}));
   }
 
-  void _refreshPlanner() {
+  void _refreshPlanner({Duration delay = const Duration(milliseconds: 600)}) {
     if (!widget.enablePlatformServices) return;
-    _lastRevision = null;
     _onIdentityChanged();
-    unawaited(refreshCalendar().catchError((_) {}));
-    unawaited(refreshWeatherIfNeeded().catchError((_) {}));
+    final last = _lastPlannerRefresh;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(minutes: 10)) {
+      return;
+    }
+    _plannerTimer?.cancel();
+    _plannerTimer = Timer(delay, _runPlannerRefresh);
+  }
+
+  void _runPlannerRefresh() {
+    _plannerTimer = null;
+    if (!mounted || !widget.enablePlatformServices) return;
+    if (ForegroundNetwork.isBusy) {
+      // 手动同步优先：planner 推迟到同步空闲后再跑。
+      _plannerTimer = Timer(const Duration(seconds: 2), _runPlannerRefresh);
+      return;
+    }
+    _lastPlannerRefresh = DateTime.now();
+    unawaited(syncTasks(widget.store).catchError((_) {}));
+    for (final timer in _plannerStagger) {
+      timer.cancel();
+    }
+    _plannerStagger.clear();
+    _staggerPlanner(const Duration(seconds: 1), refreshCalendar);
+    _staggerPlanner(const Duration(seconds: 2), refreshWeatherIfNeeded);
+  }
+
+  /// 错峰任务到点时若手动同步刚开始，推迟重试而不是直接丢弃
+  /// （否则 10 分钟节流内校历/天气整轮被跳过）。
+  void _staggerPlanner(Duration delay, Future<void> Function() task) {
+    late final Timer timer;
+    timer = Timer(delay, () {
+      _plannerStagger.remove(timer);
+      if (!mounted || !widget.enablePlatformServices) return;
+      if (ForegroundNetwork.isBusy) {
+        _staggerPlanner(const Duration(seconds: 2), task);
+        return;
+      }
+      unawaited(task().catchError((_) {}));
+    });
+    _plannerStagger.add(timer);
   }
 
   @override
@@ -88,6 +138,7 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (widget.enablePlatformServices) {
+      _lastRevision = widget.store.revision;
       widget.store.addListener(_onIdentityChanged);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -97,7 +148,8 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
           );
           unawaited(syncWidgetPalette());
         }
-        _refreshPlanner();
+        // 启动先让首帧落地，planner 延迟到空闲再错峰刷新。
+        _refreshPlanner(delay: const Duration(milliseconds: 1500));
         unawaited(_initPlatform());
       });
     }
@@ -176,6 +228,13 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
       widget.usage?.foreground(state == AppLifecycleState.resumed);
     }
     if (state == AppLifecycleState.resumed) {
+      // 系统可能连发 resumed：2 秒内重复事件只处理一次。
+      final now = DateTime.now();
+      final last = _lastResumeAt;
+      if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+        return;
+      }
+      _lastResumeAt = now;
       _refreshPlanner();
       _refreshScheduleSilently();
     }
@@ -233,6 +292,10 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _morningSync?.cancel();
+    _plannerTimer?.cancel();
+    for (final timer in _plannerStagger) {
+      timer.cancel();
+    }
     widget.store.removeListener(_onIdentityChanged);
     _taskShares.dispose();
     widget.usage?.foreground(false);

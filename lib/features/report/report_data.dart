@@ -92,7 +92,7 @@ class SemesterReportData {
     for (var w = 1; w <= weeks.length; w++) {
       final weekdays = <int>{};
       for (final lesson in weekLessons(schedule, w, recurringDays: days)) {
-        if (lesson.course.flag == '停课') continue;
+        if (lesson.course.flag.startsWith('停')) continue;
         weekdays.add(lesson.course.day);
         final minute = lesson.start;
         if (minute == null) {

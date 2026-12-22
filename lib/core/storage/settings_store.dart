@@ -154,16 +154,25 @@ class SettingsStore extends ChangeNotifier {
     return week;
   }
 
-  Future<T> _write<T>(Future<T> Function() action, {Duration? waitTimeout}) =>
-      withCacheLock(() async {
-        // reload 挂起不能堵住写入本身：超时用现有缓存继续。
-        try {
-          await _prefs.reload().timeout(const Duration(seconds: 2));
-        } on TimeoutException {
-          // 用现有缓存继续写入。
-        }
-        return action();
-      }, waitTimeout: waitTimeout);
+  /// 全局锁内默认不 reload：prefs.reload() 整表回传在每次小写入
+  /// （租约/标记/保存）都付一遍，是同步与操作卡顿的主因之一。
+  /// 只有真正需要跨引擎新鲜度的读改写（租约 claim/校验、load、
+  /// reloadCaches、saveSchedule、编辑冲突校验）才传 [reload]。
+  Future<T> _write<T>(
+    Future<T> Function() action, {
+    Duration? waitTimeout,
+    bool reload = false,
+  }) => withCacheLock(() async {
+    if (reload) {
+      // reload 挂起不能堵住写入本身：超时用现有缓存继续。
+      try {
+        await _prefs.reload().timeout(const Duration(seconds: 2));
+      } on TimeoutException {
+        // 用现有缓存继续写入。
+      }
+    }
+    return action();
+  }, waitTimeout: waitTimeout);
 
   /// 非关键后置写入（备份/安全存储/小组件发布）：有界且失败
   /// 不影响主课表保存，绝不让同步尾段挂死报「保存课表超时」。
@@ -195,38 +204,42 @@ class SettingsStore extends ChangeNotifier {
   }) {
     // 租约 claim 不得在锁上久等：手动 force 2 秒、后台 5 秒，
     // 超时跳过锁直接写（本地队列/跨引擎锁都可抢占）。
-    return _write(waitTimeout: Duration(seconds: force ? 2 : 5), () async {
-      if (!_current || revision != expectedRevision) return null;
-      if (dailyAt != null &&
-          !scheduleAutoSyncDue(
-            now: dailyAt,
-            fetchedAt: _readOriginal()?.fetchedAt,
-            lastAttempt: scheduleAutoSyncAttempt,
-          )) {
-        return null;
-      }
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final old = _object(_scheduleLease);
-      final start = old['start'];
-      // 手动同步 force 抢占：后台每日同步被取消后仍可能占着租约
-      // 跑残余流程（验证码竞速等），僵尸租约最长堵 5 分钟，
-      // 不能让用户点同步只得到「课表正在同步」。被抢占方后续
-      // _owns 检查失败会自行放弃，release 也只删自己的 token。
-      if (!force &&
-          old['revision'] == revision &&
-          start is int &&
-          start <= now &&
-          now - start < _leaseLifetime.inMilliseconds) {
-        return null;
-      }
-      final token = jsonEncode({
-        'revision': revision,
-        'start': now,
-        'id': Random.secure().nextInt(1 << 30),
-      });
-      if (!await _prefs.setString(_scheduleLease, token)) return null;
-      return RefreshLease._(_scheduleLease, token, revision);
-    });
+    return _write(
+      reload: true,
+      waitTimeout: Duration(seconds: force ? 2 : 5),
+      () async {
+        if (!_current || revision != expectedRevision) return null;
+        if (dailyAt != null &&
+            !scheduleAutoSyncDue(
+              now: dailyAt,
+              fetchedAt: _readOriginal()?.fetchedAt,
+              lastAttempt: scheduleAutoSyncAttempt,
+            )) {
+          return null;
+        }
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final old = _object(_scheduleLease);
+        final start = old['start'];
+        // 手动同步 force 抢占：后台每日同步被取消后仍可能占着租约
+        // 跑残余流程（验证码竞速等），僵尸租约最长堵 5 分钟，
+        // 不能让用户点同步只得到「课表正在同步」。被抢占方后续
+        // _owns 检查失败会自行放弃，release 也只删自己的 token。
+        if (!force &&
+            old['revision'] == revision &&
+            start is int &&
+            start <= now &&
+            now - start < _leaseLifetime.inMilliseconds) {
+          return null;
+        }
+        final token = jsonEncode({
+          'revision': revision,
+          'start': now,
+          'id': Random.secure().nextInt(1 << 30),
+        });
+        if (!await _prefs.setString(_scheduleLease, token)) return null;
+        return RefreshLease._(_scheduleLease, token, revision);
+      },
+    );
   }
 
   bool _owns(RefreshLease lease) =>
@@ -234,11 +247,14 @@ class SettingsStore extends ChangeNotifier {
       revision == lease.revision &&
       _prefs.get(lease.key) == lease.token;
 
-  Future<bool> ownsRefresh(RefreshLease lease) =>
-      _write(waitTimeout: const Duration(seconds: 2), () async => _owns(lease));
+  Future<bool> ownsRefresh(RefreshLease lease) => _write(
+    reload: true,
+    waitTimeout: const Duration(seconds: 2),
+    () async => _owns(lease),
+  );
 
   Future<void> releaseRefresh(RefreshLease lease) =>
-      _write(waitTimeout: const Duration(seconds: 2), () async {
+      _write(reload: true, waitTimeout: const Duration(seconds: 2), () async {
         if (_prefs.get(lease.key) == lease.token) {
           await _prefs.remove(lease.key);
         }
@@ -247,11 +263,11 @@ class SettingsStore extends ChangeNotifier {
   Future<void> reportRefreshError(
     RefreshLease lease,
     WidgetPublisher publisher,
-  ) => _write(() async {
-    if (_owns(lease)) {
-      await publisher.setError(true);
-    }
-  });
+  ) async {
+    // 锁内只校验租约归属，小组件发布移出锁。
+    final owns = await _write(reload: true, () async => _owns(lease));
+    if (owns) await publisher.setError(true);
+  }
 
   String? _hashInput;
   String _hashValue = '';
@@ -480,10 +496,11 @@ class SettingsStore extends ChangeNotifier {
     if (_undo.isNotEmpty) await _saveEdits(_undo.last, undo: true);
   }
 
-  Future<void> _saveEdits(ScheduleEdits value, {required bool undo}) {
+  Future<void> _saveEdits(ScheduleEdits value, {required bool undo}) async {
     final key = scheduleEditsKey;
     final previous = edits;
-    return _write(() async {
+    // 冲突校验需跨引擎新鲜度保留 reload；小组件发布移出锁。
+    await _write(reload: true, () async {
       final latest = _readOriginal();
       if (!_current ||
           key != scheduleEditsKey ||
@@ -520,15 +537,15 @@ class SettingsStore extends ChangeNotifier {
       }
       _mergeSchedule();
       await _persistTerm();
-      await _publishSchedule();
-      notifyListeners();
     });
+    notifyListeners();
+    await _publishSchedule();
   }
 
-  Future<void> saveSchedulePreferences(SchedulePreferences value) {
+  Future<void> saveSchedulePreferences(SchedulePreferences value) async {
     final key = schedulePreferencesKey;
     final term = scheduleEditsKey;
-    return _write(() async {
+    await _write(reload: true, () async {
       if (!_current ||
           key != schedulePreferencesKey ||
           term != scheduleEditsKey ||
@@ -537,9 +554,9 @@ class SettingsStore extends ChangeNotifier {
       }
       await _prefs.setString(key, jsonEncode(value.toJson()));
       _reloadSchedule();
-      await _publishSchedule();
-      notifyListeners();
     });
+    notifyListeners();
+    await _publishSchedule();
   }
 
   void _reloadSchedule() {
@@ -580,60 +597,70 @@ class SettingsStore extends ChangeNotifier {
     await _prefs.remove(scheduleAutoSyncAttemptKey);
   }
 
-  Future<void> load() => _write(() async {
+  Future<void> load() async {
+    // 安全存储读取移出全局锁；锁内只做 reload+状态装配。
+    var loadedAccount = '';
+    var loadedPassword = '';
     try {
-      account = (await _credentials.readAccount())?.trim() ?? '';
-      password = await _credentials.readPassword() ?? '';
+      loadedAccount = (await _credentials.readAccount())?.trim() ?? '';
+      loadedPassword = await _credentials.readPassword() ?? '';
     } catch (_) {
-      account = '';
-      password = '';
+      loadedAccount = '';
+      loadedPassword = '';
     }
-    _revision = _prefs.getInt(_identityRevision) ?? 0;
-    _undo.clear();
-    _reloadSchedule();
-    // 备份自愈：主缓存还在但备份缺失（旧版本保存的课表）时补写，
-    // 之后主缓存丢失也能恢复，不会变「尚未同步课表」。
-    final current = originalSchedule;
-    if (current != null &&
-        current.courses.isNotEmpty &&
-        (_prefs.getString(scheduleBackupKey) ?? '').isEmpty) {
-      await _prefs.setString(
-        scheduleBackupKey,
-        jsonEncode({...current.toJson(), 'owner': _accountHash}),
-      );
-    }
-    if (schedule != null && readSemesterStart(_prefs) != semesterStart) {
-      await _persistTerm();
-    }
-  });
+    await _write(reload: true, () async {
+      account = loadedAccount;
+      password = loadedPassword;
+      _revision = _prefs.getInt(_identityRevision) ?? 0;
+      _undo.clear();
+      _reloadSchedule();
+      // 备份自愈：主缓存还在但备份缺失（旧版本保存的课表）时补写，
+      // 之后主缓存丢失也能恢复，不会变「尚未同步课表」。
+      final current = originalSchedule;
+      if (current != null &&
+          current.courses.isNotEmpty &&
+          (_prefs.getString(scheduleBackupKey) ?? '').isEmpty) {
+        await _prefs.setString(
+          scheduleBackupKey,
+          jsonEncode({...current.toJson(), 'owner': _accountHash}),
+        );
+      }
+      if (schedule != null && readSemesterStart(_prefs) != semesterStart) {
+        await _persistTerm();
+      }
+    });
+  }
 
-  Future<void> reloadCaches({bool publish = false}) => _write(() async {
-    if (!_current) return;
-    final before = (
-      schedule,
-      originalSchedule,
-      edits,
-      semesterStart,
-      schedulePreferences,
-      scheduleArchives,
-      changeHistory,
-    );
-    _reloadSchedule();
-    if (publish) {
-      await _publishSchedule();
-    }
-    final after = (
-      schedule,
-      originalSchedule,
-      edits,
-      semesterStart,
-      schedulePreferences,
-      scheduleArchives,
-      changeHistory,
-    );
-    // 每次回前台都会走到这里；无变化时不广播，避免整棵 watch 树重建。
-    if (before != after) notifyListeners();
-  });
+  Future<void> reloadCaches({bool publish = false}) async {
+    var changed = false;
+    await _write(reload: true, () async {
+      if (!_current) return;
+      final before = (
+        schedule,
+        originalSchedule,
+        edits,
+        semesterStart,
+        schedulePreferences,
+        scheduleArchives,
+        changeHistory,
+      );
+      _reloadSchedule();
+      final after = (
+        schedule,
+        originalSchedule,
+        edits,
+        semesterStart,
+        schedulePreferences,
+        scheduleArchives,
+        changeHistory,
+      );
+      // 每次回前台都会走到这里；无变化时不广播，避免整棵 watch 树重建。
+      changed = before != after;
+    });
+    if (changed) notifyListeners();
+    // 小组件发布移出锁（内容去重在发布器内）。
+    if (publish) await _publishSchedule();
+  }
 
   Future<void> _persistTerm() async {
     if (semesterStart == null) return;
@@ -648,20 +675,34 @@ class SettingsStore extends ChangeNotifier {
     WidgetPublisher? publisher,
     RefreshLease? lease,
     ScheduleReviewRequired? confirmation,
-  }) =>
-      // 保存走可抢占锁等待：队列被挂起的后台写入占住时 2 秒
-      // 跳过直接写，不再无界排队耗到「保存课表超时」。
-      _write(waitTimeout: const Duration(seconds: 2), () async {
+  }) async {
+    // extras（备份/安全存储/归档恢复/小组件发布）移出全局锁：
+    // 锁内只做校验+主缓存写入，锁外有界执行后只 notify 一次，
+    // 不再让发布/安全存储挂起占锁拖住后续所有写入。
+    ({
+      String encoded,
+      ScheduleArchive? returning,
+      List<ScheduleChange> changes,
+    })?
+    pending;
+    // 保存走可抢占锁等待：队列被挂起的后台写入占住时 2 秒
+    // 跳过直接写，不再无界排队耗到「保存课表超时」。
+    await _write(
+      reload: true,
+      waitTimeout: const Duration(seconds: 2),
+      () async {
         if (!_current ||
             (lease != null && !_owns(lease)) ||
             (expectedRevision != null && expectedRevision != _revision)) {
           throw StateError('教务账号或同步请求已更改');
         }
         final latest = _readOriginal();
+        // toJson 只算一次：确认校验与主缓存/备份编码共用。
+        final valueJson = value.toJson();
         if (confirmation != null &&
             (revision != confirmation.revision ||
                 jsonEncode(latest?.toJson()) != confirmation._baseline ||
-                jsonEncode(value.toJson()) != confirmation._candidate)) {
+                jsonEncode(valueJson) != confirmation._candidate)) {
           throw StateError('课表已变化，请重新同步');
         }
         if (latest != null && latest.fetchedAt.isAfter(value.fetchedAt)) {
@@ -683,45 +724,52 @@ class SettingsStore extends ChangeNotifier {
                   .where((a) => a.semester == value.semester)
                   .firstOrNull
             : null;
-        // 主缓存优先写入并立即生效：安全存储/备份/小组件发布
-        // 全部后置有界，任一挂起都不堵主保存。
-        await writeSchedule(_prefs, value, owner: _accountHash);
+        // 主缓存与备份复用同一编码字符串，不再各 jsonEncode 一遍。
+        final encoded = jsonEncode({...valueJson, 'owner': _accountHash});
+        await _prefs.setString(scheduleKey, encoded);
         _undo.clear();
         originalSchedule = value;
         _mergeSchedule();
         if (switching) _loadArchives();
-        notifyListeners();
-        await _bounded(
-          _saveScheduleExtras(
-            value,
-            cookies: cookies,
-            publisher: publisher,
-            returning: returning,
-            changes: changes,
-          ),
-          6,
-        );
-        notifyListeners();
-      });
+        pending = (encoded: encoded, returning: returning, changes: changes);
+      },
+    );
+    final extras = pending;
+    if (extras == null) return;
+    await _bounded(
+      _saveScheduleExtras(
+        value,
+        encoded: extras.encoded,
+        cookies: cookies,
+        publisher: publisher,
+        returning: extras.returning,
+        changes: extras.changes,
+      ),
+      6,
+    );
+    notifyListeners();
+  }
 
   /// 主缓存写入后的后置项：备份、安全存储、归档恢复、变更
   /// 记录、小组件发布。整体与单项都有界，失败不回滚主课表。
   Future<void> _saveScheduleExtras(
     ScheduleData value, {
+    required String encoded,
     String? cookies,
     WidgetPublisher? publisher,
     ScheduleArchive? returning,
     required List<ScheduleChange> changes,
   }) async {
-    // 备份写最新一份（含首次保存）：主缓存丢失时自动恢复。
+    // 已被更新的课表取代时旧 extras 整体放弃，避免旧备份/归档
+    // 恢复覆盖新数据（extras 移出锁后可能与下一次保存交错）。
+    final current = originalSchedule;
+    if (current != null && current.fetchedAt.isAfter(value.fetchedAt)) {
+      return;
+    }
+    // 备份写最新一份（含首次保存）：与主缓存同一编码字符串，
+    // 主缓存丢失时自动恢复。
     if (value.courses.isNotEmpty) {
-      await _bounded(
-        _prefs.setString(
-          scheduleBackupKey,
-          jsonEncode({...value.toJson(), 'owner': _accountHash}),
-        ),
-        3,
-      );
+      await _bounded(_prefs.setString(scheduleBackupKey, encoded), 3);
     }
     if (cookies != null) {
       await _bounded(_credentials.saveScheduleCookies(cookies), 3);
@@ -737,10 +785,7 @@ class SettingsStore extends ChangeNotifier {
         ),
         2,
       );
-      await _bounded(
-        _prefs.setString(semesterStartForKey, value.semester),
-        2,
-      );
+      await _bounded(_prefs.setString(semesterStartForKey, value.semester), 2);
       if (returning.edits.isEmpty) {
         await _bounded(_prefs.remove(scheduleEditsKey), 2);
       } else {
@@ -757,8 +802,7 @@ class SettingsStore extends ChangeNotifier {
       } else {
         await _bounded(
           _prefs.setStringList(scheduleChangesKey, [
-            for (final batch in returning.changes)
-              jsonEncode(batch.toJson()),
+            for (final batch in returning.changes) jsonEncode(batch.toJson()),
           ]),
           2,
         );
@@ -798,64 +842,83 @@ class SettingsStore extends ChangeNotifier {
     }
   }
 
-  Future<void> setSemesterStart(DateTime date) => _write(() async {
-    await _prefs.setBool(semesterStartManualKey, true);
-    originalSchedule = _readOriginal();
-    _mergeSchedule(startOverride: SemesterCalendar.mondayOf(date));
-    await _persistTerm();
-    await _publishSchedule();
+  Future<void> setSemesterStart(DateTime date) async {
+    await _write(() async {
+      await _prefs.setBool(semesterStartManualKey, true);
+      originalSchedule = _readOriginal();
+      _mergeSchedule(startOverride: SemesterCalendar.mondayOf(date));
+      await _persistTerm();
+    });
     notifyListeners();
-  });
+    await _publishSchedule();
+  }
 
   /// 官网校历开学日：非手动校准时优先采用，手动值不被覆盖。
-  Future<void> applyOfficialTermStart(DateTime date) => _write(() async {
-    if (_prefs.getBool(semesterStartManualKey) ?? false) return;
+  Future<void> applyOfficialTermStart(DateTime date) async {
     final monday = SemesterCalendar.mondayOf(date);
+    // 无变化时连锁都不进：校历刷新每次 resume 都可能走到这里。
     if (semesterStart == monday) return;
-    originalSchedule = _readOriginal();
-    _mergeSchedule(startOverride: monday);
-    await _persistTerm();
-    await _publishSchedule();
+    var changed = false;
+    await _write(() async {
+      if (_prefs.getBool(semesterStartManualKey) ?? false) return;
+      if (semesterStart == monday) return;
+      originalSchedule = _readOriginal();
+      _mergeSchedule(startOverride: monday);
+      await _persistTerm();
+      changed = true;
+    });
+    if (!changed) return;
     notifyListeners();
-  });
+    await _publishSchedule();
+  }
 
-  Future<void> saveSetup({required String account, required String password}) =>
-      _write(() async {
-        final trimmedAccount = account.trim();
-        if (!_current) throw StateError('教务账号已更改');
-        final switched = this.account != trimmedAccount;
-        if (switched) await _archiveCurrent();
-        if (switched || this.password != password) await _invalidateSession();
-        if (switched) {
-          // The secure store writes separate keys. An interrupted switch must
-          // never leave one account paired with the other account's password.
+  Future<void> saveSetup({
+    required String account,
+    required String password,
+  }) async {
+    var switched = false;
+    await _write(() async {
+      final trimmedAccount = account.trim();
+      if (!_current) throw StateError('教务账号已更改');
+      switched = this.account != trimmedAccount;
+      if (switched) await _archiveCurrent();
+      if (switched || this.password != password) await _invalidateSession();
+      if (switched) {
+        // The secure store writes separate keys. An interrupted switch must
+        // never leave one account paired with the other account's password.
+        await _credentials.savePassword('');
+        try {
+          await _credentials.saveAccount(trimmedAccount);
+          if (password.isNotEmpty) await _credentials.savePassword(password);
+        } catch (_) {
           await _credentials.savePassword('');
-          try {
-            await _credentials.saveAccount(trimmedAccount);
-            if (password.isNotEmpty) await _credentials.savePassword(password);
-          } catch (_) {
-            await _credentials.savePassword('');
-            await _credentials.saveAccount(this.account);
-            await _credentials.savePassword(this.password);
-            notifyListeners();
-            rethrow;
-          }
-          if (this.account.isNotEmpty ||
-              schedule != null ||
-              _prefs.containsKey(scheduleKey)) {
-            await _clearScheduleCache();
-          }
-        } else {
-          await _credentials.savePassword(password);
+          await _credentials.saveAccount(this.account);
+          await _credentials.savePassword(this.password);
+          notifyListeners();
+          rethrow;
         }
-        this.account = trimmedAccount;
-        if (switched) {
-          _loadPreferences();
-          _loadArchives();
+        if (this.account.isNotEmpty ||
+            schedule != null ||
+            _prefs.containsKey(scheduleKey)) {
+          await _clearScheduleCache();
         }
-        this.password = password;
-        notifyListeners();
-      });
+      } else {
+        await _credentials.savePassword(password);
+      }
+      this.account = trimmedAccount;
+      if (switched) {
+        _loadPreferences();
+        _loadArchives();
+      }
+      this.password = password;
+    });
+    notifyListeners();
+    // 切账号后清掉小组件旧课表：发布移出锁。
+    if (switched) {
+      await widgets?.setError(false);
+      await _publishSchedule();
+    }
+  }
 
   // An account-only change leaves setup incomplete until a password is set.
   Future<void> updateAccount(String value, {String password = ''}) async {
@@ -882,7 +945,7 @@ class SettingsStore extends ChangeNotifier {
   Future<bool> markScheduleAutoSyncAttempt(
     DateTime value, {
     RefreshLease? lease,
-  }) => _write(() async {
+  }) => _write(reload: true, () async {
     if (!_current || (lease != null && !_owns(lease))) return false;
     return _prefs.setString(
       scheduleAutoSyncAttemptKey,
@@ -893,9 +956,10 @@ class SettingsStore extends ChangeNotifier {
   static const _rejectedRevision = 'refresh.rejected_revision';
   bool get passwordRejected => _prefs.get(_rejectedRevision) == revision;
 
-  Future<void> markPasswordRejected(RefreshLease lease) => _write(() async {
-    if (_owns(lease)) await _prefs.setInt(_rejectedRevision, revision);
-  });
+  Future<void> markPasswordRejected(RefreshLease lease) =>
+      _write(reload: true, () async {
+        if (_owns(lease)) await _prefs.setInt(_rejectedRevision, revision);
+      });
 
   Future<void> releasePausedAttempt(DateTime started, int revision) =>
       _write(() async {
@@ -925,20 +989,20 @@ class SettingsStore extends ChangeNotifier {
     return true;
   }
 
-  Future<String?> readScheduleCookies() {
+  // Cookie 读写是纯安全存储操作，不进全局锁（同步开始阶段曾
+  // 在锁队列后等）；用 revision 前后校验防串账号。
+  Future<String?> readScheduleCookies() async {
     final owner = revision;
-    return _write(waitTimeout: const Duration(seconds: 1), () async {
-      if (!_current || owner != revision) return null;
-      return _credentials.readScheduleCookies();
-    });
+    if (!_current) return null;
+    final raw = await _credentials.readScheduleCookies();
+    return owner == revision ? raw : null;
   }
 
-  Future<void> saveScheduleCookies(String value) {
+  Future<void> saveScheduleCookies(String value) async {
     final owner = revision;
-    return _write(() async {
-      if (!_current || owner != revision) throw StateError('教务账号已更改');
-      await _credentials.saveScheduleCookies(value);
-    });
+    if (!_current || owner != revision) throw StateError('教务账号已更改');
+    await _credentials.saveScheduleCookies(value);
+    if (owner != revision) throw StateError('教务账号已更改');
   }
 
   Future<void> _clearScheduleCache() async {
@@ -953,8 +1017,6 @@ class SettingsStore extends ChangeNotifier {
     await _prefs.remove(semesterStartKey);
     await _prefs.remove(semesterStartForKey);
     await _prefs.remove(semesterStartManualKey);
-    await widgets?.setError(false);
-    await _publishSchedule();
     await _prefs.remove(scheduleKey);
     await _prefs.remove(scheduleBackupKey);
     await _prefs.remove(scheduleAutoSyncAttemptKey);
