@@ -8,7 +8,6 @@ import 'package:newclass/core/widgets/widget_data.dart';
 import 'package:newclass/data/captcha_ocr.dart';
 import 'package:newclass/data/schedule_api.dart';
 import 'package:newclass/data/schedule_service.dart';
-import 'package:newclass/features/campus/campus_screen.dart';
 import 'package:newclass/features/schedule/captcha_sheet.dart';
 import 'package:newclass/features/setup/setup_screen.dart';
 import 'package:provider/provider.dart';
@@ -155,30 +154,4 @@ void main() {
     },
     variant: _ios,
   );
-
-  for (final (target, label) in [('taobao', '淘宝'), ('pinduoduo', '拼多多')]) {
-    testWidgets(
-      'opens $target with an explicit fallback and no Android shortcuts',
-      (tester) async {
-        final calls = <MethodCall>[];
-        messenger.setMockMethodCallHandler(_native, (call) async {
-          calls.add(call);
-          if (target == 'taobao') {
-            throw PlatformException(code: 'activity_not_found');
-          }
-          return false;
-        });
-        await tester.pumpWidget(const MaterialApp(home: IdentityPage()));
-        expect(find.textContaining('Android'), findsNothing);
-        expect(find.textContaining('磁贴'), findsNothing);
-        expect(find.textContaining('到桌面'), findsNothing);
-        await tester.tap(find.byKey(ValueKey('identity-$target')));
-        await tester.pumpAndSettle();
-        expect(calls.single.method, 'openCampusIdentity');
-        expect(calls.single.arguments, {'target': target});
-        expect(find.textContaining('无法打开$label'), findsOneWidget);
-      },
-      variant: _ios,
-    );
-  }
 }

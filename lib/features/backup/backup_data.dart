@@ -130,7 +130,10 @@ void _appearance(_Json value) {
   final names = HomeModule.values.asNameMap().keys.toSet();
   _check(layout.isNotEmpty);
   for (final entry in layout) {
-    _check(names.remove(entry.startsWith('-') ? entry.substring(1) : entry));
+    final name = entry.startsWith('-') ? entry.substring(1) : entry;
+    // 旧备份里的外卖柜模块已下线：放行该条目，恢复时由 HomeLayout.load 忽略。
+    if (name == 'pickup') continue;
+    _check(names.remove(name));
   }
   final background = value['background'] as _Json;
   _fields(background, {

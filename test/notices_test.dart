@@ -247,6 +247,29 @@ void fetchTests() {
     expect(progress.every((e) => e.$2 == 3), isTrue);
   });
 
+  test('流式回调逐栏目到达，大响应体解码正常', () async {
+    // >64KB 响应走 isolate 解码；onColumnItems 在 isolate 解析后回调，
+    // 且在 fetchAllNotices 返回前逐栏目到达（前台先显示已到的）。
+    final big = '<!--${'x' * 70000}-->${_listHtml('777', '大页面通知')}';
+    final client = MockClient(
+      (request) async => http.Response.bytes(utf8.encode(big), 200),
+    );
+    final streamed = <String>[];
+    var callbacks = 0;
+    final result = await fetchAllNotices(
+      [NoticeSources.byId('jw')],
+      client: client,
+      onColumnItems: (source, items) {
+        callbacks++;
+        streamed.addAll(items.map((e) => e.title));
+      },
+    );
+    // 教务部 2 个栏目各回调一次；样本链接只属 777 栏目，故条目 1 条。
+    expect(callbacks, 2);
+    expect(streamed, ['大页面通知']);
+    expect(result.items.single.title, '大页面通知');
+  });
+
   test('HTTP 错误不重试，超时才重试', () async {
     var calls = 0;
     final client = MockClient((request) async {
@@ -298,5 +321,4 @@ void fetchTests() {
     expect(items, isNotEmpty);
     expect(urls.any((u) => u.startsWith('http://cuc.fjnu.edu.cn')), isTrue);
   });
-
 }

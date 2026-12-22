@@ -176,14 +176,12 @@ class _DayAgenda extends StatelessWidget {
     required this.active,
     required this.now,
     this.empty,
-    this.onPickup,
   });
   final TodayAgenda? agenda;
   final void Function(Course, int) onOpen;
   final bool active;
   final DateTime now;
   final Widget? empty;
-  final VoidCallback? onPickup;
 
   @override
   Widget build(BuildContext context) {
@@ -225,13 +223,6 @@ class _DayAgenda extends StatelessWidget {
                     ),
                     HomeModule.tasks => TasksCard(now: now),
                     HomeModule.calendar => CalendarCard(now: now),
-                    HomeModule.pickup => _HomePickup(
-                      key: ValueKey(
-                        context.select((SettingsStore store) => store.revision),
-                      ),
-                      active: active,
-                      onTap: onPickup,
-                    ),
                   },
                 ),
               if (layout.visible.isEmpty)
@@ -882,76 +873,4 @@ class _AgendaEntryState extends State<_AgendaEntry> {
       ),
     );
   }
-}
-
-class _HomePickup extends StatefulWidget {
-  const _HomePickup({super.key, required this.onTap, required this.active});
-  final VoidCallback? onTap;
-  final bool active;
-  @override
-  State<_HomePickup> createState() => _HomePickupState();
-}
-
-class _HomePickupState extends State<_HomePickup> with WidgetsBindingObserver {
-  int count = 0;
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _refresh();
-  }
-
-  @override
-  void didUpdateWidget(_HomePickup oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!oldWidget.active && widget.active) _refresh();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  Future<void> _refresh() async {
-    if (!widget.active) return;
-    final history = await PickupHistoryStore().load().catchError(
-      (_) => <PickupHistoryEntry>[],
-    );
-    if (!mounted || !widget.active) return;
-    final recent = DateTime.now().subtract(const Duration(hours: 24));
-    setState(
-      () => count = history
-          .where(
-            (e) =>
-                e.group == PickupGroup.available && e.queriedAt.isAfter(recent),
-          )
-          .length,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
-    elevation: 0,
-    color: Theme.of(context).colorScheme.surfaceContainerLowest,
-    child: ListTile(
-      onTap: widget.onTap,
-      leading: count > 0
-          ? const CatEntry(
-              CatScene.meal,
-              size: 46,
-              fallback: IconBadge(icon: Icons.takeout_dining_outlined),
-            )
-          : const IconBadge(icon: Icons.takeout_dining_outlined),
-      title: const Text('外卖柜'),
-      subtitle: Text(count == 0 ? '查看取餐信息' : '最近查询有 $count 单在柜'),
-      trailing: const Icon(Icons.chevron_right),
-    ),
-  );
 }

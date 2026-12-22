@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/rendering.dart'
     show RenderAnimatedOpacity, RenderOpacity;
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:newclass/app.dart';
@@ -32,7 +31,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
 
-const _nativeChannel = MethodChannel('newclass/native');
 const _mainLabels = {
   'today': '今日课表',
   'week': '课表',
@@ -183,12 +181,18 @@ void main() {
       await _tap(tester, _mainTab(name));
       _expectMainSelected(tester, name);
     }
-    for (final name in ['overview', 'services', 'identity', 'pickup']) {
+    for (final name in ['overview', 'services']) {
       expect(_campusTab(name), findsOneWidget);
     }
-    await _tap(tester, _campusTab('pickup'));
-    expect(find.text('订单号'), findsOneWidget);
-    expect(find.text('查询').hitTestable(), findsOneWidget);
+    for (final name in ['identity', 'pickup']) {
+      expect(_campusTab(name), findsNothing);
+    }
+    expect(find.text('快递取件'), findsNothing);
+    expect(find.text('外卖柜查询'), findsNothing);
+    await _tap(tester, _campusTab('services'));
+    expect(find.text('本周课表'), findsOneWidget);
+    expect(find.text('成绩查询'), findsNothing);
+    expect(find.text('考试安排'), findsNothing);
   });
 
   testWidgets(
@@ -317,7 +321,6 @@ void main() {
     final entry = find.text('校园地图');
     final y = tester.getCenter(entry).dy;
     expect(y, greaterThan(tester.getCenter(find.text('空教室查询')).dy));
-    expect(y, lessThan(tester.getCenter(find.text('快递取件')).dy));
 
     const asset = AssetImage('assets/campus_map.webp');
     await tester.runAsync(() => precacheImage(asset, tester.element(entry)));
@@ -707,40 +710,4 @@ void main() {
     expect(schedule.beginCount, 1);
     expect(schedule.syncCount, 1);
   });
-
-  for (final (description, result) in [
-    ('opens both shortcuts on success', true),
-    ('shows feedback when the app cannot be opened', false),
-    ('shows feedback when the native method is unavailable', null),
-  ]) {
-    testWidgets('campus identity $description', (tester) async {
-      final calls = <MethodCall>[];
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(_nativeChannel, (call) async {
-        if (call.method != 'openCampusIdentity') return null;
-        calls.add(call);
-        if (result == null) throw MissingPluginException();
-        return result;
-      });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(_nativeChannel, null),
-      );
-
-      await _pumpApp(tester, configured: true);
-      await _tap(tester, _mainTab('campus'));
-      await _tap(tester, _campusTab('identity'));
-
-      final targets = result == true ? ['pinduoduo', 'taobao'] : ['pinduoduo'];
-      for (final target in targets) {
-        await _tap(tester, find.byKey(ValueKey('identity-$target')));
-        expect(
-          find.byType(SnackBar),
-          result == true ? findsNothing : findsOneWidget,
-        );
-      }
-      expect(calls.map((call) => call.arguments), [
-        for (final target in targets) {'target': target},
-      ]);
-    });
-  }
 }

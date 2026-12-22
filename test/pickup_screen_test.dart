@@ -5,10 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/data/pickup_history.dart';
-import 'package:newclass/features/campus/campus_screen.dart';
-import 'package:provider/provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:newclass/features/pickup/pickup_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -61,43 +58,6 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
   }
-
-  testWidgets(
-    'iOS retained campus page resets input when the account changes',
-    (tester) async {
-      FlutterSecureStorage.setMockInitialValues({
-        'academic_account': 'fixture-a',
-      });
-      final store = SettingsStore(
-        await SharedPreferences.getInstance(),
-        SecureCredentialStore(),
-      );
-      await store.load();
-      await tester.pumpWidget(
-        ChangeNotifierProvider.value(
-          value: store,
-          child: MaterialApp(
-            home: Scaffold(
-              body: CampusScreen(
-                tab: CampusTab.pickup,
-                onSelected: (_) {},
-                active: true,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '20261214000008');
-      await store.saveSetup(account: 'fixture-b', password: 'demo');
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        isEmpty,
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
 
   testWidgets('shows saved pickup history for quick lookup', (tester) async {
     SharedPreferences.setMockInitialValues({

@@ -187,10 +187,11 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
     final previous = _destination.value;
     _destination.value = switch (uri!.host) {
       'schedule' || 'cat' => (main: _MainTab.today, campus: previous.campus),
-      'identity' => (main: _MainTab.campus, campus: CampusTab.identity),
+      // 已下线的快递身份码/外卖查询深链落到校园总览，不再打开对应功能。
+      'identity' ||
+      'pickup' => (main: _MainTab.campus, campus: CampusTab.overview),
       'study' => (main: _MainTab.study, campus: previous.campus),
       'week' => (main: _MainTab.week, campus: previous.campus),
-      'pickup' => (main: _MainTab.campus, campus: CampusTab.pickup),
       'settings' ||
       'update' => (main: _MainTab.settings, campus: previous.campus),
       _ => previous,

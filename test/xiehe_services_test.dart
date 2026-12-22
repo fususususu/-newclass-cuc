@@ -4,21 +4,9 @@ import 'package:newclass/features/services/xiehe_services.dart';
 
 void main() {
   test('协和服务只保留 App 内能直接用的功能', () {
-    expect(XieheServices.jiaowu.map((e) => e.title), [
-      '本周课表',
-      '成绩查询',
-      '考试安排',
-      '通知',
-      '校历',
-    ]);
-    expect(XieheServices.all.map((e) => e.title), [
-      '本周课表',
-      '成绩查询',
-      '考试安排',
-      '通知',
-      '校历',
-    ]);
-    // 只能去微信小程序的功能不再列入口
+    expect(XieheServices.jiaowu.map((e) => e.title), ['本周课表', '通知', '校历']);
+    expect(XieheServices.all.map((e) => e.title), ['本周课表', '通知', '校历']);
+    // 只能去微信小程序的功能不再列入口；成绩/考试查询已下线
     final titles = XieheServices.all.map((e) => e.title).toSet();
     for (final removed in [
       '我的课程 / 学习进度',
@@ -28,6 +16,8 @@ void main() {
       '消息订阅',
       '学术讲座',
       '打印电子成绩单 / 在学证明',
+      '成绩查询',
+      '考试安排',
       '空教室',
       '请假 / 销假',
       '宿舍水电',
@@ -43,7 +33,7 @@ void main() {
     );
   });
 
-  test('校园页有协和服务标签', () {
-    expect(CampusTab.values.map((e) => e.label), contains('协和服务'));
+  test('校园页只有总览与协和服务标签', () {
+    expect(CampusTab.values.map((e) => e.label), ['总览', '协和服务']);
   });
 }

@@ -2,11 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../calendar/campus_calendar.dart';
 import '../notices/notices_screen.dart';
-import 'records_screen.dart';
 
 /// 「协和服务」：只放 App 内能直接查看/办理的功能。
 /// 只能去微信小程序办理的事项不在这里列入口。
-enum XieheServiceAction { schedule, grades, exams, calendar, notices }
+enum XieheServiceAction { schedule, calendar, notices }
 
 class XieheServiceItem {
   const XieheServiceItem({
@@ -31,18 +30,6 @@ abstract final class XieheServices {
       subtitle: 'App 内查看，校园网同步后离线可用',
       icon: Icons.calendar_view_week_outlined,
       action: XieheServiceAction.schedule,
-    ),
-    XieheServiceItem(
-      title: '成绩查询',
-      subtitle: '期中、期末成绩（校园网实测待验证）',
-      icon: Icons.grading_outlined,
-      action: XieheServiceAction.grades,
-    ),
-    XieheServiceItem(
-      title: '考试安排',
-      subtitle: '考试时间、地点与座位（校园网实测待验证）',
-      icon: Icons.assignment_outlined,
-      action: XieheServiceAction.exams,
     ),
     XieheServiceItem(
       title: '通知',
@@ -75,21 +62,9 @@ class XieheServicesScreen extends StatelessWidget {
           context,
         ).push(MaterialPageRoute<void>(builder: (_) => const CalendarPage()));
       case XieheServiceAction.notices:
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const NoticesScreen()),
-        );
-      case XieheServiceAction.grades:
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const RecordsScreen(kind: RecordsKind.grades),
-          ),
-        );
-      case XieheServiceAction.exams:
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const RecordsScreen(kind: RecordsKind.exams),
-          ),
-        );
+        Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const NoticesScreen()));
     }
   }
 

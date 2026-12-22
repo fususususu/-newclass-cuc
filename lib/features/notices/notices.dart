@@ -505,7 +505,13 @@ Future<String> _getOnce(_FetchContext ctx, String url, String referer) async {
       statusCode: response.statusCode,
     );
   }
-  return utf8.decode(response.bodyBytes, allowMalformed: true);
+  final bytes = response.bodyBytes;
+  // 大响应体（官网列表页可达数百 KB）解码放 isolate，不卡主线程帧；
+  // 小响应直接解码，避免 isolate 启动开销反而更慢。
+  if (bytes.length > 64 * 1024) {
+    return Isolate.run(() => utf8.decode(bytes, allowMalformed: true));
+  }
+  return utf8.decode(bytes, allowMalformed: true);
 }
 
 /// 失败自动重试 1 次，只对超时/连接失败（HTTP 错误与取消不重试）。
@@ -567,6 +573,16 @@ Future<List<NoticeItem>> _parseSourceInIsolate(
   }
   return sortNotices(all);
 }).timeout(const Duration(seconds: 5));
+
+/// 单栏目流式解析同样进 isolate：此前在主线程同步正则解析大 HTML，
+/// 12 个栏目逐个完成时逐个卡帧。5 秒超时同上，失败由最终合并兜底。
+Future<List<NoticeItem>> _parseColumnInIsolate(
+  NoticeSource source,
+  NoticeColumn column,
+  String html,
+) =>
+    Isolate.run(() => parseNoticeList(html, source, column))
+        .timeout(const Duration(seconds: 5));
 
 typedef _ColumnOutcome = ({
   NoticeColumn column,
@@ -631,6 +647,11 @@ fetchAllNotices(
   final outcomes = <String, List<_ColumnOutcome>>{
     for (final s in sources) s.id: [],
   };
+  // 流式解析成功的结果留存，最终合并直接复用，不再把同一批 HTML
+  // 在 isolate 里重复解析一遍。sourceId -> 栏目 URL -> 条目。
+  final streamed = <String, Map<String, List<NoticeItem>>>{
+    for (final s in sources) s.id: {},
+  };
   try {
     final tasks = <Future<void>>[
       for (final source in sources)
@@ -654,19 +675,22 @@ fetchAllNotices(
             }
             outcomes[source.id]!.add(outcome);
             doneColumns++;
-            if (!finished) {
-              onProgress?.call(doneColumns, totalColumns);
-              if (outcome.html != null && onColumnItems != null) {
-                try {
-                  final items = parseNoticeList(
-                    outcome.html!,
-                    source,
-                    outcome.column,
-                  );
-                  onColumnItems(source, items);
-                } catch (_) {
-                  // 流式显示失败不影响最终合并结果。
-                }
+            if (!finished) onProgress?.call(doneColumns, totalColumns);
+            if (outcome.html != null && onColumnItems != null) {
+              // 解析在 isolate 跑（不占网络信号量名额，多栏目并行解析），
+              // 主线程只收到结果回调。await 它使回调在全部任务结束前
+              // 到达；总超时/取消时 finished 已置位，迟到回调直接丢弃，
+              // 最终合并仍用已完成栏目的 HTML 组装。
+              try {
+                final items = await _parseColumnInIsolate(
+                  source,
+                  outcome.column,
+                  outcome.html!,
+                );
+                streamed[source.id]![outcome.column.listUrl] = items;
+                if (!finished) onColumnItems(source, items);
+              } catch (_) {
+                // 流式解析失败不影响最终合并（会走 isolate 重新解析）。
               }
             }
           }(),
@@ -698,9 +722,21 @@ fetchAllNotices(
               if (o.html != null) (o.column, o.html!),
           ];
           if (pages.isEmpty) return;
+          // 流式阶段已在 isolate 解析过全部已完成栏目时直接复用，
+          // 只做条目级去重排序（数百条内，主线程开销可忽略），
+          // 不再重复解析 HTML；有栏目没流式解析成功才整源重解析。
+          final cached = streamed[source.id]!;
+          if (pages.every((p) => cached.containsKey(p.$1.listUrl))) {
+            parsedBySource[source.id] = sortNotices([
+              for (final p in pages) ...cached[p.$1.listUrl]!,
+            ]);
+            return;
+          }
           try {
-            parsedBySource[source.id] =
-                await _parseSourceInIsolate(source, pages);
+            parsedBySource[source.id] = await _parseSourceInIsolate(
+              source,
+              pages,
+            );
           } catch (_) {
             parsedBySource[source.id] = null;
           }

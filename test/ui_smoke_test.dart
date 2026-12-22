@@ -1,12 +1,9 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:newclass/app.dart';
 import 'package:newclass/core/models/course.dart';
@@ -260,286 +257,216 @@ void main() {
         final store = SettingsStore(prefs, FakeCredentialStore());
         await store.load();
         final widgets = WidgetPublisher(enabled: false);
-        final pickupRequests = <String>[];
-        final client = MockClient((request) async {
-          final sn = jsonDecode(request.body)['sn'] as String;
-          pickupRequests.add(sn);
-          return http.Response.bytes(
-            utf8.encode(
-              jsonEncode({
-                'code': 200,
-                'data': {
-                  'saved': sn.endsWith('1') ? 1 : 0,
-                  'code_pick': '309618',
-                  'cabinet': {
-                    'name': '二号公寓东侧取餐柜',
-                    'scene': '二号公寓东门 · 自行车棚旁',
-                    'box': '18',
-                  },
-                },
-              }),
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: frame,
+            child: NewClassApp(
+              store: store,
+              scheduleService: ScheduleService(store: store, widgets: widgets),
+              widgets: widgets,
+              enablePlatformServices: false,
             ),
-            200,
+          ),
+        );
+        await capture('setup');
+        final fields = find.byType(TextField);
+        await tester.enterText(fields.at(0), '2026000000');
+        await tester.enterText(fields.at(1), 'sample');
+        await tester.pump();
+        tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('开始使用'));
+        await capture('keyboard');
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        await tapText('开始使用');
+        expect(find.text('同步课表'), findsOneWidget);
+        await capture('unsynced');
+        await store.saveSchedule(_sample(now));
+        await store.setSemesterStart(now.subtract(const Duration(days: 91)));
+        await tapMain('week');
+        await capture('week');
+        await tapText('第 14 周');
+        await capture('weeks');
+        await tester.tap(
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text('13'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('第 13 周'), findsOneWidget);
+        await capture('overlap');
+        final practical = tester.getRect(
+          find
+              .ancestor(of: find.text('跨节实践课'), matching: find.byType(InkWell))
+              .first,
+        );
+        final seminar = tester.getRect(
+          find
+              .ancestor(of: find.text('讨论课'), matching: find.byType(InkWell))
+              .first,
+        );
+        expect(practical.overlaps(seminar), isFalse);
+        expect(practical.height, greaterThan(seminar.height));
+        if (size.width < 500) {
+          await tester.drag(
+            find.byKey(const ValueKey('week-days')),
+            const Offset(-160, 0),
           );
-        });
-        addTearDown(client.close);
-        await http.runWithClient(() async {
-          await tester.pumpWidget(
-            RepaintBoundary(
-              key: frame,
-              child: NewClassApp(
-                store: store,
-                scheduleService: ScheduleService(
-                  store: store,
-                  widgets: widgets,
+          await tester.pumpAndSettle();
+          double offset(String key) => tester
+              .widget<SingleChildScrollView>(find.byKey(ValueKey(key)))
+              .controller!
+              .offset;
+          expect(offset('week-days'), greaterThan(0));
+          expect(offset('week-days'), offset('week-dates'));
+        }
+        await tap(find.byTooltip('下一周'));
+        expect(find.text('第 14 周'), findsOneWidget);
+        await tapMain('today');
+        expect(find.text(_longName), findsOneWidget);
+        await capture('today');
+        // Narrow layouts can place the third lesson below the fold.
+        final lesson = find.text(_longName);
+        await tester.ensureVisible(lesson);
+        await tester.pumpAndSettle();
+        await tap(lesson);
+        expect(
+          find.byType(CloseButton),
+          findsOneWidget,
+          reason: 'course details should open for $_longName',
+        );
+        await capture('details');
+        await tester.tap(find.byType(CloseButton));
+        await tester.pumpAndSettle();
+        final empty = _sample(now.add(const Duration(seconds: 1)), empty: true);
+        try {
+          await store.saveSchedule(empty);
+          fail('已有课程时清空课表应先确认');
+        } on ScheduleReviewRequired catch (review) {
+          await store.saveSchedule(empty, confirmation: review);
+        }
+        await capture('free');
+        expect(find.text('今天没有课程'), findsOneWidget);
+        // The store ignores snapshots older than the empty schedule above.
+        await store.saveSchedule(_sample(now.add(const Duration(seconds: 2))));
+        expect(store.schedule!.courses, isNotEmpty);
+        await tapMain('study');
+        _expectStudyNavigation(tester, size);
+        final study = find.byType(StudyScreen);
+        expect(
+          find.descendant(of: study, matching: find.text('学习')),
+          findsOneWidget,
+        );
+        expect(find.text('作业与待办').hitTestable(), findsOneWidget);
+        await capture('study');
+        final preferences = find.textContaining('课表偏好');
+        await tester.dragUntilVisible(
+          preferences,
+          study,
+          const Offset(0, -200),
+        );
+        await tester.pumpAndSettle();
+        expect(preferences.hitTestable(), findsOneWidget);
+        expect(find.textContaining('学期存档'), findsOneWidget);
+        await tapMain('campus');
+        await capture('campus-overview');
+        expect(find.text('快递取件'), findsNothing);
+        expect(find.text('外卖柜查询'), findsNothing);
+        await tapCampus('services');
+        expect(find.text('本周课表'), findsOneWidget);
+        expect(find.text('成绩查询'), findsNothing);
+        expect(find.text('考试安排'), findsNothing);
+        await capture('campus-services');
+        await tapCampus('overview');
+        await tapMain('settings');
+        await capture('settings');
+        await tapText('开学日期');
+        await capture('edit');
+        Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byType(SettingsScreen));
+        showUpdateDialog(
+          context,
+          UpdateInfo(
+            versionName: '1.1.2',
+            versionCode: 23,
+            apk: 'test.apk',
+            sha256: '0' * 64,
+            size: 114760867,
+            publishedAt: DateTime.utc(2026, 11, 27, 8, 15),
+            notes: '## 1.1.2\n### 新增\n- 课表每天静默同步一次。\n- 更新弹窗显示跨版本更新内容和发布时间。\n## 1.1.1\n### 修复\n- 修复历史日志重复显示的问题。',
+          ),
+        );
+        await capture('update');
+        expect(find.textContaining(RegExp(r'^发布时间 ')), findsOneWidget);
+        await tapText('稍后');
+        if (_review) {
+          final bytes = await tester.runAsync(() async {
+            final recorder = ui.PictureRecorder();
+            final canvas = Canvas(recorder);
+            final painter = TextPainter(
+              textDirection: TextDirection.ltr,
+              text: const TextSpan(
+                text: '3 + 6 = ?',
+                style: TextStyle(
+                  fontFamily: 'Roboto',
+                  fontSize: 44,
+                  color: Color(0xFF244793),
                 ),
-                widgets: widgets,
-                enablePlatformServices: false,
               ),
-            ),
-          );
-          await capture('setup');
-          final fields = find.byType(TextField);
-          await tester.enterText(fields.at(0), '2026000000');
-          await tester.enterText(fields.at(1), 'sample');
-          await tester.pump();
-          tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-          await tester.pumpAndSettle();
-          await tester.ensureVisible(find.text('开始使用'));
-          await capture('keyboard');
-          tester.view.resetViewInsets();
-          await tester.pumpAndSettle();
-          await tapText('开始使用');
-          expect(find.text('同步课表'), findsOneWidget);
-          await capture('unsynced');
-          await store.saveSchedule(_sample(now));
-          await store.setSemesterStart(now.subtract(const Duration(days: 91)));
-          await tapMain('week');
-          await capture('week');
-          await tapText('第 14 周');
-          await capture('weeks');
-          await tester.tap(
-            find.descendant(
-              of: find.byType(BottomSheet),
-              matching: find.text('13'),
-            ),
+            )..layout();
+            painter.paint(canvas, const Offset(20, 10));
+            painter.dispose();
+            final picture = recorder.endRecording();
+            final image = await picture.toImage(240, 92);
+            final png = await image.toByteData(format: ui.ImageByteFormat.png);
+            image.dispose();
+            picture.dispose();
+            return png!.buffer.asUint8List();
+          });
+          if (bytes == null) fail('Missing test image');
+          showCaptchaSheet(
+            tester.element(find.byType(SettingsScreen)),
+            CaptchaChallenge(uid: 'test', imageBytes: bytes),
           );
           await tester.pumpAndSettle();
-          expect(find.text('第 13 周'), findsOneWidget);
-          await capture('overlap');
-          final practical = tester.getRect(
-            find
-                .ancestor(
-                  of: find.text('跨节实践课'),
-                  matching: find.byType(InkWell),
-                )
-                .first,
-          );
-          final seminar = tester.getRect(
-            find
-                .ancestor(of: find.text('讨论课'), matching: find.byType(InkWell))
-                .first,
-          );
-          expect(practical.overlaps(seminar), isFalse);
-          expect(practical.height, greaterThan(seminar.height));
-          if (size.width < 500) {
-            await tester.drag(
-              find.byKey(const ValueKey('week-days')),
-              const Offset(-160, 0),
+          await tester.runAsync(() async {
+            await precacheImage(
+              MemoryImage(bytes),
+              tester.element(find.byType(SettingsScreen)),
             );
-            await tester.pumpAndSettle();
-            double offset(String key) => tester
-                .widget<SingleChildScrollView>(find.byKey(ValueKey(key)))
-                .controller!
-                .offset;
-            expect(offset('week-days'), greaterThan(0));
-            expect(offset('week-days'), offset('week-dates'));
-          }
-          await tap(find.byTooltip('下一周'));
-          expect(find.text('第 14 周'), findsOneWidget);
-          await tapMain('today');
-          expect(find.text(_longName), findsOneWidget);
-          await capture('today');
-          // Narrow layouts can place the third lesson below the fold.
-          final lesson = find.text(_longName);
-          await tester.ensureVisible(lesson);
-          await tester.pumpAndSettle();
-          await tap(lesson);
-          expect(
-            find.byType(CloseButton),
-            findsOneWidget,
-            reason: 'course details should open for $_longName',
-          );
-          await capture('details');
-          await tester.tap(find.byType(CloseButton));
-          await tester.pumpAndSettle();
-          final empty = _sample(
-            now.add(const Duration(seconds: 1)),
-            empty: true,
-          );
-          try {
-            await store.saveSchedule(empty);
-            fail('已有课程时清空课表应先确认');
-          } on ScheduleReviewRequired catch (review) {
-            await store.saveSchedule(empty, confirmation: review);
-          }
-          await capture('free');
-          expect(find.text('今天没有课程'), findsOneWidget);
-          // The store ignores snapshots older than the empty schedule above.
-          await store.saveSchedule(
-            _sample(now.add(const Duration(seconds: 2))),
-          );
-          expect(store.schedule!.courses, isNotEmpty);
-          await tapMain('study');
-          _expectStudyNavigation(tester, size);
-          final study = find.byType(StudyScreen);
-          expect(
-            find.descendant(of: study, matching: find.text('学习')),
-            findsOneWidget,
-          );
-          expect(find.text('作业与待办').hitTestable(), findsOneWidget);
-          await capture('study');
-          final preferences = find.textContaining('课表偏好');
-          await tester.dragUntilVisible(
-            preferences,
-            study,
-            const Offset(0, -200),
-          );
-          await tester.pumpAndSettle();
-          expect(preferences.hitTestable(), findsOneWidget);
-          expect(find.textContaining('学期存档'), findsOneWidget);
-          await tapMain('campus');
-          await capture('campus-overview');
-          await tapCampus('identity');
-          expect(
-            find.byKey(const ValueKey('identity-pinduoduo')),
-            findsOneWidget,
-          );
-          expect(find.byKey(const ValueKey('identity-taobao')), findsOneWidget);
-          await capture('campus-identity');
-
-          await tapCampus('pickup');
-          await capture('pickup-empty');
-          const orders = ['20261212000001', '20261212000002'];
-          final orderField = find.byType(TextField);
-          for (final (index, order) in orders.indexed) {
-            await tester.enterText(orderField, order);
-            await tapText('查询');
-            await capture(index == 0 ? 'collected' : 'pickup');
-          }
-          void expectPickupResult() {
-            expect(
-              tester.widget<TextField>(orderField).controller!.text,
-              orders.last,
-            );
-            expect(find.text('309618'), findsOneWidget);
-            expect(find.byTooltip('复制取件码'), findsOneWidget);
-            expect(pickupRequests, orders);
-          }
-
-          expectPickupResult();
-          await tapCampus('overview');
-          final latestPickup = find.textContaining('最近查询 · 在柜中');
-          await tester.dragUntilVisible(
-            latestPickup,
-            find.byType(ListView),
-            const Offset(0, -200),
-            maxIteration: 4,
-          );
-          await tester.pumpAndSettle();
-          expect(latestPickup.hitTestable(), findsOneWidget);
-          await capture('campus-populated');
-          await tapMain('settings');
-          await capture('settings');
-          await tapText('开学日期');
-          await capture('edit');
+          });
+          await capture('captcha');
           Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
           await tester.pumpAndSettle();
-          final context = tester.element(find.byType(SettingsScreen));
-          showUpdateDialog(
-            context,
-            UpdateInfo(
-              versionName: '1.1.2',
-              versionCode: 23,
-              apk: 'test.apk',
-              sha256: '0' * 64,
-              size: 114760867,
-              publishedAt: DateTime.utc(2026, 11, 27, 8, 15),
-              notes: '## 1.1.2\n### 新增\n- 课表每天静默同步一次。\n- 更新弹窗显示跨版本更新内容和发布时间。\n## 1.1.1\n### 修复\n- 修复历史日志重复显示的问题。',
-            ),
-          );
-          await capture('update');
-          expect(find.textContaining(RegExp(r'^发布时间 ')), findsOneWidget);
-          await tapText('稍后');
-          if (_review) {
-            final bytes = await tester.runAsync(() async {
-              final recorder = ui.PictureRecorder();
-              final canvas = Canvas(recorder);
-              final painter = TextPainter(
-                textDirection: TextDirection.ltr,
-                text: const TextSpan(
-                  text: '3 + 6 = ?',
-                  style: TextStyle(
-                    fontFamily: 'Roboto',
-                    fontSize: 44,
-                    color: Color(0xFF244793),
-                  ),
-                ),
-              )..layout();
-              painter.paint(canvas, const Offset(20, 10));
-              painter.dispose();
-              final picture = recorder.endRecording();
-              final image = await picture.toImage(240, 92);
-              final png = await image.toByteData(
-                format: ui.ImageByteFormat.png,
-              );
-              image.dispose();
-              picture.dispose();
-              return png!.buffer.asUint8List();
-            });
-            if (bytes == null) fail('Missing test image');
-            showCaptchaSheet(
-              tester.element(find.byType(SettingsScreen)),
-              CaptchaChallenge(uid: 'test', imageBytes: bytes),
-            );
-            await tester.pumpAndSettle();
-            await tester.runAsync(() async {
-              await precacheImage(
-                MemoryImage(bytes),
-                tester.element(find.byType(SettingsScreen)),
-              );
-            });
-            await capture('captcha');
-            Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
-            await tester.pumpAndSettle();
+        }
+        await tapMain('campus');
+        await tapCampus('overview');
+        if (_review && id == '390-light') {
+          await tapCampus('overview');
+          await tapMain('today');
+          var frameIndex = 0;
+          Future<void> captureNavFrame() async {
+            final index = (frameIndex++).toString().padLeft(2, '0');
+            final name = 'nav/nav-frame-$index';
+            expect(tester.takeException(), isNull, reason: name);
+            await capturePng(name);
           }
-          await tapMain('campus');
-          await tapCampus('pickup');
-          expectPickupResult();
-          if (_review && id == '390-light') {
-            await tapCampus('overview');
-            await tapMain('today');
-            var frameIndex = 0;
-            Future<void> captureNavFrame() async {
-              final index = (frameIndex++).toString().padLeft(2, '0');
-              final name = 'nav/nav-frame-$index';
-              expect(tester.takeException(), isNull, reason: name);
-              await capturePng(name);
-            }
 
+          await captureNavFrame();
+          for (final destination in ['week', 'study', 'campus', 'settings']) {
+            await tester.tap(find.byKey(ValueKey('main-$destination')));
+            await tester.pump();
             await captureNavFrame();
-            for (final destination in ['week', 'study', 'campus', 'settings']) {
-              await tester.tap(find.byKey(ValueKey('main-$destination')));
-              await tester.pump();
+            for (var step = 0; step < 4; step++) {
+              await tester.pump(const Duration(milliseconds: 70));
               await captureNavFrame();
-              for (var step = 0; step < 4; step++) {
-                await tester.pump(const Duration(milliseconds: 70));
-                await captureNavFrame();
-              }
             }
           }
-          await tester.pumpWidget(const SizedBox.shrink());
-        }, () => client);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
       });
     }
   }

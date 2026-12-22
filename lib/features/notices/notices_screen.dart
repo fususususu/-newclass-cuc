@@ -38,6 +38,50 @@ final noticeAttachmentStore = NoticeAttachmentStore();
   return (items: items, latest: latest);
 }
 
+/// 缓存 JSON 编码放 isolate：更新结束时多来源逐个 jsonEncode 在
+/// 主线程会卡一帧。入参/出参均为可发送类型（条目为纯字段对象）。
+Map<String, String> _encodeNoticeCaches(
+  List<(String, List<NoticeItem>)> entries,
+  String at,
+) => {
+  for (final (sourceId, items) in entries)
+    sourceId: jsonEncode({
+      'at': at,
+      'items': items.map((e) => e.toJson()).toList(),
+    }),
+};
+
+int _noticeDateDesc(NoticeItem a, NoticeItem b) {
+  final da = a.date, db = b.date;
+  if (da == null && db == null) return 0;
+  if (da == null) return 1;
+  if (db == null) return -1;
+  return db.compareTo(da);
+}
+
+/// 合并两个已按日期降序的列表（旧列表过滤后仍有序、新栏目条目
+/// 解析时已排序）：线性归并 + Set 去重，替代全量 sortNotices 重排，
+/// 流式更新逐栏目合并时主线程只做 O(n) 扫描。
+List<NoticeItem> _mergeSortedNotices(
+  List<NoticeItem> kept,
+  List<NoticeItem> fresh,
+) {
+  final seen = <String>{};
+  final merged = <NoticeItem>[];
+  var i = 0, j = 0;
+  while (i < kept.length || j < fresh.length) {
+    final NoticeItem next;
+    if (j >= fresh.length ||
+        (i < kept.length && _noticeDateDesc(kept[i], fresh[j]) <= 0)) {
+      next = kept[i++];
+    } else {
+      next = fresh[j++];
+    }
+    if (noticeKept(next.date) && seen.add(next.url)) merged.add(next);
+  }
+  return merged;
+}
+
 /// 通知页：教务部 + 各系通知，可切换/订阅来源，未读红点，缓存离线可看。
 class NoticesScreen extends StatefulWidget {
   const NoticesScreen({super.key});
@@ -68,9 +112,15 @@ class _NoticesScreenState extends State<NoticesScreen> {
   DateTime? _cachedAt;
   NoticeCancelToken? _cancelToken;
   int _loadGen = 0;
-  int _doneColumns = 0;
-  int _totalColumns = 0;
-  int _elapsedSec = 0;
+
+  /// 更新进度（完成栏目/总栏目/已用秒）：只驱动按钮区与空列表提示
+  /// 的 ValueListenableBuilder 局部刷新，每秒计时与逐栏目进度不再
+  /// setState 重建整页（含列表），滚动时不卡。
+  final _progress = ValueNotifier<({int done, int total, int elapsed})>((
+    done: 0,
+    total: 0,
+    elapsed: 0,
+  ));
   Timer? _elapsedTimer;
   Timer? _prefetchTimer;
   bool _prefetchEnabled = false; // 默认关：保稳定，附件点击时下载。
@@ -80,6 +130,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
     _cancelToken?.cancel();
     _elapsedTimer?.cancel();
     _prefetchTimer?.cancel();
+    _progress.dispose();
     super.dispose();
   }
 
@@ -140,11 +191,10 @@ class _NoticesScreenState extends State<NoticesScreen> {
       }
       return;
     }
-    final decoded = await Isolate.run(() => _decodeNoticeCache(raws))
-        .timeout(
-          const Duration(seconds: 5),
-          onTimeout: () => (items: <NoticeItem>[], latest: null),
-        );
+    final decoded = await Isolate.run(() => _decodeNoticeCache(raws)).timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => (items: <NoticeItem>[], latest: null),
+    );
     // 期间已切来源/已拿到网络数据则丢弃过期缓存结果。
     if (!mounted || token != _cacheToken) return;
     setState(() {
@@ -168,17 +218,24 @@ class _NoticesScreenState extends State<NoticesScreen> {
     }
     final before = _items.map((e) => e.id).toSet();
     final sources = _activeSources;
+    _progress.value = (
+      done: 0,
+      total: sources.fold<int>(0, (n, s) => n + s.columns.length),
+      elapsed: 0,
+    );
     setState(() {
       _loading = true;
       _error = null;
-      _doneColumns = 0;
-      _totalColumns = sources.fold<int>(0, (n, s) => n + s.columns.length);
-      _elapsedSec = 0;
     });
     _elapsedTimer?.cancel();
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && gen == _loadGen && _loading) {
-        setState(() => _elapsedSec++);
+        final p = _progress.value;
+        _progress.value = (
+          done: p.done,
+          total: p.total,
+          elapsed: p.elapsed + 1,
+        );
       }
     });
     try {
@@ -187,23 +244,25 @@ class _NoticesScreenState extends State<NoticesScreen> {
         cancelToken: token,
         onProgress: (done, total) {
           if (mounted && gen == _loadGen) {
-            setState(() {
-              _doneColumns = done;
-              _totalColumns = total;
-            });
+            _progress.value = (
+              done: done,
+              total: total,
+              elapsed: _progress.value.elapsed,
+            );
           }
         },
-        // 每完成一个栏目立即合并显示，不等全部抓完。
+        // 每完成一个栏目立即合并显示，不等全部抓完。栏目名先收进
+        // Set（此前每条旧通知都 items.any 线性扫新条目，O(n·m)），
+        // 再与已排序旧列表线性归并，不全量重排。
         onColumnItems: (source, items) {
           if (!mounted || gen != _loadGen || items.isEmpty) return;
-          final merged = sortNotices([
+          final columns = {for (final n in items) n.columnName};
+          final kept = [
             for (final e in _items)
-              if (!(e.sourceId == source.id &&
-                  items.any((n) => n.columnName == e.columnName)))
+              if (!(e.sourceId == source.id && columns.contains(e.columnName)))
                 e,
-            ...items,
-          ]);
-          setState(() => _items = merged);
+          ];
+          setState(() => _items = _mergeSortedNotices(kept, items));
         },
       );
       if (!mounted || gen != _loadGen) {
@@ -217,19 +276,35 @@ class _NoticesScreenState extends State<NoticesScreen> {
         cachedBySource.putIfAbsent(item.sourceId, () => []).add(item);
       }
       final display = <NoticeItem>[];
+      final toCache = <(String, List<NoticeItem>)>[];
       for (final r in result.results) {
         if (r.ok) {
           display.addAll(r.items);
-          await prefs?.setString(
-            'notices.cache.${r.source.id}',
-            jsonEncode({
-              'at': DateTime.now().toIso8601String(),
-              'items': r.items.map((e) => e.toJson()).toList(),
-            }),
-          );
+          toCache.add((r.source.id, r.items));
         } else {
           display.addAll(cachedBySource[r.source.id] ?? const []);
         }
+      }
+      // 缓存编码（isolate）+ 写入全部后台进行，不 await 阻塞下面的
+      // setState 显示；此前逐来源主线程 jsonEncode 再逐个 await，
+      // 更新结束瞬间卡帧。已被新一轮更新取代时跳过，避免旧数据
+      // 覆盖新缓存；写失败忽略，旧缓存仍在。
+      if (prefs != null && toCache.isNotEmpty) {
+        final at = DateTime.now().toIso8601String();
+        unawaited(() async {
+          try {
+            final encoded = await Isolate.run(
+              () => _encodeNoticeCaches(toCache, at),
+            );
+            if (gen != _loadGen) return;
+            await Future.wait([
+              for (final e in encoded.entries)
+                prefs.setString('notices.cache.${e.key}', e.value),
+            ]);
+          } catch (_) {
+            // 缓存写失败不影响显示，下次更新再写。
+          }
+        }());
       }
       display.sort(
         (a, b) =>
@@ -292,9 +367,8 @@ class _NoticesScreenState extends State<NoticesScreen> {
 
   Future<void> _updateNow() async {
     if (_loading) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('正在更新中，请等本轮结束或点取消')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('正在更新中，请等本轮结束或点取消')));
       return;
     }
     final result = await _load();
@@ -522,19 +596,23 @@ class _NoticesScreenState extends State<NoticesScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _loading ? null : _updateNow,
-                    icon: _loading
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh_rounded),
-                    label: Text(
-                      _loading
-                          ? '更新中… $_doneColumns/$_totalColumns 个栏目 · 已用 $_elapsedSec 秒'
-                          : '立即更新',
+                  // 只有按钮随进度/秒数局部刷新，整页与列表不重建。
+                  child: ValueListenableBuilder(
+                    valueListenable: _progress,
+                    builder: (context, p, _) => FilledButton.icon(
+                      onPressed: _loading ? null : _updateNow,
+                      icon: _loading
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded),
+                      label: Text(
+                        _loading
+                            ? '更新中… ${p.done}/${p.total} 个栏目 · 已用 ${p.elapsed} 秒'
+                            : '立即更新',
+                      ),
                     ),
                   ),
                 ),
@@ -592,8 +670,11 @@ class _NoticesScreenState extends State<NoticesScreen> {
               },
               child: _loading && _items.isEmpty
                   ? Center(
-                      child: Text(
-                        '更新中… $_doneColumns/$_totalColumns 个栏目 · 已用 $_elapsedSec 秒',
+                      child: ValueListenableBuilder(
+                        valueListenable: _progress,
+                        builder: (context, p, _) => Text(
+                          '更新中… ${p.done}/${p.total} 个栏目 · 已用 ${p.elapsed} 秒',
+                        ),
                       ),
                     )
                   : _items.isEmpty
@@ -603,60 +684,64 @@ class _NoticesScreenState extends State<NoticesScreen> {
                         Center(child: Text('暂无通知，下拉刷新')),
                       ],
                     )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                      itemCount: _items.length + 1,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        if (index == _items.length) {
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Text(
-                              _cachedAt == null
-                                  ? '来源：协和官网'
-                                  : '来源：协和官网 · 更新于 ${_dateText(_cachedAt)}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.outline,
+                  // RepaintBoundary 隔离列表绘制：按钮区进度刷新、
+                  // 上方提示变化不连带列表重绘，滚动更稳。
+                  : RepaintBoundary(
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                        itemCount: _items.length + 1,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          if (index == _items.length) {
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Text(
+                                _cachedAt == null
+                                    ? '来源：协和官网'
+                                    : '来源：协和官网 · 更新于 ${_dateText(_cachedAt)}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.outline,
+                                ),
+                              ),
+                            );
+                          }
+                          final item = _items[index];
+                          final isUnread = !_read.contains(item.id);
+                          final source =
+                              _sourceById[item.sourceId] ??
+                              NoticeSources.all.first;
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: isUnread
+                                ? Container(
+                                    width: 8,
+                                    height: 8,
+                                    margin: const EdgeInsets.only(top: 8),
+                                    decoration: BoxDecoration(
+                                      color: theme.colorScheme.error,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  )
+                                : const SizedBox(width: 8),
+                            title: Text(
+                              item.title,
+                              style: TextStyle(
+                                fontWeight: isUnread
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
                               ),
                             ),
-                          );
-                        }
-                        final item = _items[index];
-                        final isUnread = !_read.contains(item.id);
-                        final source =
-                            _sourceById[item.sourceId] ??
-                            NoticeSources.all.first;
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: isUnread
-                              ? Container(
-                                  width: 8,
-                                  height: 8,
-                                  margin: const EdgeInsets.only(top: 8),
-                                  decoration: BoxDecoration(
-                                    color: theme.colorScheme.error,
-                                    shape: BoxShape.circle,
-                                  ),
-                                )
-                              : const SizedBox(width: 8),
-                          title: Text(
-                            item.title,
-                            style: TextStyle(
-                              fontWeight: isUnread
-                                  ? FontWeight.w700
-                                  : FontWeight.w400,
+                            subtitle: Text(
+                              '${source.name} · ${item.columnName.isEmpty ? source.columnName : item.columnName} · ${_dateText(item.date)}',
                             ),
-                          ),
-                          subtitle: Text(
-                            '${source.name} · ${item.columnName.isEmpty ? source.columnName : item.columnName} · ${_dateText(item.date)}',
-                          ),
-                          trailing: const Icon(
-                            Icons.chevron_right_rounded,
-                            size: 20,
-                          ),
-                          onTap: () => _open(item),
-                        );
-                      },
+                            trailing: const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                            ),
+                            onTap: () => _open(item),
+                          );
+                        },
+                      ),
                     ),
             ),
           ),
@@ -774,7 +859,8 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Image.network(
                       body.images[i],
-                      cacheWidth: 1080,
+                      // 720 足够手机屏宽显示，解码/内存比 1080 省约一半。
+                      cacheWidth: 720,
                       fit: BoxFit.contain,
                       errorBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
@@ -890,7 +976,8 @@ class _AttachmentTileState extends State<_AttachmentTile> {
           if (!mounted || total == null || total <= 0) return;
           final next = received / total;
           // 只在百分比变化时重建，避免下载流每块都刷界面。
-          if (_progress == null || (next * 100).round() != (_progress! * 100).round()) {
+          if (_progress == null ||
+              (next * 100).round() != (_progress! * 100).round()) {
             setState(() => _progress = next);
           }
         },

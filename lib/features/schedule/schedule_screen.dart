@@ -17,7 +17,6 @@ import '../../core/ui/clocktower_art.dart';
 import '../../data/captcha_ocr.dart';
 import '../../data/schedule_api.dart';
 import '../../data/schedule_service.dart';
-import '../../data/pickup_history.dart';
 import '../briefing/briefing.dart';
 import '../calendar/campus_calendar.dart';
 import '../campus/campus_map.dart';
@@ -51,13 +50,11 @@ class ScheduleScreen extends StatefulWidget {
     super.key,
     this.showToday = false,
     this.active = true,
-    this.onPickup,
     this.now = DateTime.now,
   });
 
   final bool showToday;
   final bool active;
-  final VoidCallback? onPickup;
   final DateTime Function() now;
 
   @override
@@ -765,7 +762,6 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                         agenda: agenda,
                         active: _showToday && widget.active,
                         now: now,
-                        onPickup: widget.onPickup,
                         empty: agenda == null ? _emptySchedule(context) : null,
                         onOpen: _showCourse,
                       )

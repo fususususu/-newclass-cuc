@@ -16,13 +16,21 @@ void main() {
 
   test('recover preferences with repeated and retired module keys', () async {
     SharedPreferences.setMockInitialValues({
-      'home.modules.v1': <String>['-weather', 'weather', 'retired', 'power'],
+      'home.modules.v1': <String>[
+        '-weather',
+        'weather',
+        'retired',
+        'power',
+        'pickup',
+        '-pickup',
+      ],
     });
     final restored = HomeLayout.load(await SharedPreferences.getInstance());
     expect(restored.order.toSet(), HomeModule.values.toSet());
     expect(restored.order.length, HomeModule.values.length);
     expect(restored.visible.first, HomeModule.timer);
-    expect(restored.hidden, {HomeModule.weather, HomeModule.pickup});
+    expect(restored.hidden, {HomeModule.weather});
+    expect(HomeModule.values.map((m) => m.label), isNot(contains('外卖柜')));
   });
 
   testWidgets('drag and toggle survive reload, reset restores defaults', (
@@ -51,6 +59,7 @@ void main() {
     }
 
     await tap('主页');
+    expect(find.text('外卖柜'), findsNothing);
     expect(find.textContaining('仅控制首页卡片'), findsOneWidget);
     await tap('每日校园简报');
     await tap('校园天气');
