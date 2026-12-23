@@ -236,13 +236,9 @@ class _WeekGridState extends State<_WeekGrid> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         color: colors.surfaceContainerLowest,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0D203864),
-            blurRadius: 18,
-            offset: Offset(0, 4),
-          ),
-        ],
+        // 大面积 blur 阴影改描边：整表容器阴影在滚动合成时
+        // 每帧付模糊成本。
+        border: Border.all(color: line),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -541,7 +537,10 @@ class _WeekGridState extends State<_WeekGrid> {
                       _drop(d.data, day, index);
                     }
                   },
-                  builder: (context, candidates, rejected) => cells,
+                  // 整表栅格缓存：横向滑动只平移图层，不逐帧重绘
+                  // 全部课程块/网格线（此前无边界，滑动掉帧）。
+                  builder: (context, candidates, rejected) =>
+                      RepaintBoundary(child: cells),
                 ),
               ),
             ),
@@ -571,8 +570,12 @@ class _WeekGridState extends State<_WeekGrid> {
                         controller: _header,
                         scrollDirection: Axis.horizontal,
                         physics: const NeverScrollableScrollPhysics(),
-                        child: Row(
-                          children: [for (var i = 0; i < count; i++) header(i)],
+                        child: RepaintBoundary(
+                          child: Row(
+                            children: [
+                              for (var i = 0; i < count; i++) header(i),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -590,14 +593,16 @@ class _WeekGridState extends State<_WeekGrid> {
                         children: [
                           SizedBox(
                             width: axis,
-                            child: Column(
-                              children: [
-                                for (final (i, slot) in slots.indexed) ...[
-                                  if (rows.breaks.containsKey(i))
-                                    SizedBox(height: rows.breakHeight),
-                                  timeCell(i, slot),
+                            child: RepaintBoundary(
+                              child: Column(
+                                children: [
+                                  for (final (i, slot) in slots.indexed) ...[
+                                    if (rows.breaks.containsKey(i))
+                                      SizedBox(height: rows.breakHeight),
+                                    timeCell(i, slot),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                           Expanded(child: days),

@@ -20,6 +20,16 @@ class _MainShellState extends State<_MainShell>
     value: 1,
   );
   late _MainTab _currentTab;
+  // 页面 widget 实例缓存：切 tab 时 destination 变化会重跑整个
+  // shell build，此前 IndexedStack 里每个已访问页都拿到新 widget
+  // 并整页 rebuild（含隐藏页）。参数未变时返回同一实例，元素
+  // 直接跳过更新，只付新页本身的构建成本。
+  (bool, bool, double)? _schedulePageKey;
+  Widget? _schedulePage;
+  bool? _studyActive;
+  Widget? _studyPage;
+  (CampusTab, bool)? _campusPageKey;
+  Widget? _campusPage;
   _MainTab _scheduleTab = _MainTab.today;
   double _motionDirection = 0;
   bool _reduceMotion = false;
@@ -151,17 +161,15 @@ class _MainShellState extends State<_MainShell>
                       final progress = Curves.easeOutCubic.transform(
                         _pageMotion.value,
                       );
-                      return ClipRect(
-                        child: Opacity(
-                          opacity: .72 + .28 * progress,
-                          child: FractionalTranslation(
-                            translation: Offset(
-                              _motionDirection * .022 * (1 - progress),
-                              0,
-                            ),
-                            child: child,
-                          ),
+                      // 只做平移合成：此前整页 Opacity<1 每帧强制
+                      // 全屏 saveLayer 离屏合成，低端机切 tab 掉帧；
+                      // ClipRect 同样多一层裁剪，一并去掉。
+                      return FractionalTranslation(
+                        translation: Offset(
+                          _motionDirection * .022 * (1 - progress),
+                          0,
                         ),
+                        child: child,
                       );
                     },
                     // 页面内容栅格缓存，切换动画只做合成不重绘整页。
@@ -175,38 +183,15 @@ class _MainShellState extends State<_MainShell>
                         },
                         sizing: StackFit.expand,
                         children: [
-                          _limit(
-                            _scheduleTab == _MainTab.week || width >= 740
-                                ? 1160
-                                : 680,
-                            ScheduleScreen(
-                              now: widget.now,
-                              showToday: _scheduleTab == _MainTab.today,
-                              active: tab == _MainTab.today,
-                            ),
-                          ),
+                          _cachedSchedulePage(tab, width),
                           // 与校园/设置一致：访问后常驻，避免每次切回重建
                           // 整页并重算课程统计；隐藏时停掉分钟 tick。
                           if (_visited.contains(_MainTab.study))
-                            _limit(
-                              760,
-                              StudyScreen(
-                                now: widget.now,
-                                active: tab == _MainTab.study,
-                              ),
-                            )
+                            _cachedStudyPage(tab)
                           else
                             const SizedBox.shrink(),
                           if (_visited.contains(_MainTab.campus))
-                            _limit(
-                              760,
-                              CampusScreen(
-                                tab: destination.campus,
-                                onSelected: _selectCampus,
-                                active: tab == _MainTab.campus,
-                                onOpenSchedule: () => _select(_MainTab.week),
-                              ),
-                            )
+                            _cachedCampusPage(destination, tab)
                           else
                             const SizedBox.shrink(),
                           if (_visited.contains(_MainTab.settings))
@@ -225,6 +210,56 @@ class _MainShellState extends State<_MainShell>
         );
       },
     );
+  }
+
+  Widget _cachedSchedulePage(_MainTab tab, double width) {
+    final showToday = _scheduleTab == _MainTab.today;
+    final active = tab == _MainTab.today;
+    final limit = _scheduleTab == _MainTab.week || width >= 740
+        ? 1160.0
+        : 680.0;
+    final key = (showToday, active, limit);
+    if (_schedulePageKey != key || _schedulePage == null) {
+      _schedulePageKey = key;
+      _schedulePage = RepaintBoundary(
+        child: _limit(
+          limit,
+          ScheduleScreen(now: widget.now, showToday: showToday, active: active),
+        ),
+      );
+    }
+    return _schedulePage!;
+  }
+
+  Widget _cachedStudyPage(_MainTab tab) {
+    final active = tab == _MainTab.study;
+    if (_studyActive != active || _studyPage == null) {
+      _studyActive = active;
+      _studyPage = RepaintBoundary(
+        child: _limit(760, StudyScreen(now: widget.now, active: active)),
+      );
+    }
+    return _studyPage!;
+  }
+
+  Widget _cachedCampusPage(_Destination destination, _MainTab tab) {
+    final active = tab == _MainTab.campus;
+    final key = (destination.campus, active);
+    if (_campusPageKey != key || _campusPage == null) {
+      _campusPageKey = key;
+      _campusPage = RepaintBoundary(
+        child: _limit(
+          760,
+          CampusScreen(
+            tab: destination.campus,
+            onSelected: _selectCampus,
+            active: active,
+            onOpenSchedule: () => _select(_MainTab.week),
+          ),
+        ),
+      );
+    }
+    return _campusPage!;
   }
 
   Widget _limit(double width, Widget page) => Align(
@@ -295,7 +330,7 @@ class _MainShellState extends State<_MainShell>
         padding: const EdgeInsets.only(top: 6, bottom: 4),
         child: Material(
           color: colors.surfaceContainerLowest,
-          elevation: 6,
+          elevation: 2,
           surfaceTintColor: Colors.transparent,
           shadowColor: colors.shadow.withValues(alpha: .23),
           borderRadius: BorderRadius.circular(35),

@@ -546,7 +546,9 @@ void main() {
       expect(progress, inExclusiveRange(0.0, 1.0));
       final middlePosition = tester.getTopLeft(page);
       final middleOpacity = _pageOpacity(tester, page);
-      expect(middleOpacity, allOf(greaterThan(startOpacity), lessThan(1.0)));
+      // 切 tab 只平移不做整页透明度合成（全屏 saveLayer 掉帧），全程不透明。
+      expect(startOpacity, 1.0);
+      expect(middleOpacity, 1.0);
 
       await tester.pump(const Duration(milliseconds: 200));
       _expectIndicatorAt(tester, name);

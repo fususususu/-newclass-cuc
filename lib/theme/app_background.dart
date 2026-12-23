@@ -18,34 +18,45 @@ class AppBackground extends StatelessWidget {
   ) => ValueListenableBuilder<BackgroundSettings>(
     valueListenable: appBackground,
     child: child,
-    builder: (context, settings, child) => LayoutBuilder(
-      builder: (context, constraints) {
-        final base = Theme.of(context);
-        final photo = settings.active ? settings.photo : null;
-        final contrast = photo?.contrast(settings.style, constraints.biggest);
-        final theme = contrast == null
-            ? base
-            : backgroundTheme(base, contrast.mode, settings.style.opacity);
-        // Keep the subtree in the same slot when the user turns the photo off.
+    builder: (context, settings, child) {
+      final base = Theme.of(context);
+      final photo = settings.active ? settings.photo : null;
+      if (photo == null) {
+        // 无背景图时不走 LayoutBuilder、不套新 Theme：此前每次
+        // shell 重建（切 tab）都重新布局整棵子树。
         return Stack(
           fit: StackFit.expand,
           children: [
-            RepaintBoundary(
-              child: photo == null
-                  ? _PageSky(colors: base.colorScheme)
-                  : CustomPaint(
-                      painter: PhotoPainter(
-                        photo,
-                        settings.style,
-                        contrast!.veil,
-                      ),
-                    ),
-            ),
-            Theme(data: theme, child: child!),
+            RepaintBoundary(child: _PageSky(colors: base.colorScheme)),
+            child!,
           ],
         );
-      },
-    ),
+      }
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final contrast = photo.contrast(settings.style, constraints.biggest);
+          // Keep the subtree in the same slot when the user turns the photo off.
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(
+                child: CustomPaint(
+                  painter: PhotoPainter(photo, settings.style, contrast.veil),
+                ),
+              ),
+              Theme(
+                data: backgroundTheme(
+                  base,
+                  contrast.mode,
+                  settings.style.opacity,
+                ),
+                child: child!,
+              ),
+            ],
+          );
+        },
+      );
+    },
   );
 }
 
@@ -77,7 +88,29 @@ class _PageSky extends StatelessWidget {
   }
 }
 
+// backgroundTheme 结果缓存：此前每次 build 都新建 ThemeData，
+// Theme InheritedWidget 判定变化后整棵页面子树跟着 rebuild，
+// 有背景图时切 tab/滚动都付全页重建成本。输入未变返回同一实例。
+ThemeData? _bgThemeBase;
+Brightness? _bgThemeMode;
+double? _bgThemeOpacity;
+ThemeData? _bgThemeCache;
+
 ThemeData backgroundTheme(ThemeData base, Brightness mode, double opacity) {
+  if (identical(_bgThemeBase, base) &&
+      _bgThemeMode == mode &&
+      _bgThemeOpacity == opacity &&
+      _bgThemeCache != null) {
+    return _bgThemeCache!;
+  }
+  final result = _backgroundTheme(base, mode, opacity);
+  _bgThemeBase = base;
+  _bgThemeMode = mode;
+  _bgThemeOpacity = opacity;
+  return _bgThemeCache = result;
+}
+
+ThemeData _backgroundTheme(ThemeData base, Brightness mode, double opacity) {
   final dark = mode == Brightness.dark;
   final theme = base.brightness == mode
       ? base

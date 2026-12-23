@@ -127,15 +127,23 @@ abstract final class AppTheme {
       borderRadius: BorderRadius.circular(24),
     );
     return base.copyWith(
+      // InkSparkle 首次点击要编译 shader，安卓上表现为点按卡顿；
+      // 换 InkRipple 无 shader 编译，视觉接近。
+      splashFactory: InkRipple.splashFactory,
       textTheme: type,
       scaffoldBackgroundColor: colors.surface,
       cardTheme: CardThemeData(
         margin: EdgeInsets.zero,
         color: colors.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        shadowColor: colors.shadow.withValues(alpha: .18),
-        elevation: 2,
+        // 卡片去阴影改描边：全 App 数十张卡 elevation 阴影在
+        // 滚动时逐张离屏模糊合成，低端机掉帧主因之一。
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        shadowColor: Colors.transparent,
+        elevation: 0,
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: colors.surfaceContainerLowest,

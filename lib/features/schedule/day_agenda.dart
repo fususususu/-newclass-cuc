@@ -207,23 +207,27 @@ class _DayAgenda extends StatelessWidget {
                 Padding(
                   key: ValueKey('home-${module.name}'),
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: switch (module) {
-                    HomeModule.timer =>
-                      a == null ? empty! : _countdown(context, a),
-                    HomeModule.agenda =>
-                      a == null ? empty! : _lessons(context, a),
-                    HomeModule.weather => CampusWeather(
-                      now: now,
-                      agenda: a,
-                      active: active,
-                    ),
-                    HomeModule.briefing => BriefingCard(
-                      now: now,
-                      active: active,
-                    ),
-                    HomeModule.tasks => TasksCard(now: now),
-                    HomeModule.calendar => CalendarCard(now: now),
-                  },
+                  // 每模块独立栅格层：今日页滚动只平移缓存图层，
+                  // 不连带重绘天气/简报/任务等全部卡片。
+                  child: RepaintBoundary(
+                    child: switch (module) {
+                      HomeModule.timer =>
+                        a == null ? empty! : _countdown(context, a),
+                      HomeModule.agenda =>
+                        a == null ? empty! : _lessons(context, a),
+                      HomeModule.weather => CampusWeather(
+                        now: now,
+                        agenda: a,
+                        active: active,
+                      ),
+                      HomeModule.briefing => BriefingCard(
+                        now: now,
+                        active: active,
+                      ),
+                      HomeModule.tasks => TasksCard(now: now),
+                      HomeModule.calendar => CalendarCard(now: now),
+                    },
+                  ),
                 ),
               if (layout.visible.isEmpty)
                 FilledButton.tonalIcon(
@@ -484,7 +488,7 @@ class _LessonCountdown extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: dark ? const Color(0x42000000) : const Color(0x2E234880),
-            blurRadius: 20,
+            blurRadius: 8,
             offset: const Offset(0, 7),
           ),
         ],
