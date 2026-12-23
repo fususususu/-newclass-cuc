@@ -8,9 +8,9 @@ class AppVersion {
   /// pubspec version 同步为 1.0.N+N，每次推送打包前 +1。
   /// 本常量与 pubspec 必须一致，设置/关于页读原生版本显示，
   /// 同步失败诊断尾部带 [diagTag]，截图一眼辨版本。
-  static const buildNumber = 43;
-  static const displayName = '1.0.43';
-  static const diagTag = 'v1.0.43';
+  static const buildNumber = 44;
+  static const displayName = '1.0.44';
+  static const diagTag = 'v1.0.44';
 
   static const _channel = MethodChannel('newclass/native');
 
