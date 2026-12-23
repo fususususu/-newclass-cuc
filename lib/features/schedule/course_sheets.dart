@@ -81,8 +81,15 @@ Future<void> showCourseDetails(BuildContext context, Course course, int week) =>
       builder: (_) => _CourseDetails(course: course, week: week),
     );
 
-AnimationStyle? _sheetMotion(BuildContext context) =>
-    MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : null;
+AnimationStyle _sheetMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? AnimationStyle.noAnimation
+    : const AnimationStyle(
+        duration: Duration(milliseconds: 180),
+        reverseDuration: Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
 
 Future<void> _courseMenu(BuildContext context, Course course, int week) async {
   final details = await showModalBottomSheet<bool>(

@@ -701,7 +701,7 @@ class _AgendaEntryState extends State<_AgendaEntry> {
     final course = lesson.course;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : const Duration(milliseconds: 180);
+        : const Duration(milliseconds: 120);
     final times = course.timeRange.split('-');
     final hasTime = lesson.time != null;
     final ended = lesson.status == LessonStatus.ended;

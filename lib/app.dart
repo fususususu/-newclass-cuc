@@ -329,11 +329,29 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
           locale: const Locale('zh', 'CN'),
           supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          scrollBehavior: const _SmoothScrollBehavior(),
           home: _RootGate(destination: _destination, now: widget.now),
         ),
       ),
     );
   }
+}
+
+/// 全局滚动：弹性物理 + 去掉安卓边缘辉光（辉光每帧重绘大面积
+/// 渐变，滚动到顶/底时掉帧重影）。拖动设备含鼠标，桌面调试可拖。
+class _SmoothScrollBehavior extends MaterialScrollBehavior {
+  const _SmoothScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
 }
 
 class _RootGate extends StatelessWidget {
@@ -351,7 +369,7 @@ class _RootGate extends StatelessWidget {
         return AnimatedSwitcher(
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
-              : const Duration(milliseconds: 350),
+              : const Duration(milliseconds: 200),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
           child: configured

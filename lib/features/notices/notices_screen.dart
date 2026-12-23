@@ -741,6 +741,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
                   // 上方提示变化不连带列表重绘，滚动更稳。
                   : RepaintBoundary(
                       child: ListView.separated(
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
                         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
                         itemCount: _items.length + 1,
                         separatorBuilder: (_, _) => const Divider(height: 1),

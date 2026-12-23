@@ -127,6 +127,18 @@ abstract final class AppTheme {
       borderRadius: BorderRadius.circular(24),
     );
     return base.copyWith(
+      // 页面转场改 140ms 纯淡入：默认 Zoom/FadeUpwards 300ms+ 带
+      // 缩放平移，低端机整屏合成出重影帧，感知为打开页面延迟。
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: _FastFadeTransitionsBuilder(),
+          TargetPlatform.iOS: _FastFadeTransitionsBuilder(),
+          TargetPlatform.macOS: _FastFadeTransitionsBuilder(),
+          TargetPlatform.windows: _FastFadeTransitionsBuilder(),
+          TargetPlatform.linux: _FastFadeTransitionsBuilder(),
+          TargetPlatform.fuchsia: _FastFadeTransitionsBuilder(),
+        },
+      ),
       // InkSparkle 首次点击要编译 shader，安卓上表现为点按卡顿；
       // 换 InkRipple 无 shader 编译，视觉接近。
       splashFactory: InkRipple.splashFactory,
@@ -224,6 +236,34 @@ abstract final class AppTheme {
         actionTextColor: colors.surface,
         shape: rounded,
       ),
+    );
+  }
+}
+
+
+/// 140ms 纯淡入转场，无缩放/平移整屏合成。
+class _FastFadeTransitionsBuilder extends PageTransitionsBuilder {
+  const _FastFadeTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 140);
+
+  @override
+  Duration get reverseTransitionDuration =>
+      const Duration(milliseconds: 110);
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return FadeTransition(
+      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+      child: child,
     );
   }
 }

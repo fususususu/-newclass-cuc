@@ -119,7 +119,7 @@ class CampusCat extends StatelessWidget {
       child: RepaintBoundary(
         child: motion
             ? AnimatedSwitcher(
-                duration: const Duration(milliseconds: 280),
+                duration: const Duration(milliseconds: 160),
                 transitionBuilder: (child, animation) => FadeTransition(
                   opacity: animation,
                   child: ScaleTransition(

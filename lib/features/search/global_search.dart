@@ -322,6 +322,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                   child: results.isEmpty
                       ? const Center(child: Text('没有找到匹配内容'))
                       : ListView.builder(
+                          scrollCacheExtent: const ScrollCacheExtent.pixels(1000),
                           key: ValueKey((query, _group)),
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
