@@ -40,6 +40,13 @@ class _StudyScreenState extends State<StudyScreen> {
   Timer? _tick;
   DateTime? _lastMinute;
 
+  // 隐藏时 store notify（同步保存）不再整页重建：返回上次
+  // 构建的同一 widget 实例跳过子树，重新可见时补刷一次。
+  // 预热后学习/设置页常驻，同步完成 notify 原本会让所有
+  // 隐藏页陪跑重建，与可见页抢帧。
+  Widget? _cachedBuild;
+  bool _dirtyWhileHidden = false;
+
   bool get _visible => widget.visibility?.value ?? widget.active;
 
   @override
@@ -51,6 +58,12 @@ class _StudyScreenState extends State<StudyScreen> {
   void _onVisibilityChanged() {
     _syncTick();
     if (!_visible) return;
+    if (_dirtyWhileHidden) {
+      _dirtyWhileHidden = false;
+      _cachedBuild = null;
+      setState(() {});
+      return;
+    }
     // 重新可见且跨分钟才刷新统计，同分钟切回零重建。
     final now = widget.now();
     final minute = DateTime(now.year, now.month, now.day, now.hour, now.minute);
@@ -104,6 +117,11 @@ class _StudyScreenState extends State<StudyScreen> {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsStore>();
+    final cached = _cachedBuild;
+    if (!_visible && cached != null) {
+      _dirtyWhileHidden = true;
+      return cached;
+    }
     final tasks = TaskStore.of(settings);
     final colors = Theme.of(context).colorScheme;
     final now = widget.now();
@@ -145,7 +163,7 @@ class _StudyScreenState extends State<StudyScreen> {
         page: const StatisticsPage(),
       ),
     ];
-    return SafeArea(
+    return _cachedBuild = SafeArea(
       child: LayoutBuilder(
         builder: (context, bounds) {
           final scaler = MediaQuery.textScalerOf(context);

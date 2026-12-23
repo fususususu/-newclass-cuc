@@ -19,6 +19,7 @@ class _MainShellState extends State<_MainShell> {
   final _scheduleVisible = ValueNotifier(true);
   final _studyVisible = ValueNotifier(false);
   final _campusVisible = ValueNotifier(false);
+  final _settingsVisible = ValueNotifier(false);
   final _prewarmTimers = <Timer>[];
   // 页面 widget 实例缓存：切 tab 时 destination 变化会重跑整个
   // shell build，此前 IndexedStack 里每个已访问页都拿到新 widget
@@ -89,6 +90,7 @@ class _MainShellState extends State<_MainShell> {
     _scheduleVisible.dispose();
     _studyVisible.dispose();
     _campusVisible.dispose();
+    _settingsVisible.dispose();
     super.dispose();
   }
 
@@ -100,6 +102,7 @@ class _MainShellState extends State<_MainShell> {
     _scheduleVisible.value = main == _MainTab.today || main == _MainTab.week;
     _studyVisible.value = main == _MainTab.study;
     _campusVisible.value = main == _MainTab.campus;
+    _settingsVisible.value = main == _MainTab.settings;
   }
 
   void _select(_MainTab tab) {
@@ -188,7 +191,11 @@ class _MainShellState extends State<_MainShell> {
                       _page(
                         tab == _MainTab.settings,
                         _visited.contains(_MainTab.settings)
-                            ? const RepaintBoundary(child: _SettingsPage())
+                            ? RepaintBoundary(
+                                child: _SettingsPage(
+                                  visibility: _settingsVisible,
+                                ),
+                              )
                             : const SizedBox.shrink(),
                       ),
                     ],
@@ -374,14 +381,16 @@ class _MainShellState extends State<_MainShell> {
 }
 
 class _SettingsPage extends StatelessWidget {
-  const _SettingsPage();
+  const _SettingsPage({required this.visibility});
+
+  final ValueListenable<bool> visibility;
 
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.topCenter,
     child: ConstrainedBox(
       constraints: BoxConstraints(maxWidth: 680),
-      child: SettingsScreen(),
+      child: SettingsScreen(visibility: visibility),
     ),
   );
 }

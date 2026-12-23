@@ -1,4 +1,5 @@
 import 'dart:async' show TimeoutException;
+import 'dart:isolate' show Isolate;
 import 'dart:convert';
 import 'dart:math' show Random;
 
@@ -86,15 +87,16 @@ class RefreshLease {
 
 /// A confirmation applies only to the exact school snapshots that were shown.
 class ScheduleReviewRequired implements Exception {
-  ScheduleReviewRequired._(this.previous, this.incoming, this.revision)
-    : _baseline = jsonEncode(previous.toJson()),
-      _candidate = jsonEncode(incoming.toJson());
+  ScheduleReviewRequired._(this.previous, this.incoming, this.revision);
 
   final ScheduleData previous;
   final ScheduleData incoming;
   final int revision;
-  final String _baseline;
-  final String _candidate;
+
+  // 懒编码：抛错当下在保存锁内、主线程，整表 jsonEncode 两遍
+  // 是同步尾段的卡顿点之一；真要校验时才算。
+  late final String _baseline = jsonEncode(previous.toJson());
+  late final String _candidate = jsonEncode(incoming.toJson());
 
   static bool needed(ScheduleData previous, ScheduleData incoming) {
     if (previous.courses.isEmpty) return false;
@@ -676,9 +678,39 @@ class SettingsStore extends ChangeNotifier {
     RefreshLease? lease,
     ScheduleReviewRequired? confirmation,
   }) async {
+    // 保存重活（旧缓存 JSON 解码、整表 toJson/jsonEncode、
+    // 变动 diff、确认校验编码）先在 isolate 算好：此前全在
+    // 主线程锁内同步跑，同步尾段整帧被占、切页滑动掉帧。
+    // 锁内只校验快照未被跨引擎改动 + 写主缓存；快照变了
+    // （极少）才在主线程按同一函数重算。
+    final rawMain = _prefs.getString(scheduleKey);
+    final rawBackup = _prefs.getString(scheduleBackupKey);
+    final owner = _accountHash;
+    final accountEmpty = account.isEmpty;
+    // 小课表直接算：isolate 启动开销比几 KB 编码还大；
+    // 大缓存/多课程才值得转移（与通知解码 64KB 阈值同理）。
+    final heavy =
+        (rawMain?.length ?? 0) > 16 * 1024 || value.courses.length > 60;
+    var prepared = heavy
+        ? await Isolate.run(
+            () => prepareScheduleSave(
+              value: value,
+              rawMain: rawMain,
+              rawBackup: rawBackup,
+              owner: owner,
+              accountEmpty: accountEmpty,
+            ),
+          )
+        : prepareScheduleSave(
+            value: value,
+            rawMain: rawMain,
+            rawBackup: rawBackup,
+            owner: owner,
+            accountEmpty: accountEmpty,
+          );
     // extras（备份/安全存储/归档恢复/小组件发布）移出全局锁：
-    // 锁内只做校验+主缓存写入，锁外有界执行后只 notify 一次，
-    // 不再让发布/安全存储挂起占锁拖住后续所有写入。
+    // 锁内只做校验+主缓存写入，不再让发布/安全存储挂起占锁
+    // 拖住后续所有写入。
     ({
       String encoded,
       ScheduleArchive? returning,
@@ -696,24 +728,29 @@ class SettingsStore extends ChangeNotifier {
             (expectedRevision != null && expectedRevision != _revision)) {
           throw StateError('教务账号或同步请求已更改');
         }
-        final latest = _readOriginal();
-        // toJson 只算一次：确认校验与主缓存/备份编码共用。
-        final valueJson = value.toJson();
+        if (_prefs.getString(scheduleKey) != rawMain ||
+            _prefs.getString(scheduleBackupKey) != rawBackup) {
+          prepared = prepareScheduleSave(
+            value: value,
+            rawMain: _prefs.getString(scheduleKey),
+            rawBackup: _prefs.getString(scheduleBackupKey),
+            owner: owner,
+            accountEmpty: accountEmpty,
+          );
+        }
+        final latest = prepared.latest;
         if (confirmation != null &&
             (revision != confirmation.revision ||
-                jsonEncode(latest?.toJson()) != confirmation._baseline ||
-                jsonEncode(valueJson) != confirmation._candidate)) {
+                prepared.latestJson != confirmation._baseline ||
+                prepared.candidateJson != confirmation._candidate)) {
           throw StateError('课表已变化，请重新同步');
         }
         if (latest != null && latest.fetchedAt.isAfter(value.fetchedAt)) {
           return;
         }
-        if (confirmation == null &&
-            latest != null &&
-            ScheduleReviewRequired.needed(latest, value)) {
-          throw ScheduleReviewRequired._(latest, value, revision);
+        if (confirmation == null && prepared.reviewNeeded) {
+          throw ScheduleReviewRequired._(latest!, value, revision);
         }
-        final changes = scheduleChanges(account.isEmpty ? null : latest, value);
         final switching = latest?.semester != value.semester;
         if (switching && (latest != null || _localTerm != value.semester)) {
           await _bounded(_archiveCurrent(), 3);
@@ -724,18 +761,25 @@ class SettingsStore extends ChangeNotifier {
                   .where((a) => a.semester == value.semester)
                   .firstOrNull
             : null;
-        // 主缓存与备份复用同一编码字符串，不再各 jsonEncode 一遍。
-        final encoded = jsonEncode({...valueJson, 'owner': _accountHash});
-        await _prefs.setString(scheduleKey, encoded);
+        // 主缓存与备份复用同一编码字符串（isolate 已算好）。
+        await _prefs.setString(scheduleKey, prepared.encoded);
         _undo.clear();
         originalSchedule = value;
         _mergeSchedule();
         if (switching) _loadArchives();
-        pending = (encoded: encoded, returning: returning, changes: changes);
+        pending = (
+          encoded: prepared.encoded,
+          returning: returning,
+          changes: prepared.changes,
+        );
       },
     );
     final extras = pending;
     if (extras == null) return;
+    // 先 notify 让界面用新课表重建，extras（备份/安全存储/
+    // 小组件发布）随后有界执行：此前 extras 全跑完才 notify，
+    // 同步完成瞬间界面还要等发布编码与通道往返。
+    notifyListeners();
     await _bounded(
       _saveScheduleExtras(
         value,
@@ -747,7 +791,6 @@ class SettingsStore extends ChangeNotifier {
       ),
       6,
     );
-    notifyListeners();
   }
 
   /// 主缓存写入后的后置项：备份、安全存储、归档恢复、变更
@@ -1052,4 +1095,54 @@ class SettingsStore extends ChangeNotifier {
 
   static DateTime? readSemesterStart(SharedPreferences prefs) =>
       DateTime.tryParse(prefs.getString(semesterStartKey) ?? '');
+}
+
+/// 保存课表的重活预计算（后台 isolate 执行）：旧缓存解码、
+/// 整表编码、变动 diff、疑似截断判定、确认校验编码。
+/// 与主线程回退路径共用同一函数，保证结果一致。
+({
+  String encoded,
+  String candidateJson,
+  String latestJson,
+  ScheduleData? latest,
+  List<ScheduleChange> changes,
+  bool reviewNeeded,
+})
+prepareScheduleSave({
+  required ScheduleData value,
+  required String? rawMain,
+  required String? rawBackup,
+  required String owner,
+  required bool accountEmpty,
+}) {
+  ScheduleData? decode(String? raw, {required bool ownerRequired}) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final json = jsonDecode(raw);
+      if (json is Map) {
+        if (ownerRequired
+            ? json['owner'] != owner
+            : json['owner'] != null && json['owner'] != owner) {
+          return null;
+        }
+        return ScheduleData.fromJson(Map<String, dynamic>.from(json));
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  // 与 _readOriginal 一致：主缓存优先，缺失/损坏用备份兜底。
+  final latest =
+      decode(rawMain, ownerRequired: false) ??
+      decode(rawBackup, ownerRequired: true);
+  final valueJson = value.toJson();
+  return (
+    encoded: jsonEncode({...valueJson, 'owner': owner}),
+    candidateJson: jsonEncode(valueJson),
+    latestJson: jsonEncode(latest?.toJson()),
+    latest: latest,
+    changes: scheduleChanges(accountEmpty ? null : latest, value),
+    reviewNeeded:
+        latest != null && ScheduleReviewRequired.needed(latest, value),
+  );
 }

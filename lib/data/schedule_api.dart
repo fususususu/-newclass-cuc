@@ -4,7 +4,6 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:fast_gbk/fast_gbk.dart';
-import 'package:http/http.dart' as http;
 
 import '../core/models/schedule_data.dart';
 import '../core/schedule/schedule_parser.dart';
@@ -333,7 +332,7 @@ class ScheduleApi {
         final watch = Stopwatch()..start();
         try {
           final response = await branch
-              .get(Uri.parse('$base$_loginPath'))
+              .get(Uri.parse('$base$_loginPath'), discardBody: true)
               .timeout(const Duration(seconds: 6));
           return '${_hostLabel(base)} HTTP ${response.statusCode}'
               '（${watch.elapsed.inMilliseconds}ms）';
@@ -375,31 +374,6 @@ class ScheduleApi {
     } catch (_) {}
   }
 
-  static final _maintenance = RegExp(
-    r'系统正在维护|系统维护中|正在升级维护|系统升级中|服务暂停|暂停服务|维护期间|系统维护公告|service unavailable|under maintenance|scheduled maintenance',
-    caseSensitive: false,
-  );
-
-  static final _gbk = GbkCodec(allowMalformed: true);
-
-  /// 老正方页面为 GB2312；若服务器已切 UTF-8 则严格 UTF-8 优先。
-  /// 仅用于小页面（登录/身份）；课表与成绩/考试大页走后台 isolate。
-  String _decodeBody(http.Response response) =>
-      decodeZhengfangBytes(Uint8List.fromList(response.bodyBytes));
-
-  String _checkedBody(http.Response response) {
-    final body = _decodeBody(response);
-    if (response.statusCode == 408) {
-      throw const ScheduleNetworkException('连接超时，请稍后重试');
-    }
-    if (response.statusCode >= 500 ||
-        response.statusCode == 429 ||
-        _maintenance.hasMatch(body)) {
-      throw const ScheduleMaintenanceException();
-    }
-    return body;
-  }
-
   /// 打开登录页（抓 __VIEWSTATE 与会话 Cookie），再拉验证码图片。
   /// 三台服务器并行竞速，谁先通谁用；连接阶段硬超时 15 秒。
   /// 上次成功的服务器若已挂，不再串行等它超时才轮到下一台。
@@ -424,11 +398,17 @@ class ScheduleApi {
   _fetchCaptchaFrom(String base, CookieSession branch) async {
     try {
       final page = await branch.get(Uri.parse('$base$_loginPath'));
-      final html = _checkedBody(page);
       if (page.statusCode >= 400) {
         throw ScheduleException('验证码加载失败（HTTP ${page.statusCode}）');
       }
-      final hiddenFields = _parseHiddenFields(html);
+      // 三台竞速各下载一份登录页：GBK 解码+隐藏字段正则若在
+      // 主线程跑三遍，同步一开始界面就掉帧。字节零拷贝转移
+      // 进 isolate，只回传隐藏字段。
+      final pageBytes = TransferableTypedData.fromList([page.bodyBytes]);
+      final pageStatus = page.statusCode;
+      final hiddenFields = await Isolate.run(
+        () => parseLoginPage(pageBytes.materialize().asUint8List(), pageStatus),
+      );
       final image = await branch.get(
         Uri.parse('$base$_captchaPath').replace(
           queryParameters: {'t': '${DateTime.now().millisecondsSinceEpoch}'},
@@ -439,10 +419,7 @@ class ScheduleApi {
         throw ScheduleException('验证码加载失败（HTTP ${image.statusCode}）');
       }
       return (
-        challenge: CaptchaChallenge(
-          uid: base,
-          imageBytes: Uint8List.fromList(image.bodyBytes),
-        ),
+        challenge: CaptchaChallenge(uid: base, imageBytes: image.bodyBytes),
         hiddenFields: hiddenFields,
       );
     } on ScheduleException {
@@ -493,7 +470,12 @@ class ScheduleApi {
     try {
       if (_hiddenFields.isEmpty) {
         final page = await session.get(Uri.parse('$base$_loginPath'));
-        _hiddenFields = _parseHiddenFields(_checkedBody(page));
+        final pageBytes = TransferableTypedData.fromList([page.bodyBytes]);
+        final pageStatus = page.statusCode;
+        _hiddenFields = await Isolate.run(
+          () =>
+              parseLoginPage(pageBytes.materialize().asUint8List(), pageStatus),
+        );
       }
       final response = await session.post(
         Uri.parse('$base$_loginPath'),
@@ -501,38 +483,52 @@ class ScheduleApi {
           'Referer': '$base$_loginPath',
           'Content-Type': 'application/x-www-form-urlencoded',
         },
-        bodyBytes: _gbkForm({
-          ..._hiddenFields,
-          // TODO(校园网实测): 以下字段名与身份值暂按老正方惯例。
-          'txtUserName': username,
-          'TextBox2': password,
-          'txtSecretCode': answer,
-          'RadioButtonList1': '学生',
-          'Button1': '',
-        }),
+        // __VIEWSTATE 可达数十 KB，GBK 百分号编码逐字节拼
+        // 字符串放 isolate，主线程不付这一下。
+        bodyBytes: await Isolate.run(
+          () => gbkFormBytes({
+            ..._hiddenFields,
+            // TODO(校园网实测): 以下字段名与身份值暂按老正方惯例。
+            'txtUserName': username,
+            'TextBox2': password,
+            'txtSecretCode': answer,
+            'RadioButtonList1': '学生',
+            'Button1': '',
+          }),
+        ),
       );
-      final body = _checkedBody(response);
+      // 登录响应可能是整页主框架：解码+正则分类进 isolate，
+      // 主线程只收结论（成功/验证码错/密码错/未知+隐藏字段+xm）。
       final landed = session.lastUri?.path ?? '';
-      if (landed.contains('xs_main') ||
-          body.contains('xs_main') ||
-          body.contains('安全退出') ||
-          body.contains('退出登录')) {
+      final responseBytes = TransferableTypedData.fromList([
+        response.bodyBytes,
+      ]);
+      final responseStatus = response.statusCode;
+      final verdict = await Isolate.run(
+        () => classifyLoginResponse(
+          responseBytes.materialize().asUint8List(),
+          responseStatus,
+          landed,
+        ),
+      );
+      if (verdict.outcome == 'ok') {
         _base = base;
         _deadBases.remove(base); // 刚登录成功，这台必然活着。
         _username = username;
-        final captured = _captureIdentity(body);
-        if (captured.isNotEmpty) _encodedName = captured;
+        if (verdict.encodedName.isNotEmpty) {
+          _encodedName = verdict.encodedName;
+        }
         if (_encodedName.isEmpty) {
           _encodedName = await _loadIdentity(session, base, username);
         }
         return;
       }
       // Never display a server-supplied message or retry an unknown rejection.
-      if (RegExp(r'验证码.{0,5}(错误|不正确|失效)').hasMatch(body)) {
-        _hiddenFields = _parseHiddenFields(body);
+      if (verdict.outcome == 'captcha') {
+        _hiddenFields = verdict.hiddenFields;
         throw const CaptchaRejectedException();
       }
-      if (RegExp(r'(用户名|密码|账号).{0,5}(错误|不正确|不存在)').hasMatch(body)) {
+      if (verdict.outcome == 'password') {
         throw const PasswordRejectedException();
       }
       // 服务器只回登录页且无明确原因：带上服务器与状态码供截图定位，
@@ -603,13 +599,20 @@ class ScheduleApi {
       );
       // 课表页体积大（GBK 全文解码 + HTML 解析），放后台 isolate，
       // 避免同步时阻塞 UI 线程造成卡顿；解析本身也设超时防挂死。
-      final bytes = Uint8List.fromList(response.bodyBytes);
+      // 课表大页字节零拷贝转移进 isolate：此前 fromList 拷贝
+      // 一遍、Isolate.run 传参再拷贝一遍，主线程两次大内存
+      // 拷贝正落在同步期间。
+      final bytes = TransferableTypedData.fromList([response.bodyBytes]);
       final status = response.statusCode;
       final landedOnLogin =
           branch.lastUri?.path.toLowerCase().contains('default') ?? false;
       final data =
           await Isolate.run(
-            () => decodeAndParseSchedule(bytes, status, landedOnLogin),
+            () => decodeAndParseSchedule(
+              bytes.materialize().asUint8List(),
+              status,
+              landedOnLogin,
+            ),
           ).timeout(
             const Duration(seconds: 10),
             onTimeout: () => throw const ScheduleException('课表解析超时，请重试'),
@@ -690,7 +693,7 @@ class ScheduleApi {
         uri,
         headers: {'Referer': '$base/xs_main.aspx?xh=$_username'},
       );
-      final bytes = Uint8List.fromList(response.bodyBytes);
+      final bytes = response.bodyBytes;
       final status = response.statusCode;
       final landedOnLogin =
           branch.lastUri?.path.toLowerCase().contains('default') ?? false;
@@ -729,77 +732,15 @@ class ScheduleApi {
         Uri.parse('$base/xs_main.aspx')
             .replace(queryParameters: {'xh': username}),
       );
-      return _captureIdentity(_checkedBody(response));
+      final bytes = TransferableTypedData.fromList([response.bodyBytes]);
+      final status = response.statusCode;
+      return await Isolate.run(
+        () =>
+            captureIdentityFromPage(bytes.materialize().asUint8List(), status),
+      );
     } catch (_) {
       return '';
     }
-  }
-
-  /// 纯解析不写共享状态：竞速落败分支不能覆盖胜出分支的姓名编码。
-  String _captureIdentity(String html) {
-    final match = RegExp(r'''xskbcx\.aspx\?[^"'<>]*?xm=([^&"'<>]+)''')
-        .firstMatch(html);
-    return match?.group(1) ?? '';
-  }
-
-  /// 抓登录页全部隐藏字段（__VIEWSTATE/__EVENTVALIDATION/
-  /// __VIEWSTATEGENERATOR 等），原样回提交；只回 VIEWSTATE 时
-  /// 部分正方部署会拒绝登录且只回登录页，表现为静默失败。
-  static Map<String, String> _parseHiddenFields(String html) {
-    final fields = <String, String>{};
-    for (final tag in RegExp(
-      r'<input[^>]*>',
-      caseSensitive: false,
-    ).allMatches(html)) {
-      final text = tag.group(0)!;
-      if (!RegExp(
-        r'type\s*=\s*"?hidden',
-        caseSensitive: false,
-      ).hasMatch(text)) {
-        continue;
-      }
-      final name = RegExp(r'name\s*=\s*"([^"]+)"').firstMatch(text)?.group(1);
-      if (name == null || name.isEmpty) continue;
-      fields[name] =
-          RegExp(r'value\s*=\s*"([^"]*)"').firstMatch(text)?.group(1) ?? '';
-    }
-    return fields;
-  }
-
-  /// 表单按 GB2312 字节百分号编码（身份值“学生”等中文须如此提交）。
-  static List<int> _gbkForm(Map<String, String> fields) {
-    final parts = <String>[];
-    fields.forEach((key, value) {
-      parts.add(
-        '${_percentEncode(_gbk.encode(key))}='
-        '${_percentEncode(_gbk.encode(value))}',
-      );
-    });
-    return ascii.encode(parts.join('&'));
-  }
-
-  static String _percentEncode(List<int> bytes) {
-    final buffer = StringBuffer();
-    for (final byte in bytes) {
-      final unreserved =
-          (byte >= 0x41 && byte <= 0x5A) || // A-Z
-          (byte >= 0x61 && byte <= 0x7A) || // a-z
-          (byte >= 0x30 && byte <= 0x39) || // 0-9
-          byte == 0x2D || // -
-          byte == 0x5F || // _
-          byte == 0x2E || // .
-          byte == 0x7E; // ~
-      if (unreserved) {
-        buffer.writeCharCode(byte);
-      } else if (byte == 0x20) {
-        buffer.write('+');
-      } else {
-        buffer.write(
-          '%${byte.toRadixString(16).toUpperCase().padLeft(2, '0')}',
-        );
-      }
-    }
-    return buffer.toString();
   }
 }
 
@@ -877,4 +818,104 @@ void checkRecordPage(Uint8List bytes, int statusCode, bool landedOnLogin) {
   if (html.contains('请重新登录') || landedOnLogin) {
     throw const ScheduleSessionExpiredException();
   }
+}
+
+/// 登录页解码+隐藏字段抓取（后台 isolate 执行）。
+/// 抓全部隐藏字段（__VIEWSTATE/__EVENTVALIDATION/
+/// __VIEWSTATEGENERATOR 等）原样回提交；只回 VIEWSTATE 时
+/// 部分正方部署会拒绝登录且只回登录页，表现为静默失败。
+Map<String, String> parseLoginPage(Uint8List bytes, int statusCode) {
+  final html = _checkedZhengfangBody(bytes, statusCode);
+  return _parseHiddenFields(html);
+}
+
+Map<String, String> _parseHiddenFields(String html) {
+  final fields = <String, String>{};
+  for (final tag in RegExp(
+    r'<input[^>]*>',
+    caseSensitive: false,
+  ).allMatches(html)) {
+    final text = tag.group(0)!;
+    if (!RegExp(r'type\s*=\s*"?hidden', caseSensitive: false).hasMatch(text)) {
+      continue;
+    }
+    final name = RegExp(r'name\s*=\s*"([^"]+)"').firstMatch(text)?.group(1);
+    if (name == null || name.isEmpty) continue;
+    fields[name] =
+        RegExp(r'value\s*=\s*"([^"]*)"').firstMatch(text)?.group(1) ?? '';
+  }
+  return fields;
+}
+
+String _captureIdentity(String html) {
+  final match = RegExp(r'''xskbcx\.aspx\?[^"'<>]*?xm=([^&"'<>]+)''')
+      .firstMatch(html);
+  return match?.group(1) ?? '';
+}
+
+/// 主框架页解码+抓 xm（后台 isolate 执行）；失败由调用方吞掉。
+String captureIdentityFromPage(Uint8List bytes, int statusCode) =>
+    _captureIdentity(_checkedZhengfangBody(bytes, statusCode));
+
+/// 登录响应分类（后台 isolate 执行）：只回结论与小字段，
+/// 不把整页 HTML 带回主线程。outcome: ok/captcha/password/unknown。
+({String outcome, Map<String, String> hiddenFields, String encodedName})
+classifyLoginResponse(Uint8List bytes, int statusCode, String landedPath) {
+  final body = _checkedZhengfangBody(bytes, statusCode);
+  if (landedPath.contains('xs_main') ||
+      body.contains('xs_main') ||
+      body.contains('安全退出') ||
+      body.contains('退出登录')) {
+    return (
+      outcome: 'ok',
+      hiddenFields: const {},
+      encodedName: _captureIdentity(body),
+    );
+  }
+  if (RegExp(r'验证码.{0,5}(错误|不正确|失效)').hasMatch(body)) {
+    return (
+      outcome: 'captcha',
+      hiddenFields: _parseHiddenFields(body),
+      encodedName: '',
+    );
+  }
+  if (RegExp(r'(用户名|密码|账号).{0,5}(错误|不正确|不存在)').hasMatch(body)) {
+    return (outcome: 'password', hiddenFields: const {}, encodedName: '');
+  }
+  return (outcome: 'unknown', hiddenFields: const {}, encodedName: '');
+}
+
+/// 表单按 GB2312 字节百分号编码（身份值“学生”等中文须如此
+/// 提交）；__VIEWSTATE 大，逐字节拼接在后台 isolate 执行。
+List<int> gbkFormBytes(Map<String, String> fields) {
+  final parts = <String>[];
+  fields.forEach((key, value) {
+    parts.add(
+      '${_percentEncode(_gbkCodec.encode(key))}='
+      '${_percentEncode(_gbkCodec.encode(value))}',
+    );
+  });
+  return ascii.encode(parts.join('&'));
+}
+
+String _percentEncode(List<int> bytes) {
+  final buffer = StringBuffer();
+  for (final byte in bytes) {
+    final unreserved =
+        (byte >= 0x41 && byte <= 0x5A) || // A-Z
+        (byte >= 0x61 && byte <= 0x7A) || // a-z
+        (byte >= 0x30 && byte <= 0x39) || // 0-9
+        byte == 0x2D || // -
+        byte == 0x5F || // _
+        byte == 0x2E || // .
+        byte == 0x7E; // ~
+    if (unreserved) {
+      buffer.writeCharCode(byte);
+    } else if (byte == 0x20) {
+      buffer.write('+');
+    } else {
+      buffer.write('%${byte.toRadixString(16).toUpperCase().padLeft(2, '0')}');
+    }
+  }
+  return buffer.toString();
 }

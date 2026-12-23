@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate' show Isolate;
 
 import 'package:home_widget/home_widget.dart';
 
@@ -99,17 +100,24 @@ class WidgetPublisher {
     required ScheduleData? schedule,
     required DateTime? semesterStart,
     DateTime? now,
-  }) {
-    if (!enabled) return Future<void>.value();
-    final data = jsonEncode(
+  }) async {
+    if (!enabled) return;
+    // 整表展开+编码进 isolate：同步保存尾段在主线程跑一遍
+    // 会和界面重建抢同一帧。
+    final at = now ?? DateTime.now();
+    String encode() => jsonEncode(
       ScheduleWidgetData.build(
         schedule: schedule,
         semesterStart: semesterStart,
-        now: now ?? DateTime.now(),
+        now: at,
       ),
     );
+    // 课程少时主线程编码比 isolate 启动还快；多课程才转移。
+    final data = (schedule?.courses.length ?? 0) > 60
+        ? await Isolate.run(encode)
+        : encode();
     if (data == _lastPublished && _pendingData == null) {
-      return Future<void>.value();
+      return;
     }
     final last = _lastPublishAt;
     final elapsed = last == null ? null : DateTime.now().difference(last);

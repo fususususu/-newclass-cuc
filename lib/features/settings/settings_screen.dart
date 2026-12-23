@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, kIsWeb, TargetPlatform;
+    show ValueListenable, defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
@@ -28,7 +28,11 @@ import 'about_page.dart';
 const _nativeChannel = MethodChannel('newclass/native');
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.visibility});
+
+  /// 主壳下发的稳定可见性监听器：隐藏时 store notify
+  /// （同步保存）不整页重建，重新可见时补刷。
+  final ValueListenable<bool>? visibility;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -37,15 +41,54 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late final Future<String> _versionLabel = AppVersion.label();
 
+  Widget? _cachedBuild;
+  bool _dirtyWhileHidden = false;
+
+  bool get _visible => widget.visibility?.value ?? true;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.visibility?.addListener(_onVisibilityChanged);
+  }
+
+  @override
+  void didUpdateWidget(SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visibility != widget.visibility) {
+      oldWidget.visibility?.removeListener(_onVisibilityChanged);
+      widget.visibility?.addListener(_onVisibilityChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.visibility?.removeListener(_onVisibilityChanged);
+    super.dispose();
+  }
+
+  void _onVisibilityChanged() {
+    if (_visible && _dirtyWhileHidden && mounted) {
+      _dirtyWhileHidden = false;
+      _cachedBuild = null;
+      setState(() {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<SettingsStore>();
+    final cached = _cachedBuild;
+    if (!_visible && cached != null) {
+      _dirtyWhileHidden = true;
+      return cached;
+    }
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
     final start = store.semesterStart;
     const separator = Divider(indent: 66, endIndent: 16);
-    return SafeArea(
+    return _cachedBuild = SafeArea(
       bottom: false,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),

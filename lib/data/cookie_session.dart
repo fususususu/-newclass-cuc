@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -88,7 +89,14 @@ class CookieSession {
     Uri uri, {
     Map<String, String>? headers,
     bool followRedirects = true,
-  }) => request('GET', uri, headers: headers, followRedirects: followRedirects);
+    bool discardBody = false,
+  }) => request(
+    'GET',
+    uri,
+    headers: headers,
+    followRedirects: followRedirects,
+    discardBody: discardBody,
+  );
 
   Future<http.Response> post(
     Uri uri, {
@@ -114,6 +122,11 @@ class CookieSession {
     List<int>? bodyBytes,
     bool followRedirects = true,
     int maxRedirects = 8,
+
+    /// 只关心状态码时丢弃响应体：连接自检三台并行下载登录页
+    /// 整页收集进内存纯属浪费，同步失败后自检期间主线程还要
+    /// 逐块拷贝三份大页面，界面更卡。
+    bool discardBody = false,
   }) async {
     var currentMethod = method.toUpperCase();
     var currentUri = uri;
@@ -157,7 +170,12 @@ class CookieSession {
       beforeSend?.call();
       checkUri?.call(currentUri);
       final streamed = await _client.send(request).timeout(remaining());
-      final bytes = await streamed.stream.toBytes().timeout(remaining());
+      final bytes = discardBody
+          ? await streamed.stream
+                .drain<void>()
+                .timeout(remaining())
+                .then((_) => Uint8List(0))
+          : await _collect(streamed.stream).timeout(remaining());
       _captureCookies(
         currentUri,
         streamed.headersSplitValues['set-cookie'] ?? const [],
@@ -195,6 +213,17 @@ class CookieSession {
         request: request,
       );
     }
+  }
+
+  /// 收集响应体：BytesBuilder(copy:false) 只在最后拼一次。
+  /// 此前 stream.toBytes() 默认 copy:true，每块到达都在主
+  /// isolate 拷贝一遍，课表大页下载期间逐块拷贝+GC 抢帧。
+  static Future<Uint8List> _collect(Stream<List<int>> stream) async {
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
   }
 
   String _cookieHeader(Uri uri) {
