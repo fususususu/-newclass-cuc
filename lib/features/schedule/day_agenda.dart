@@ -3,20 +3,32 @@ part of 'schedule_screen.dart';
 bool _weatherInHeader(HomeLayout layout) =>
     layout.visible.firstOrNull == HomeModule.weather;
 
+/// 可见性只驱动天气/简报/猫等小部件启停，切 tab 不重建整页。
+Widget _visibilityBuilder(
+  ValueListenable<bool>? visibility,
+  Widget Function(bool active) builder,
+) {
+  if (visibility == null) return builder(true);
+  return ValueListenableBuilder<bool>(
+    valueListenable: visibility,
+    builder: (_, active, _) => builder(active),
+  );
+}
+
 class _TodayHeader extends StatelessWidget {
   const _TodayHeader({
     required this.now,
     required this.agenda,
     required this.sync,
     required this.tools,
-    required this.active,
+    this.visibility,
   });
 
   final DateTime now;
   final TodayAgenda? agenda;
   final Widget sync;
   final Widget tools;
-  final bool active;
+  final ValueListenable<bool>? visibility;
 
   @override
   Widget build(BuildContext context) {
@@ -88,11 +100,14 @@ class _TodayHeader extends StatelessWidget {
         builder: (context, constraints) {
           final scale = MediaQuery.textScalerOf(context);
           final narrow = constraints.maxWidth < 196 + scale.scale(30) * 4;
-          final cat = CatEntry(
-            CatScene.forDay(now, agenda, vacation: isVacation(now)),
-            active: active,
-            now: now,
-            size: 84,
+          final cat = _visibilityBuilder(
+            visibility,
+            (active) => CatEntry(
+              CatScene.forDay(now, agenda, vacation: isVacation(now)),
+              active: active,
+              now: now,
+              size: 84,
+            ),
           );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -104,12 +119,15 @@ class _TodayHeader extends StatelessWidget {
                   final actions = [
                     if (narrow) tools,
                     if (weather)
-                      CampusWeather(
-                        key: const ValueKey('home-weather'),
-                        now: now,
-                        agenda: agenda,
-                        active: active,
-                        compact: true,
+                      _visibilityBuilder(
+                        visibility,
+                        (active) => CampusWeather(
+                          key: const ValueKey('home-weather'),
+                          now: now,
+                          agenda: agenda,
+                          active: active,
+                          compact: true,
+                        ),
                       ),
                     Stack(
                       alignment: Alignment.center,
@@ -173,13 +191,13 @@ class _DayAgenda extends StatelessWidget {
     super.key,
     required this.agenda,
     required this.onOpen,
-    required this.active,
+    this.visibility,
     required this.now,
     this.empty,
   });
   final TodayAgenda? agenda;
   final void Function(Course, int) onOpen;
-  final bool active;
+  final ValueListenable<bool>? visibility;
   final DateTime now;
   final Widget? empty;
 
@@ -215,14 +233,14 @@ class _DayAgenda extends StatelessWidget {
                         a == null ? empty! : _countdown(context, a),
                       HomeModule.agenda =>
                         a == null ? empty! : _lessons(context, a),
-                      HomeModule.weather => CampusWeather(
-                        now: now,
-                        agenda: a,
-                        active: active,
+                      HomeModule.weather => _visibilityBuilder(
+                        visibility,
+                        (active) =>
+                            CampusWeather(now: now, agenda: a, active: active),
                       ),
-                      HomeModule.briefing => BriefingCard(
-                        now: now,
-                        active: active,
+                      HomeModule.briefing => _visibilityBuilder(
+                        visibility,
+                        (active) => BriefingCard(now: now, active: active),
                       ),
                       HomeModule.tasks => TasksCard(now: now),
                       HomeModule.calendar => CalendarCard(now: now),

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -15,12 +17,20 @@ import '../tasks/task_store.dart';
 import '../tasks/tasks.dart';
 
 class StudyScreen extends StatefulWidget {
-  const StudyScreen({super.key, this.now = DateTime.now, this.active = true});
+  const StudyScreen({
+    super.key,
+    this.now = DateTime.now,
+    this.active = true,
+    this.visibility,
+  });
 
   final DateTime Function() now;
 
-  /// 在主壳 IndexedStack 中隐藏时为 false：停掉分钟 tick，避免后台重建。
+  /// 在主壳中隐藏时为 false：停掉分钟 tick，避免后台重建。
   final bool active;
+
+  /// 主壳下发的稳定可见性监听器，切 tab 不翻转构造参数整页重建。
+  final ValueListenable<bool>? visibility;
 
   @override
   State<StudyScreen> createState() => _StudyScreenState();
@@ -28,11 +38,32 @@ class StudyScreen extends StatefulWidget {
 
 class _StudyScreenState extends State<StudyScreen> {
   Timer? _tick;
+  DateTime? _lastMinute;
+
+  bool get _visible => widget.visibility?.value ?? widget.active;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.visibility?.addListener(_onVisibilityChanged);
+  }
+
+  void _onVisibilityChanged() {
+    _syncTick();
+    if (!_visible) return;
+    // 重新可见且跨分钟才刷新统计，同分钟切回零重建。
+    final now = widget.now();
+    final minute = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+    if (_lastMinute != minute) {
+      _lastMinute = minute;
+      setState(() {});
+    }
+  }
 
   void _syncTick() {
     _tick?.cancel();
     _tick = null;
-    if (widget.active && ModalRoute.isCurrentOf(context) == true) {
+    if (_visible && ModalRoute.isCurrentOf(context) == true) {
       _tick = Timer.periodic(
         const Duration(minutes: 1),
         (_) => setState(() {}),
@@ -45,7 +76,8 @@ class _StudyScreenState extends State<StudyScreen> {
     super.didChangeDependencies();
     _syncTick();
     if (ModalRoute.isCurrentOf(context) == true) {
-      final tasks = TaskStore.of(context.watch<SettingsStore>());
+      // read 而非 watch：store 变化不连带整页重建（build 内已 watch）。
+      final tasks = TaskStore.of(context.read<SettingsStore>());
       if (!tasks.ready) unawaited(tasks.ensureLoaded());
     }
   }
@@ -53,15 +85,18 @@ class _StudyScreenState extends State<StudyScreen> {
   @override
   void didUpdateWidget(StudyScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.active != widget.active) {
-      _syncTick();
-      // 重新可见时立即刷新时间相关统计，不等下一个整分钟。
-      if (widget.active) setState(() {});
+    if (oldWidget.visibility != widget.visibility) {
+      oldWidget.visibility?.removeListener(_onVisibilityChanged);
+      widget.visibility?.addListener(_onVisibilityChanged);
+    }
+    if (oldWidget.active != widget.active && widget.visibility == null) {
+      _onVisibilityChanged();
     }
   }
 
   @override
   void dispose() {
+    widget.visibility?.removeListener(_onVisibilityChanged);
     _tick?.cancel();
     super.dispose();
   }

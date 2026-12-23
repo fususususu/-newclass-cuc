@@ -523,55 +523,35 @@ void main() {
     },
   );
 
-  testWidgets('bottom indicator and page animate once for each destination', (
+  testWidgets('bottom indicator and page switch instantly, no transition', (
     tester,
   ) async {
     await _pumpApp(tester, configured: true);
     _expectIndicatorAt(tester, 'today');
     final indicatorElement = tester.element(_mainIndicator);
 
-    Future<void> animateTo(String name, Type type) async {
+    Future<void> switchTo(String name, Type type) async {
       final page = find.byType(type);
-      final destinationX = tester.getCenter(_mainTab(name)).dx;
-      final startX = _indicatorX(tester);
       await tester.tap(_mainTab(name));
       await tester.pump();
+      // 一帧到位：指示器与页面位置即时落定，无转场动画。
       _expectMainSelected(tester, name);
-      expect(_indicatorX(tester), closeTo(startX, 0.5));
-      final startPosition = tester.getTopLeft(page);
-      final startOpacity = _pageOpacity(tester, page);
-
-      await tester.pump(const Duration(milliseconds: 80));
-      final progress = (_indicatorX(tester) - startX) / (destinationX - startX);
-      expect(progress, inExclusiveRange(0.0, 1.0));
-      final middlePosition = tester.getTopLeft(page);
-      final middleOpacity = _pageOpacity(tester, page);
-      // 切 tab 只平移不做整页透明度合成（全屏 saveLayer 掉帧），全程不透明。
-      expect(startOpacity, 1.0);
-      expect(middleOpacity, 1.0);
-
-      await tester.pump(const Duration(milliseconds: 200));
       _expectIndicatorAt(tester, name);
       expect(tester.element(_mainIndicator), same(indicatorElement));
-      final endPosition = tester.getTopLeft(page);
-      final startDistance = (startPosition - endPosition).distance;
-      expect(startDistance, greaterThan(0.5));
-      expect((middlePosition - endPosition).distance, lessThan(startDistance));
       expect(_pageOpacity(tester, page), 1.0);
-
-      await tester.tap(_mainTab(name));
-      await tester.pump();
-      expect(tester.getTopLeft(page), endPosition);
-      expect(_pageOpacity(tester, page), 1.0);
+      final position = tester.getTopLeft(page);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.getTopLeft(page), position);
+      _expectIndicatorAt(tester, name);
     }
 
-    await animateTo('campus', CampusScreen);
+    await switchTo('campus', CampusScreen);
     final campus = find.byType(CampusScreen);
     final campusState = tester.state(campus);
-    await animateTo('settings', SettingsScreen);
-    await animateTo('study', StudyScreen);
-    await animateTo('week', ScheduleScreen);
-    await animateTo('today', ScheduleScreen);
+    await switchTo('settings', SettingsScreen);
+    await switchTo('study', StudyScreen);
+    await switchTo('week', ScheduleScreen);
+    await switchTo('today', ScheduleScreen);
     await _tap(tester, _mainTab('campus'));
     expect(tester.state(campus), same(campusState));
   });
@@ -585,15 +565,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 60));
 
     for (final name in ['settings', 'study', 'week']) {
-      final currentX = _indicatorX(tester);
       await tester.tap(_mainTab(name));
       await tester.pump();
-      expect(_indicatorX(tester), closeTo(currentX, 0.5), reason: name);
+      // 无转场动画：指示器一帧到位。
+      _expectIndicatorAt(tester, name);
       _expectMainSelected(tester, name);
       await tester.pump(const Duration(milliseconds: 60));
     }
 
-    await tester.pump(const Duration(milliseconds: 240));
     _expectIndicatorAt(tester, 'week');
     _expectMainSelected(tester, 'week');
     expect(

@@ -11,28 +11,25 @@ class _MainShell extends StatefulWidget {
   State<_MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<_MainShell>
-    with SingleTickerProviderStateMixin {
+class _MainShellState extends State<_MainShell> {
   final Set<_MainTab> _visited = {_MainTab.today};
-  late final _pageMotion = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 205),
-    value: 1,
-  );
   late _MainTab _currentTab;
+  // 可见性用稳定监听器下发：切 tab 不再靠翻转 active 参数重建
+  // 离开页与进入页整页，页面内部只有时钟/天气等小部件响应。
+  final _scheduleVisible = ValueNotifier(true);
+  final _studyVisible = ValueNotifier(false);
+  final _campusVisible = ValueNotifier(false);
+  final _prewarmTimers = <Timer>[];
   // 页面 widget 实例缓存：切 tab 时 destination 变化会重跑整个
   // shell build，此前 IndexedStack 里每个已访问页都拿到新 widget
   // 并整页 rebuild（含隐藏页）。参数未变时返回同一实例，元素
   // 直接跳过更新，只付新页本身的构建成本。
-  (bool, bool, double)? _schedulePageKey;
+  (bool, double)? _schedulePageKey;
   Widget? _schedulePage;
-  bool? _studyActive;
   Widget? _studyPage;
-  (CampusTab, bool)? _campusPageKey;
+  CampusTab? _campusPageKey;
   Widget? _campusPage;
   _MainTab _scheduleTab = _MainTab.today;
-  double _motionDirection = 0;
-  bool _reduceMotion = false;
 
   static const _items = {
     _MainTab.today: (
@@ -68,19 +65,30 @@ class _MainShellState extends State<_MainShell>
     _currentTab = widget.destination.value.main;
     _rememberDestination();
     widget.destination.addListener(_rememberDestination);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (_reduceMotion) _pageMotion.value = 1;
+    // 延迟预热其余页：首次切 tab 不再现场构建整页（设置页
+    // 数十行、学习页统计），启动后错峰逐页建好藏起来。
+    for (final (index, tab) in [
+      _MainTab.study,
+      _MainTab.campus,
+      _MainTab.settings,
+    ].indexed) {
+      _prewarmTimers.add(
+        Timer(Duration(seconds: 2 + index), () {
+          if (mounted && _visited.add(tab)) setState(() {});
+        }),
+      );
+    }
   }
 
   @override
   void dispose() {
     widget.destination.removeListener(_rememberDestination);
-    _pageMotion.dispose();
+    for (final timer in _prewarmTimers) {
+      timer.cancel();
+    }
+    _scheduleVisible.dispose();
+    _studyVisible.dispose();
+    _campusVisible.dispose();
     super.dispose();
   }
 
@@ -88,10 +96,10 @@ class _MainShellState extends State<_MainShell>
     final main = widget.destination.value.main;
     _visited.add(main);
     if (main == _MainTab.today || main == _MainTab.week) _scheduleTab = main;
-    if (main == _currentTab) return;
-    _motionDirection = main.index > _currentTab.index ? 1 : -1;
     _currentTab = main;
-    if (!_reduceMotion) _pageMotion.forward(from: 0);
+    _scheduleVisible.value = main == _MainTab.today || main == _MainTab.week;
+    _studyVisible.value = main == _MainTab.study;
+    _campusVisible.value = main == _MainTab.campus;
   }
 
   void _select(_MainTab tab) {
@@ -155,52 +163,35 @@ class _MainShellState extends State<_MainShell>
                   ),
                 Expanded(
                   key: const ValueKey('pages'),
-                  child: AnimatedBuilder(
-                    animation: _pageMotion,
-                    builder: (context, child) {
-                      final progress = Curves.easeOutCubic.transform(
-                        _pageMotion.value,
-                      );
-                      // 只做平移合成：此前整页 Opacity<1 每帧强制
-                      // 全屏 saveLayer 离屏合成，低端机切 tab 掉帧；
-                      // ClipRect 同样多一层裁剪，一并去掉。
-                      return FractionalTranslation(
-                        translation: Offset(
-                          _motionDirection * .022 * (1 - progress),
-                          0,
-                        ),
-                        child: child,
-                      );
-                    },
-                    // 页面内容栅格缓存，切换动画只做合成不重绘整页。
-                    child: RepaintBoundary(
-                      child: IndexedStack(
-                        index: switch (tab) {
-                          _MainTab.today || _MainTab.week => 0,
-                          _MainTab.study => 1,
-                          _MainTab.campus => 2,
-                          _MainTab.settings => 3,
-                        },
-                        sizing: StackFit.expand,
-                        children: [
-                          _cachedSchedulePage(tab, width),
-                          // 与校园/设置一致：访问后常驻，避免每次切回重建
-                          // 整页并重算课程统计；隐藏时停掉分钟 tick。
-                          if (_visited.contains(_MainTab.study))
-                            _cachedStudyPage(tab)
-                          else
-                            const SizedBox.shrink(),
-                          if (_visited.contains(_MainTab.campus))
-                            _cachedCampusPage(destination, tab)
-                          else
-                            const SizedBox.shrink(),
-                          if (_visited.contains(_MainTab.settings))
-                            _limit(680, const SettingsScreen())
-                          else
-                            const SizedBox.shrink(),
-                        ],
+                  // 无转场动画：点按即切换。IndexedStack 每次切页
+                  // 对全部子页重新 layout，Offstage 隐藏页跳过
+                  // layout/paint，TickerMode 停掉隐藏页动画。
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _page(
+                        tab == _MainTab.today || tab == _MainTab.week,
+                        _cachedSchedulePage(width),
                       ),
-                    ),
+                      _page(
+                        tab == _MainTab.study,
+                        _visited.contains(_MainTab.study)
+                            ? _cachedStudyPage()
+                            : const SizedBox.shrink(),
+                      ),
+                      _page(
+                        tab == _MainTab.campus,
+                        _visited.contains(_MainTab.campus)
+                            ? _cachedCampusPage(destination)
+                            : const SizedBox.shrink(),
+                      ),
+                      _page(
+                        tab == _MainTab.settings,
+                        _visited.contains(_MainTab.settings)
+                            ? const RepaintBoundary(child: _SettingsPage())
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -212,48 +203,58 @@ class _MainShellState extends State<_MainShell>
     );
   }
 
-  Widget _cachedSchedulePage(_MainTab tab, double width) {
+  Widget _page(bool visible, Widget child) => Offstage(
+    offstage: !visible,
+    child: TickerMode(
+      enabled: visible,
+      child: ExcludeFocus(
+        excluding: !visible,
+        child: ExcludeSemantics(excluding: !visible, child: child),
+      ),
+    ),
+  );
+
+  Widget _cachedSchedulePage(double width) {
     final showToday = _scheduleTab == _MainTab.today;
-    final active = tab == _MainTab.today;
     final limit = _scheduleTab == _MainTab.week || width >= 740
         ? 1160.0
         : 680.0;
-    final key = (showToday, active, limit);
+    final key = (showToday, limit);
     if (_schedulePageKey != key || _schedulePage == null) {
       _schedulePageKey = key;
       _schedulePage = RepaintBoundary(
         child: _limit(
           limit,
-          ScheduleScreen(now: widget.now, showToday: showToday, active: active),
+          ScheduleScreen(
+            now: widget.now,
+            showToday: showToday,
+            visibility: _scheduleVisible,
+          ),
         ),
       );
     }
     return _schedulePage!;
   }
 
-  Widget _cachedStudyPage(_MainTab tab) {
-    final active = tab == _MainTab.study;
-    if (_studyActive != active || _studyPage == null) {
-      _studyActive = active;
-      _studyPage = RepaintBoundary(
-        child: _limit(760, StudyScreen(now: widget.now, active: active)),
-      );
-    }
-    return _studyPage!;
+  Widget _cachedStudyPage() {
+    return _studyPage ??= RepaintBoundary(
+      child: _limit(
+        760,
+        StudyScreen(now: widget.now, visibility: _studyVisible),
+      ),
+    );
   }
 
-  Widget _cachedCampusPage(_Destination destination, _MainTab tab) {
-    final active = tab == _MainTab.campus;
-    final key = (destination.campus, active);
-    if (_campusPageKey != key || _campusPage == null) {
-      _campusPageKey = key;
+  Widget _cachedCampusPage(_Destination destination) {
+    if (_campusPageKey != destination.campus || _campusPage == null) {
+      _campusPageKey = destination.campus;
       _campusPage = RepaintBoundary(
         child: _limit(
           760,
           CampusScreen(
             tab: destination.campus,
             onSelected: _selectCampus,
-            active: active,
+            visibility: _campusVisible,
             onOpenSchedule: () => _select(_MainTab.week),
           ),
         ),
@@ -289,17 +290,10 @@ class _MainShellState extends State<_MainShell>
               SizedBox(
                 height: 34,
                 child: Center(
-                  child: AnimatedScale(
-                    scale: selected ? 1.08 : 1,
-                    duration: _reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 180),
-                    curve: Curves.easeOutCubic,
-                    child: Icon(
-                      selected ? destination.active : destination.icon,
-                      size: 23,
-                      color: foreground,
-                    ),
+                  child: Icon(
+                    selected ? destination.active : destination.icon,
+                    size: selected ? 25 : 23,
+                    color: foreground,
                   ),
                 ),
               ),
@@ -352,24 +346,13 @@ class _MainShellState extends State<_MainShell>
                 );
                 return Stack(
                   children: [
-                    if (_reduceMotion)
-                      PositionedDirectional(
-                        start: start,
-                        top: 7,
-                        width: width,
-                        height: 34,
-                        child: indicator,
-                      )
-                    else
-                      AnimatedPositionedDirectional(
-                        start: start,
-                        top: 7,
-                        width: width,
-                        height: 34,
-                        duration: const Duration(milliseconds: 260),
-                        curve: Curves.easeOutCubic,
-                        child: indicator,
-                      ),
+                    PositionedDirectional(
+                      start: start,
+                      top: 7,
+                      width: width,
+                      height: 34,
+                      child: indicator,
+                    ),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -388,4 +371,17 @@ class _MainShellState extends State<_MainShell>
       ),
     );
   }
+}
+
+class _SettingsPage extends StatelessWidget {
+  const _SettingsPage();
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: 680),
+      child: SettingsScreen(),
+    ),
+  );
 }

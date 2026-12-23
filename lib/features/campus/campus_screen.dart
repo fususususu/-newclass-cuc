@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/ui/app_ui.dart';
@@ -18,13 +19,17 @@ class CampusScreen extends StatefulWidget {
     super.key,
     required this.tab,
     required this.onSelected,
-    required this.active,
+    this.active = true,
+    this.visibility,
     this.onOpenSchedule,
   });
 
   final CampusTab tab;
   final ValueChanged<CampusTab> onSelected;
   final bool active;
+
+  /// 主壳下发的稳定可见性监听器，切 tab 不翻转构造参数整页重建。
+  final ValueListenable<bool>? visibility;
 
   /// 「协和服务」里点课表时切到主课表页。
   final VoidCallback? onOpenSchedule;
@@ -37,26 +42,41 @@ class _CampusScreenState extends State<CampusScreen> {
   final _visited = <CampusTab>{};
   final _tabPositions = {for (final tab in CampusTab.values) tab: GlobalKey()};
 
+  bool get _visible => widget.visibility?.value ?? widget.active;
+
   @override
   void initState() {
     super.initState();
+    widget.visibility?.addListener(_visitTab);
     _visitTab();
   }
 
   @override
   void didUpdateWidget(covariant CampusScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.tab != oldWidget.tab || (widget.active && !oldWidget.active)) {
+    if (oldWidget.visibility != widget.visibility) {
+      oldWidget.visibility?.removeListener(_visitTab);
+      widget.visibility?.addListener(_visitTab);
+    }
+    if (widget.tab != oldWidget.tab ||
+        (_visible && !oldWidget.active && widget.visibility == null)) {
       _visitTab();
     }
   }
 
+  @override
+  void dispose() {
+    widget.visibility?.removeListener(_visitTab);
+    super.dispose();
+  }
+
   void _visitTab() {
-    if (!widget.active) return;
+    if (!_visible) return;
     final tab = widget.tab;
-    _visited.add(tab);
+    final isNew = _visited.add(tab);
+    if (isNew && mounted) setState(() {});
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !widget.active || widget.tab != tab) return;
+      if (!mounted || !_visible || widget.tab != tab) return;
       final tabContext = _tabPositions[tab]?.currentContext;
       if (tabContext != null) {
         Scrollable.ensureVisible(tabContext, alignment: .5);
@@ -121,63 +141,65 @@ class _CampusScreenState extends State<CampusScreen> {
       type: MaterialType.transparency,
       child: SafeArea(
         bottom: false,
-        child: ExcludeFocus(
-          excluding: !widget.active,
-          child: Column(
-            children: [
-              if (MediaQuery.sizeOf(context).height -
-                      MediaQuery.viewInsetsOf(context).bottom >=
-                  560)
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
-                  child: PageHeader(title: '校园'),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
-                child: Card(
-                  shape: const StadiumBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => SingleChildScrollView(
-                        primary: false,
-                        scrollDirection: Axis.horizontal,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minWidth: constraints.maxWidth,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              for (final tab in CampusTab.values)
-                                _buildTab(tab, theme),
-                            ],
-                          ),
+        child: Column(
+          children: [
+            if (MediaQuery.sizeOf(context).height -
+                    MediaQuery.viewInsetsOf(context).bottom >=
+                560)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: PageHeader(title: '校园'),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+              child: Card(
+                shape: const StadiumBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      primary: false,
+                      scrollDirection: Axis.horizontal,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: constraints.maxWidth,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            for (final tab in CampusTab.values)
+                              _buildTab(tab, theme),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-              Expanded(
-                child: IndexedStack(
-                  index: widget.tab.index,
-                  sizing: StackFit.expand,
-                  children: [
-                    for (final tab in CampusTab.values)
-                      TickerMode(
-                        key: ValueKey(tab),
-                        enabled: widget.active && widget.tab == tab,
-                        child: _visited.contains(tab)
-                            ? _buildPage(tab)
-                            : const SizedBox.shrink(),
+            ),
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (final tab in CampusTab.values)
+                    Offstage(
+                      key: ValueKey(tab),
+                      offstage: widget.tab != tab,
+                      child: TickerMode(
+                        enabled: widget.tab == tab,
+                        child: ExcludeSemantics(
+                          excluding: widget.tab != tab,
+                          child: _visited.contains(tab)
+                              ? _buildPage(tab)
+                              : const SizedBox.shrink(),
+                        ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
