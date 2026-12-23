@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/features/friends/friend_plan.dart';
 import 'package:newclass/features/friends/friend_store.dart';
 import 'package:newclass/features/friends/friends.dart';
+import 'package:campus_bridge/campus_bridge.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -239,6 +241,18 @@ void main() {
       await expectLater(damaged.load(), throwsFormatException);
       await expectLater(damaged.save([]), throwsStateError);
       expect(prefs.getString(a.key), 'corrupted');
+    });
+
+    test('load 不被挂起的缓存锁堵住（好友页永久转圈回归）', () async {
+      // 占住全局缓存锁不释放：旧 load 无 waitTimeout 会无界排队。
+      final hold = Completer<void>();
+      unawaited(withCacheLock(() => hold.future));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final items = await FriendStore(settings)
+          .load()
+          .timeout(const Duration(seconds: 5));
+      expect(items, isEmpty);
+      hold.complete();
     });
 
     Future<void> show(WidgetTester tester) async {

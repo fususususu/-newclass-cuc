@@ -215,16 +215,11 @@ class CookieSession {
     }
   }
 
-  /// 收集响应体：BytesBuilder(copy:false) 只在最后拼一次。
-  /// 此前 stream.toBytes() 默认 copy:true，每块到达都在主
-  /// isolate 拷贝一遍，课表大页下载期间逐块拷贝+GC 抢帧。
-  static Future<Uint8List> _collect(Stream<List<int>> stream) async {
-    final builder = BytesBuilder(copy: false);
-    await for (final chunk in stream) {
-      builder.add(chunk);
-    }
-    return builder.takeBytes();
-  }
+  /// 收集响应体：必须逐块拷贝。dart:io 的响应 chunk 可能是
+  /// 复用缓冲区的视图，BytesBuilder(copy:false) 只存引用时
+  /// 后续 chunk 会覆盖先前内容，登录页隐藏字段/验证码图
+  /// 被改坏后表现为登录瞬间网络失败（run #38 真机回归）。
+  static Future<Uint8List> _collect(http.ByteStream stream) => stream.toBytes();
 
   String _cookieHeader(Uri uri) {
     final jar = _cookies[uri.host];

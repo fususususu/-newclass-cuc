@@ -1,10 +1,14 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:newclass/core/models/course.dart';
 import 'package:newclass/core/models/schedule_data.dart';
 import 'package:newclass/core/storage/settings_store.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:newclass/data/cookie_session.dart';
 import 'package:newclass/data/schedule_api.dart';
 
 // 同步期间去卡改造的回归：登录页/登录响应/表单编码/保存预计算
@@ -108,5 +112,40 @@ void main() {
       accountEmpty: false,
     );
     expect(other.latest, isNull);
+  });
+
+  test('登录 POST 网络失败带原始错误诊断，不再笼统报网络失败', () async {
+    final api = ScheduleApi(
+      session: CookieSession(
+        client: MockClient((request) async {
+          if (request.method == 'POST') {
+            throw const SocketException('Connection reset by peer');
+          }
+          if (request.url.path.contains('CheckCode')) {
+            return http.Response.bytes([1], 200);
+          }
+          return http.Response(
+            '<input type="hidden" name="__VIEWSTATE" value="vs" />',
+            200,
+          );
+        }),
+      ),
+    );
+    final challenge = await api.fetchCaptcha();
+    await expectLater(
+      api.login(
+        username: 'u',
+        password: 'p',
+        captchaUid: challenge.uid,
+        answer: 'aB3d',
+      ),
+      throwsA(
+        isA<ScheduleNetworkException>().having(
+          (e) => e.message,
+          'message',
+          contains('Connection reset by peer'),
+        ),
+      ),
+    );
   });
 }

@@ -60,12 +60,17 @@ class _FriendsState extends State<_Friends> {
   Future<void> _load() async {
     try {
       final items = await _store.load();
-      if (mounted && _store.current) {
-        setState(() {
-          _items = items;
-          _failed = false;
-        });
+      if (!mounted) return;
+      // 账号/revision 已变化时此前直接跳过 setState，页面
+      // 永久停在转圈；改为明确失败态可点重试。
+      if (!_store.current) {
+        setState(() => _failed = true);
+        return;
       }
+      setState(() {
+        _items = items;
+        _failed = false;
+      });
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }

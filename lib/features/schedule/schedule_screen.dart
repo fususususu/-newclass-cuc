@@ -362,6 +362,12 @@ class _ScheduleScreenState extends State<ScheduleScreen>
             );
           } on CaptchaRejectedException {
             notice = '验证码错误，请重新输入';
+          } on ScheduleNetworkException {
+            // 登录 POST 被重置等瞬时网络失败：换新验证码整轮
+            // 重试（会话/验证码已失效，不能原地重发），
+            // 最后一轮仍失败才把错误抛给用户。
+            if (attempt == limit - 1) rethrow;
+            notice = '登录连接中断，已自动重试';
           }
         }
         if (data == null) throw const LoginException('验证码多次错误，请稍后再试');

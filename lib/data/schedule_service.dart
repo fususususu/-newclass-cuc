@@ -289,6 +289,10 @@ class ScheduleService {
         return await _login(api, lease, challenge, answer);
       } on CaptchaRejectedException {
         continue;
+      } on ScheduleNetworkException {
+        // 登录瞬时网络失败换新验证码重试，最后一轮抛错。
+        if (attempt == maxCaptchaAttempts - 1) rethrow;
+        continue;
       }
     }
     throw const CaptchaRejectedException();

@@ -433,7 +433,7 @@ class ScheduleApi {
       throw ScheduleNetworkException(
         '$error'.contains('refused')
             ? '连接被拒绝，请确认已连接校园网后重试'
-            : '网络连接失败，请确认已连接校园网后重试',
+            : '网络连接失败（${_errorDetail(error)}），请确认已连接校园网后重试',
       );
     }
   }
@@ -484,18 +484,11 @@ class ScheduleApi {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         // __VIEWSTATE 可达数十 KB，GBK 百分号编码逐字节拼
-        // 字符串放 isolate，主线程不付这一下。
-        bodyBytes: await Isolate.run(
-          () => gbkFormBytes({
-            ..._hiddenFields,
-            // TODO(校园网实测): 以下字段名与身份值暂按老正方惯例。
-            'txtUserName': username,
-            'TextBox2': password,
-            'txtSecretCode': answer,
-            'RadioButtonList1': '学生',
-            'Button1': '',
-          }),
-        ),
+        // 字符串放 isolate，主线程不付这一下。字段先落局部
+        // 变量：闭包直接读实例字段会捕获 this（内含不可跨
+        // isolate 发送的 HttpClient），AOT 下可能瞬间抛错被
+        // 误报成网络连接失败。
+        bodyBytes: await _encodeLoginForm(username, password, answer),
       );
       // 登录响应可能是整页主框架：解码+正则分类进 isolate，
       // 主线程只收结论（成功/验证码错/密码错/未知+隐藏字段+xm）。
@@ -550,9 +543,33 @@ class ScheduleApi {
       throw ScheduleNetworkException(
         '$error'.contains('refused')
             ? '连接被拒绝，请确认已连接校园网后重试'
-            : '网络连接失败，请确认已连接校园网后重试',
+            : '网络连接失败（${_errorDetail(error)}），请确认已连接校园网后重试',
       );
     }
+  }
+
+  Future<List<int>> _encodeLoginForm(
+    String username,
+    String password,
+    String answer,
+  ) {
+    final fields = <String, String>{
+      ..._hiddenFields,
+      // TODO(校园网实测): 以下字段名与身份值暂按老正方惯例。
+      'txtUserName': username,
+      'TextBox2': password,
+      'txtSecretCode': answer,
+      'RadioButtonList1': '学生',
+      'Button1': '',
+    };
+    return Isolate.run(() => gbkFormBytes(fields));
+  }
+
+  /// 原始错误摘要（截断）：笼统「网络连接失败」无法从截图
+  /// 定位是连接重置、TLS 还是本地抛错，诊断必须带原文。
+  static String _errorDetail(Object error) {
+    final text = '$error'.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return text.length <= 120 ? text : '${text.substring(0, 120)}…';
   }
 
   /// 兼容旧接口：老正方无 CAS 票据，空教室查询已下线。
@@ -631,7 +648,7 @@ class ScheduleApi {
       throw ScheduleNetworkException(
         '$error'.contains('refused')
             ? '连接被拒绝，请确认已连接校园网后重试'
-            : '网络连接失败，请确认已连接校园网后重试',
+            : '网络连接失败（${_errorDetail(error)}），请确认已连接校园网后重试',
       );
     }
   }
@@ -715,7 +732,7 @@ class ScheduleApi {
       throw ScheduleNetworkException(
         '$error'.contains('refused')
             ? '连接被拒绝，请确认已连接校园网后重试'
-            : '网络连接失败，请确认已连接校园网后重试',
+            : '网络连接失败（${_errorDetail(error)}），请确认已连接校园网后重试',
       );
     }
   }
