@@ -1,0 +1,47 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      # 仓库只含文本文件，二进制资源在构建时生成占位图
+      - name: Generate placeholder assets
+        run: |
+          pip3 install --quiet --break-system-packages pillow || pip3 install --quiet pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+          os.makedirs("assets", exist_ok=True)
+          Image.new("RGB", (800, 600), (240, 240, 240)).save("assets/campus_map.webp")
+          PY
+      - run: |
+          xcodebuild -version
+          flutter pub get
+      - name: Build unsigned IPA (standard)
+        run: |
+          flutter build ios --release --no-codesign --no-pub
+          mkdir -p build/ios-release/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios-release/Payload/
+          cd build/ios-release && zip -qry xiehe-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiehe-ipa
+          path: build/ios-release/xiehe-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
