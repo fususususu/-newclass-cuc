@@ -5,15 +5,16 @@ import 'dart:typed_data';
 
 import 'package:fast_gbk/fast_gbk.dart';
 
+import '../core/app_version.dart';
 import '../core/models/schedule_data.dart';
 import '../core/schedule/schedule_parser.dart';
 import '../core/schedule/zhengfang_records.dart';
 import '../core/schedule/sync_window.dart';
 import 'cookie_session.dart';
 
-/// 同步诊断构建标记：失败截图带此标记，区分用户装的是哪一版，
+/// 同步诊断版本标记：失败截图尾部带版本号，区分用户装的是哪一版，
 /// 避免拿旧版截图查新版代码（2026-12-24 教训）。
-const kSyncDiagBuild = 'diag-20261224a';
+const kSyncDiagBuild = AppVersion.diagTag;
 
 class ScheduleException implements Exception {
   const ScheduleException(this.message);

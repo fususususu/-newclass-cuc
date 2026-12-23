@@ -414,7 +414,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     } catch (e) {
       _snack(
         '同步失败（阶段：$_syncStage，已用 ${stopwatch.elapsed.inSeconds} 秒）：$e。'
-        '教务在校园内网，请连校园网后重试；已同步课表可离线查看',
+        '教务在校园内网，请连校园网后重试；已同步课表可离线查看 [$kSyncDiagBuild]',
         diagnostic: true,
       );
     } finally {
