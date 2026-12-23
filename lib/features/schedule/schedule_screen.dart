@@ -406,7 +406,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
         '同步失败（阶段：$_syncStage，已用 ${stopwatch.elapsed.inSeconds} 秒）：'
         '${error.message}'
         '${silent == null || error.message.contains(silent) ? '' : '；静默拉取：$silent'}'
-        '$probe',
+        '$probe [$kSyncDiagBuild]',
         diagnostic: true,
       );
     } on StateError {

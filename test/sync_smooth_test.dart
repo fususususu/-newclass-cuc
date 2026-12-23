@@ -148,4 +148,51 @@ void main() {
       ),
     );
   });
+
+  test('登录全链路 mock 成功：编码+POST+分类不抛错', () async {
+    final api = ScheduleApi(
+      session: CookieSession(
+        client: MockClient((request) async {
+          if (request.method == 'POST') {
+            expect(request.body, contains('txtUserName=u'));
+            return http.Response.bytes(utf8.encode('安全退出'), 200);
+          }
+          if (request.url.path.contains('CheckCode')) {
+            return http.Response.bytes([1], 200);
+          }
+          return http.Response(
+            '<input type="hidden" name="__VIEWSTATE" value="vs" />',
+            200,
+          );
+        }),
+      ),
+    );
+    final challenge = await api.fetchCaptcha();
+    await api.login(
+      username: 'u',
+      password: 'p',
+      captchaUid: challenge.uid,
+      answer: 'aB3d',
+    );
+  });
+
+  test('竞速全分支非网络异常时兜底带原始错误详情', () async {
+    final api = ScheduleApi(
+      session: CookieSession(
+        client: MockClient((request) async {
+          throw StateError('boom-branch');
+        }),
+      ),
+    );
+    await expectLater(
+      api.fetchCaptcha(),
+      throwsA(
+        isA<ScheduleNetworkException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('boom-branch'), contains('三台结果')),
+        ),
+      ),
+    );
+  });
 }

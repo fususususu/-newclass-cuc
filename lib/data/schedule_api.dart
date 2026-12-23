@@ -11,6 +11,10 @@ import '../core/schedule/zhengfang_records.dart';
 import '../core/schedule/sync_window.dart';
 import 'cookie_session.dart';
 
+/// 同步诊断构建标记：失败截图带此标记，区分用户装的是哪一版，
+/// 避免拿旧版截图查新版代码（2026-12-24 教训）。
+const kSyncDiagBuild = 'diag-20261224a';
+
 class ScheduleException implements Exception {
   const ScheduleException(this.message);
 
@@ -155,7 +159,7 @@ class ScheduleApi {
     if (error is ScheduleSessionExpiredException) return '登录状态已失效';
     if (error is ScheduleMaintenanceException) return '系统维护';
     if (error is ScheduleException) return error.message;
-    return '网络连接失败';
+    return '网络连接失败（${_errorDetail(error)}）';
   }
 
   /// 本次同步的候选服务器：上次成功优先，但已确认不通的直接跳过，
@@ -286,7 +290,12 @@ class ScheduleApi {
     for (final error in errors) {
       if (error is ScheduleException) return error;
     }
-    return const ScheduleNetworkException('网络连接失败，请确认已连接校园网后重试');
+    // 兜底也必须带原始错误：此前裸文案与旧版本无法区分，
+    // 截图定位不了是哪条路径抛的。
+    return ScheduleNetworkException(
+      '网络连接失败（${errors.isEmpty ? '无分支结果' : _errorDetail(errors.first)}），'
+      '请确认已连接校园网后重试',
+    );
   }
 
   /// 给竞速分支错误标注服务器，诊断截图能看出哪台出了什么问题。
@@ -488,7 +497,7 @@ class ScheduleApi {
         // 变量：闭包直接读实例字段会捕获 this（内含不可跨
         // isolate 发送的 HttpClient），AOT 下可能瞬间抛错被
         // 误报成网络连接失败。
-        bodyBytes: await _encodeLoginForm(username, password, answer),
+        bodyBytes: _encodeLoginForm(username, password, answer),
       );
       // 登录响应可能是整页主框架：解码+正则分类进 isolate，
       // 主线程只收结论（成功/验证码错/密码错/未知+隐藏字段+xm）。
@@ -548,12 +557,12 @@ class ScheduleApi {
     }
   }
 
-  Future<List<int>> _encodeLoginForm(
-    String username,
-    String password,
-    String answer,
-  ) {
-    final fields = <String, String>{
+  // 表单编码在主线程同步做：__VIEWSTATE 数十 KB 百分号编码
+  // 实测毫秒级，比 isolate 启动还快；且彻底消除 isolate 闭包
+  // 捕获 this（内含 HttpClient 不可发送）在 AOT 下瞬间抛错、
+  // 被误报网络连接失败的嫌疑（run #38/#39 真机 0 秒失败）。
+  List<int> _encodeLoginForm(String username, String password, String answer) {
+    return gbkFormBytes({
       ..._hiddenFields,
       // TODO(校园网实测): 以下字段名与身份值暂按老正方惯例。
       'txtUserName': username,
@@ -561,15 +570,16 @@ class ScheduleApi {
       'txtSecretCode': answer,
       'RadioButtonList1': '学生',
       'Button1': '',
-    };
-    return Isolate.run(() => gbkFormBytes(fields));
+    });
   }
 
   /// 原始错误摘要（截断）：笼统「网络连接失败」无法从截图
   /// 定位是连接重置、TLS 还是本地抛错，诊断必须带原文。
   static String _errorDetail(Object error) {
-    final text = '$error'.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return text.length <= 120 ? text : '${text.substring(0, 120)}…';
+    final text = '${error.runtimeType}: $error'
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return text.length <= 140 ? text : '${text.substring(0, 140)}…';
   }
 
   /// 兼容旧接口：老正方无 CAS 票据，空教室查询已下线。
