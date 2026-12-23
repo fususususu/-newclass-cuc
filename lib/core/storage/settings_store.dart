@@ -164,11 +164,12 @@ class SettingsStore extends ChangeNotifier {
     Future<T> Function() action, {
     Duration? waitTimeout,
     bool reload = false,
+    Duration reloadTimeout = const Duration(seconds: 2),
   }) => withCacheLock(() async {
     if (reload) {
       // reload 挂起不能堵住写入本身：超时用现有缓存继续。
       try {
-        await _prefs.reload().timeout(const Duration(seconds: 2));
+        await _prefs.reload().timeout(reloadTimeout);
       } on TimeoutException {
         // 用现有缓存继续写入。
       }
@@ -208,6 +209,7 @@ class SettingsStore extends ChangeNotifier {
     // 超时跳过锁直接写（本地队列/跨引擎锁都可抢占）。
     return _write(
       reload: true,
+      reloadTimeout: const Duration(seconds: 1),
       waitTimeout: Duration(seconds: force ? 2 : 5),
       () async {
         if (!_current || revision != expectedRevision) return null;
@@ -238,7 +240,17 @@ class SettingsStore extends ChangeNotifier {
           'start': now,
           'id': Random.secure().nextInt(1 << 30),
         });
-        if (!await _prefs.setString(_scheduleLease, token)) return null;
+        // setString 无界等待曾是 claim 最后一块无界段：平台通道
+        // 挂起时手动同步在开始阶段耗尽外层超时。超时仍发租约，
+        // 写入迟到落地 token 一致；真没落地时后续 owns 校验会
+        // 明确报错，而不是开始阶段假死。
+        try {
+          await _prefs
+              .setString(_scheduleLease, token)
+              .timeout(const Duration(seconds: 2));
+        } on TimeoutException {
+          // 继续发租约，见上。
+        }
         return RefreshLease._(_scheduleLease, token, revision);
       },
     );

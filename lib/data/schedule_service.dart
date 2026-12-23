@@ -73,9 +73,12 @@ class ScheduleService {
     // 僵尸租约，叠加等后台 20 秒正好耗 35 秒才报无法开始。
     final RefreshLease? lease;
     try {
+      // claim 内部预算：等锁总 2 秒+reload 1 秒+写租约 2 秒，
+      // 外层必须大于内部总和，否则锁内写入没开始就被判超时
+      // （v1.0.41 截图：等后台 4 秒+claim 4 秒=已用 8 秒失败）。
       lease = await store
           .claimRefresh(expectedRevision: revision, force: true)
-          .timeout(const Duration(seconds: 4));
+          .timeout(const Duration(seconds: 6));
     } on TimeoutException {
       throw const ScheduleException('无法开始同步：本地锁等待超时（后台任务未释放）');
     }
@@ -149,7 +152,7 @@ class ScheduleService {
     // 15+5 秒，叠加 claim 超时耗 35 秒才失败）。
     bool saved;
     try {
-      saved = await run.result.timeout(const Duration(seconds: 4));
+      saved = await run.result.timeout(const Duration(seconds: 2));
     } on TimeoutException {
       _dailyApi?.close();
       unawaited(run.result.catchError((_) => false));

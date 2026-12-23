@@ -300,7 +300,12 @@ void main() {
     final gate = Completer<void>();
     final stuck = withCacheLock(() => gate.future);
     final sync = service(_Portal(() async => _data(4)));
+    // v1.0.41 回归：等锁预算叠加耗尽 claim 外层超时，报
+    // 「本地锁等待超时」。占锁不释放时 begin 必须抢占成功且
+    // 总耗时有界（内部预算总和内），不得报无法开始。
+    final watch = Stopwatch()..start();
     await sync.begin().timeout(const Duration(seconds: 10));
+    expect(watch.elapsed, lessThan(const Duration(seconds: 6)));
     expect(sync.isBegun, isTrue);
     await sync.end();
     gate.complete();

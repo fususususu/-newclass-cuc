@@ -32,6 +32,10 @@ Future<T> withCacheLock<T>(
 }) async {
   final previous = _tail;
   final current = _tail = Completer<void>();
+  // waitTimeout 是本地队列+跨引擎锁的总等待预算，不是各给一份：
+  // 此前队列 2 秒+原生 2 秒叠加，正好耗尽手动同步 claim 的
+  // 4 秒外层超时，锁内写入还没开始就报「本地锁等待超时」。
+  final waitWatch = Stopwatch()..start();
   if (previous != null) {
     if (waitTimeout == null) {
       await previous.future;
@@ -40,6 +44,13 @@ Future<T> withCacheLock<T>(
       // 手动同步开始阶段不得在锁上耗几十秒。
       await previous.future.timeout(waitTimeout, onTimeout: () {});
     }
+  }
+  Duration nativeBudget() {
+    if (waitTimeout == null) return const Duration(seconds: 3);
+    final left = waitTimeout - waitWatch.elapsed;
+    return left > const Duration(milliseconds: 200)
+        ? left
+        : const Duration(milliseconds: 200);
   }
   try {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
@@ -52,7 +63,7 @@ Future<T> withCacheLock<T>(
       // 挂起时原生锁可能永不释放，不能堵住前台同步。
       final granted = await backgroundChannel
           .invokeMethod<bool>('acquire', token)
-          .timeout(waitTimeout ?? const Duration(seconds: 3));
+          .timeout(nativeBudget());
       // 按返回值判断是否真拿到锁：取消/过期时原生回 false，
       // 不能把 false 当已持锁（之后 release 还会误放别人的锁）。
       acquired = granted == true;
