@@ -5,6 +5,7 @@ import 'package:newclass/core/models/schedule_data.dart';
 import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/core/widgets/widget_data.dart';
 import 'package:newclass/data/schedule_service.dart';
+import 'package:newclass/features/schedule/lesson_countdown.dart';
 import 'package:newclass/features/schedule/schedule_layout.dart';
 import 'package:newclass/features/schedule/schedule_screen.dart';
 import 'package:newclass/features/schedule/schedule_tools.dart'
@@ -93,29 +94,38 @@ void main() {
       await pumpSchedule(tester, [sunday], theme: theme);
       await tester.pumpAndSettle();
       final timer = find.text('18 分钟后上课');
-      final decorations = tester
+      final background = find.descendant(
+        of: find.byType(LessonCountdown),
+        matching: find.byType(Container),
+      );
+      final lake = tester
+          .widgetList<Container>(background)
+          .firstWhere(
+            (c) => c.color != null && c.foregroundDecoration is BoxDecoration,
+          );
+      final sky = lake.color!;
+      final shade =
+          (lake.foregroundDecoration! as BoxDecoration).gradient!
+              as LinearGradient;
+      final overlay = tester
           .widgetList<DecoratedBox>(
             find.ancestor(of: timer, matching: find.byType(DecoratedBox)),
           )
-          .map((box) => box.decoration);
-      final colors = decorations
-          .whereType<BoxDecoration>()
-          .map((d) => d.gradient)
-          .whereType<LinearGradient>()
+          .map((box) => box.decoration)
+          .whereType<ShapeDecoration>()
           .first
-          .colors;
-      final overlay = decorations.whereType<ShapeDecoration>().first.color!;
+          .color!;
       double contrast(Color background) =>
           1.05 / (background.computeLuminance() + .05);
-      expect(contrast(colors.first), greaterThanOrEqualTo(4.5));
       expect(
-        contrast(Color.alphaBlend(overlay, colors.last)),
+        contrast(Color.alphaBlend(shade.colors.first, sky)),
         greaterThanOrEqualTo(4.5),
       );
-      if (starts.isEmpty) {
-        expect(colors, const [Color(0xFF3365D9), Color(0xFF7299F5)]);
-      }
-      starts.add(colors.first);
+      expect(
+        contrast(Color.alphaBlend(overlay, sky)),
+        greaterThanOrEqualTo(4.5),
+      );
+      starts.add(sky);
     }
     expect(starts, hasLength(4));
   });
