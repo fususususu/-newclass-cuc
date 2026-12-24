@@ -191,11 +191,7 @@ class _MainShellState extends State<_MainShell> {
                       _page(
                         tab == _MainTab.settings,
                         _visited.contains(_MainTab.settings)
-                            ? RepaintBoundary(
-                                child: _SettingsPage(
-                                  visibility: _settingsVisible,
-                                ),
-                              )
+                            ? _SettingsPage(visibility: _settingsVisible)
                             : const SizedBox.shrink(),
                       ),
                     ],
@@ -229,14 +225,12 @@ class _MainShellState extends State<_MainShell> {
     final key = (showToday, limit);
     if (_schedulePageKey != key || _schedulePage == null) {
       _schedulePageKey = key;
-      _schedulePage = RepaintBoundary(
-        child: _limit(
-          limit,
-          ScheduleScreen(
-            now: widget.now,
-            showToday: showToday,
-            visibility: _scheduleVisible,
-          ),
+      _schedulePage = _limit(
+        limit,
+        ScheduleScreen(
+          now: widget.now,
+          showToday: showToday,
+          visibility: _scheduleVisible,
         ),
       );
     }
@@ -244,26 +238,22 @@ class _MainShellState extends State<_MainShell> {
   }
 
   Widget _cachedStudyPage() {
-    return _studyPage ??= RepaintBoundary(
-      child: _limit(
-        760,
-        StudyScreen(now: widget.now, visibility: _studyVisible),
-      ),
+    return _studyPage ??= _limit(
+      760,
+      StudyScreen(now: widget.now, visibility: _studyVisible),
     );
   }
 
   Widget _cachedCampusPage(_Destination destination) {
     if (_campusPageKey != destination.campus || _campusPage == null) {
       _campusPageKey = destination.campus;
-      _campusPage = RepaintBoundary(
-        child: _limit(
-          760,
-          CampusScreen(
-            tab: destination.campus,
-            onSelected: _selectCampus,
-            visibility: _campusVisible,
-            onOpenSchedule: () => _select(_MainTab.week),
-          ),
+      _campusPage = _limit(
+        760,
+        CampusScreen(
+          tab: destination.campus,
+          onSelected: _selectCampus,
+          visibility: _campusVisible,
+          onOpenSchedule: () => _select(_MainTab.week),
         ),
       );
     }

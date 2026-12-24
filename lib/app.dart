@@ -337,14 +337,14 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
   }
 }
 
-/// 全局滚动：弹性物理 + 去掉安卓边缘辉光（辉光每帧重绘大面积
-/// 渐变，滚动到顶/底时掉帧重影）。拖动设备含鼠标，桌面调试可拖。
+/// 全局滚动：安卓原生钳制物理（弹性物理过滚时整页内容持续
+/// 位移重绘，老机型拖影）+ 去边缘辉光。
 class _SmoothScrollBehavior extends MaterialScrollBehavior {
   const _SmoothScrollBehavior();
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
-      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+      const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
 
   @override
   Widget buildOverscrollIndicator(

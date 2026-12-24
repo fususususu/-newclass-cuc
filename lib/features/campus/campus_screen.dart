@@ -91,14 +91,12 @@ class _CampusScreenState extends State<CampusScreen> {
   Widget _buildPage(CampusTab tab) {
     return _pageCache.putIfAbsent(
       tab,
-      () => RepaintBoundary(
-        child: switch (tab) {
-          CampusTab.overview => const _CampusOverview(),
-          CampusTab.services => XieheServicesScreen(
-            onOpenSchedule: widget.onOpenSchedule,
-          ),
-        },
-      ),
+      () => switch (tab) {
+        CampusTab.overview => const _CampusOverview(),
+        CampusTab.services => XieheServicesScreen(
+          onOpenSchedule: widget.onOpenSchedule,
+        ),
+      },
     );
   }
 

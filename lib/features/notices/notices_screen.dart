@@ -737,66 +737,62 @@ class _NoticesScreenState extends State<NoticesScreen> {
                         Center(child: Text('暂无通知，下拉刷新')),
                       ],
                     )
-                  // RepaintBoundary 隔离列表绘制：按钮区进度刷新、
-                  // 上方提示变化不连带列表重绘，滚动更稳。
-                  : RepaintBoundary(
-                      child: ListView.separated(
-                        scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                        itemCount: _items.length + 1,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          if (index == _items.length) {
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: Text(
-                                _cachedAt == null
-                                    ? '来源：协和官网'
-                                    : '来源：协和官网 · 更新于 ${_dateText(_cachedAt)}',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.outline,
-                                ),
-                              ),
-                            );
-                          }
-                          final item = _items[index];
-                          final isUnread = !_read.contains(item.id);
-                          final source =
-                              _sourceById[item.sourceId] ??
-                              NoticeSources.all.first;
-                          return ListTile(
-                            key: ValueKey(item.id),
-                            contentPadding: EdgeInsets.zero,
-                            leading: isUnread
-                                ? Container(
-                                    width: 8,
-                                    height: 8,
-                                    margin: const EdgeInsets.only(top: 8),
-                                    decoration: BoxDecoration(
-                                      color: theme.colorScheme.error,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  )
-                                : const SizedBox(width: 8),
-                            title: Text(
-                              item.title,
-                              style: TextStyle(
-                                fontWeight: isUnread
-                                    ? FontWeight.w700
-                                    : FontWeight.w400,
+                  : ListView.separated(
+                      scrollCacheExtent: const ScrollCacheExtent.pixels(300),
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                      itemCount: _items.length + 1,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        if (index == _items.length) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(
+                              _cachedAt == null
+                                  ? '来源：协和官网'
+                                  : '来源：协和官网 · 更新于 ${_dateText(_cachedAt)}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.outline,
                               ),
                             ),
-                            subtitle: Text(
-                              '${source.name} · ${item.columnName.isEmpty ? source.columnName : item.columnName} · ${_dateText(item.date)}',
-                            ),
-                            trailing: const Icon(
-                              Icons.chevron_right_rounded,
-                              size: 20,
-                            ),
-                            onTap: () => _open(item),
                           );
-                        },
-                      ),
+                        }
+                        final item = _items[index];
+                        final isUnread = !_read.contains(item.id);
+                        final source =
+                            _sourceById[item.sourceId] ??
+                            NoticeSources.all.first;
+                        return ListTile(
+                          key: ValueKey(item.id),
+                          contentPadding: EdgeInsets.zero,
+                          leading: isUnread
+                              ? Container(
+                                  width: 8,
+                                  height: 8,
+                                  margin: const EdgeInsets.only(top: 8),
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.error,
+                                    shape: BoxShape.circle,
+                                  ),
+                                )
+                              : const SizedBox(width: 8),
+                          title: Text(
+                            item.title,
+                            style: TextStyle(
+                              fontWeight: isUnread
+                                  ? FontWeight.w700
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${source.name} · ${item.columnName.isEmpty ? source.columnName : item.columnName} · ${_dateText(item.date)}',
+                          ),
+                          trailing: const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                          ),
+                          onTap: () => _open(item),
+                        );
+                      },
                     ),
             ),
           ),

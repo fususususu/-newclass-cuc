@@ -27,7 +27,7 @@ class AppBackground extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            RepaintBoundary(child: _PageSky(colors: base.colorScheme)),
+            ColoredBox(color: base.colorScheme.surface),
             child!,
           ],
         );
@@ -58,34 +58,6 @@ class AppBackground extends StatelessWidget {
       );
     },
   );
-}
-
-class _PageSky extends StatelessWidget {
-  const _PageSky({required this.colors});
-  final ColorScheme colors;
-
-  @override
-  Widget build(BuildContext context) {
-    final top = colors.primary == const Color(0xFF3463DB)
-        ? const Color(0xFFDFEBFF)
-        : Color.lerp(colors.surface, colors.primaryContainer, .63)!;
-    return ColoredBox(
-      color: colors.surface,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: Container(
-          height: 297,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [top, colors.surface],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 // backgroundTheme 结果缓存：此前每次 build 都新建 ThemeData，

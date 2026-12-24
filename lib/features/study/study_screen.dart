@@ -196,14 +196,12 @@ class _StudyScreenState extends State<StudyScreen> {
                   children: summaries,
                 )
               else
-                IntrinsicHeight(
-                  child: Row(
-                    spacing: 12,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final card in summaries) Expanded(child: card),
-                    ],
-                  ),
+                Row(
+                  spacing: 12,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final card in summaries) Expanded(child: card),
+                  ],
                 ),
               const SizedBox(height: 24),
               Flex(

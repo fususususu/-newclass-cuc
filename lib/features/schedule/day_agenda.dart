@@ -225,27 +225,25 @@ class _DayAgenda extends StatelessWidget {
                 Padding(
                   key: ValueKey('home-${module.name}'),
                   padding: const EdgeInsets.only(bottom: 12),
-                  // 每模块独立栅格层：今日页滚动只平移缓存图层，
-                  // 不连带重绘天气/简报/任务等全部卡片。
-                  child: RepaintBoundary(
-                    child: switch (module) {
-                      HomeModule.timer =>
-                        a == null ? empty! : _countdown(context, a),
-                      HomeModule.agenda =>
-                        a == null ? empty! : _lessons(context, a),
-                      HomeModule.weather => _visibilityBuilder(
-                        visibility,
-                        (active) =>
-                            CampusWeather(now: now, agenda: a, active: active),
-                      ),
-                      HomeModule.briefing => _visibilityBuilder(
-                        visibility,
-                        (active) => BriefingCard(now: now, active: active),
-                      ),
-                      HomeModule.tasks => TasksCard(now: now),
-                      HomeModule.calendar => CalendarCard(now: now),
-                    },
-                  ),
+                  // 不给每模块套 RepaintBoundary：多张大栅格层叠加
+                  // 内存/合成压力大，滚动拖影。整页一个滚动层平移。
+                  child: switch (module) {
+                    HomeModule.timer =>
+                      a == null ? empty! : _countdown(context, a),
+                    HomeModule.agenda =>
+                      a == null ? empty! : _lessons(context, a),
+                    HomeModule.weather => _visibilityBuilder(
+                      visibility,
+                      (active) =>
+                          CampusWeather(now: now, agenda: a, active: active),
+                    ),
+                    HomeModule.briefing => _visibilityBuilder(
+                      visibility,
+                      (active) => BriefingCard(now: now, active: active),
+                    ),
+                    HomeModule.tasks => TasksCard(now: now),
+                    HomeModule.calendar => CalendarCard(now: now),
+                  },
                 ),
               if (layout.visible.isEmpty)
                 FilledButton.tonalIcon(

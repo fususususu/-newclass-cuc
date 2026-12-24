@@ -279,7 +279,7 @@ class _CalendarPageState extends State<CalendarPage> {
           return RefreshIndicator(
             onRefresh: _refresh,
             child: ListView(
-              scrollCacheExtent: const ScrollCacheExtent.pixels(1000),
+              scrollCacheExtent: const ScrollCacheExtent.pixels(300),
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 104),
               children: [
