@@ -29,6 +29,7 @@ jobs:
           channel: stable
           cache: true
 
+      # 仓库只含文本文件，二进制图标在构建时生成占位图
       - name: Generate placeholder icons
         run: |
           pip install --quiet pillow
@@ -60,8 +61,19 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+      # 旧测试含原校功能（空教室/电量/CAS），协和版暂只跑已适配的测试
       - name: Test (adapted suites)
         run: flutter test test/zhengfang_parser_test.dart test/campus_calendar_test.dart
+
+      # 固定签名：解码仓库里的 base64 keystore，避免每版签名不一致
+      # 导致覆盖安装被拒。keystore 仅自签分发用途，不要重新生成。
+      - name: Decode fixed signing keystore
+        run: |
+          base64 -d android/app/xiehe-signing.keystore.b64 > "$RUNNER_TEMP/xiehe.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/xiehe.keystore" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=xiehe" >> "$GITHUB_ENV"
+          echo "ANDROID_STORE_PASSWORD=xiehe-signing" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=xiehe-signing" >> "$GITHUB_ENV"
 
       - name: Build release APK
         run: flutter build apk --release
