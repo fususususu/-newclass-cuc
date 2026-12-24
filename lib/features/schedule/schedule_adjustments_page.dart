@@ -45,7 +45,8 @@ class _ScheduleAdjustmentsPageState extends State<ScheduleAdjustmentsPage> {
     final edits = store.edits;
     bool current() {
       if (!mounted) return false;
-      if (store.schedule == before && store.scheduleEditsKey == widget.termKey) {
+      if (store.schedule == before &&
+          store.scheduleEditsKey == widget.termKey) {
         return true;
       }
       _message('课表已变化，请重新选择日期');
@@ -119,6 +120,7 @@ class _ScheduleAdjustmentsPageState extends State<ScheduleAdjustmentsPage> {
               )
               .join('\n');
     final ok = await showDialog<bool>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) {
         final latest = context.watch<SettingsStore>();

@@ -88,6 +88,7 @@ class _FriendsState extends State<_Friends> {
       FriendCopy? updated;
       if (delete) {
         final confirmed = await showDialog<bool>(
+          animationStyle: AnimationStyle.noAnimation,
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('删除好友课表？'),
@@ -116,6 +117,7 @@ class _FriendsState extends State<_Friends> {
             .where((e) => e.document == document && e != original)
             .firstOrNull;
         updated = await showDialog<FriendCopy>(
+          animationStyle: AnimationStyle.noAnimation,
           context: context,
           builder: (context) => _Editor(
             owner: _store,

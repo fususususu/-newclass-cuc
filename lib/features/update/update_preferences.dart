@@ -193,6 +193,7 @@ class _UpdatePreferencesState extends State<UpdatePreferences> {
 
   Future<void> _clear() async {
     final confirm = await showDialog<bool>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('清理安装包？'),

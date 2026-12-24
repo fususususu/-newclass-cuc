@@ -35,6 +35,7 @@ enum FriendSource {
 
 Future<String?> pickFriend(BuildContext context) async {
   final source = await showModalBottomSheet<FriendSource>(
+    sheetAnimationStyle: AnimationStyle.noAnimation,
     context: context,
     showDragHandle: true,
     builder: (context) => SafeArea(

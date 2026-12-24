@@ -9,6 +9,7 @@ Future<String?> showCaptchaSheet(
   String? notice,
 }) {
   return showModalBottomSheet<String>(
+    sheetAnimationStyle: AnimationStyle.noAnimation,
     context: context,
     isScrollControlled: true,
     builder: (_) => _CaptchaSheet(challenge: challenge, notice: notice),

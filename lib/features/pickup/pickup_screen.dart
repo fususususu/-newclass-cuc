@@ -109,6 +109,7 @@ class _PickupScreenState extends State<PickupScreen> {
     final orders = parsed.orders;
     final selected = orders.toSet();
     final confirmed = await showDialog<bool>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
@@ -213,6 +214,7 @@ class _PickupScreenState extends State<PickupScreen> {
     if (owner == null) return;
     final all = order == null;
     final confirmed = await showDialog<bool>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => AlertDialog(
         title: Text(all ? '清空历史订单？' : '删除尾号 ${pickupOrderTail(order)} 的订单？'),

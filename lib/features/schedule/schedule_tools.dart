@@ -39,6 +39,7 @@ class _ScheduleToolsState extends State<ScheduleTools> {
           .values
           .where((c) => store.edits.hidden.contains(c.editId));
       final id = await showModalBottomSheet<String>(
+        sheetAnimationStyle: AnimationStyle.noAnimation,
         context: context,
         useSafeArea: true,
         builder: (context) => SafeArea(
@@ -177,6 +178,7 @@ class CourseActions extends StatelessWidget {
     Future<void> change(ScheduleEdits value, {String? confirm}) async {
       if (confirm != null) {
         final ok = await showDialog<bool>(
+          animationStyle: AnimationStyle.noAnimation,
           context: context,
           builder: (context) => AlertDialog(
             title: Text(confirm),

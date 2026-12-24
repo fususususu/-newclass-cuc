@@ -508,6 +508,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
     final total = await noticeAttachmentStore.totalSize();
     if (!mounted) return;
     final clear = await showDialog<bool>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('附件缓存'),
@@ -1066,6 +1067,7 @@ class _AttachmentTileState extends State<_AttachmentTile> {
 
   Future<void> _menu() async {
     final action = await showModalBottomSheet<String>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => SafeArea(
         child: Column(

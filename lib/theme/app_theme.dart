@@ -127,16 +127,16 @@ abstract final class AppTheme {
       borderRadius: BorderRadius.circular(24),
     );
     return base.copyWith(
-      // 页面转场改 140ms 纯淡入：默认 Zoom/FadeUpwards 300ms+ 带
-      // 缩放平移，低端机整屏合成出重影帧，感知为打开页面延迟。
+      // 页面转场完全去掉：140ms 纯淡入本身就是新旧页面交叉淡化，
+      // 录屏逐帧看即重影。用户要丝滑=即时，切换/返回 0ms 落定。
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: _FastFadeTransitionsBuilder(),
-          TargetPlatform.iOS: _FastFadeTransitionsBuilder(),
-          TargetPlatform.macOS: _FastFadeTransitionsBuilder(),
-          TargetPlatform.windows: _FastFadeTransitionsBuilder(),
-          TargetPlatform.linux: _FastFadeTransitionsBuilder(),
-          TargetPlatform.fuchsia: _FastFadeTransitionsBuilder(),
+          TargetPlatform.android: _InstantTransitionsBuilder(),
+          TargetPlatform.iOS: _InstantTransitionsBuilder(),
+          TargetPlatform.macOS: _InstantTransitionsBuilder(),
+          TargetPlatform.windows: _InstantTransitionsBuilder(),
+          TargetPlatform.linux: _InstantTransitionsBuilder(),
+          TargetPlatform.fuchsia: _InstantTransitionsBuilder(),
         },
       ),
       // InkSparkle 首次点击要编译 shader，安卓上表现为点按卡顿；
@@ -240,17 +240,16 @@ abstract final class AppTheme {
   }
 }
 
-
-/// 140ms 纯淡入转场，无缩放/平移整屏合成。
-class _FastFadeTransitionsBuilder extends PageTransitionsBuilder {
-  const _FastFadeTransitionsBuilder();
-
-  @override
-  Duration get transitionDuration => const Duration(milliseconds: 140);
+/// 0ms 即时转场：不做任何交叉淡化/缩放/平移，新页面一帧落定，
+/// 消除切换与返回时的新旧页面叠加重影。
+class _InstantTransitionsBuilder extends PageTransitionsBuilder {
+  const _InstantTransitionsBuilder();
 
   @override
-  Duration get reverseTransitionDuration =>
-      const Duration(milliseconds: 110);
+  Duration get transitionDuration => Duration.zero;
+
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
 
   @override
   Widget buildTransitions<T>(
@@ -259,11 +258,5 @@ class _FastFadeTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) {
-    if (MediaQuery.disableAnimationsOf(context)) return child;
-    return FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-      child: child,
-    );
-  }
+  ) => child;
 }

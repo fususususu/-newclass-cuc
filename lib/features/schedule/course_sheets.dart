@@ -75,28 +75,18 @@ class _WeekPicker extends StatelessWidget {
 
 Future<void> showCourseDetails(BuildContext context, Course course, int week) =>
     showModalBottomSheet<void>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       isScrollControlled: true,
-      sheetAnimationStyle: _sheetMotion(context),
       builder: (_) => _CourseDetails(course: course, week: week),
     );
 
-AnimationStyle _sheetMotion(BuildContext context) =>
-    MediaQuery.disableAnimationsOf(context)
-    ? AnimationStyle.noAnimation
-    : const AnimationStyle(
-        duration: Duration(milliseconds: 180),
-        reverseDuration: Duration(milliseconds: 140),
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-
 Future<void> _courseMenu(BuildContext context, Course course, int week) async {
   final details = await showModalBottomSheet<bool>(
+    sheetAnimationStyle: AnimationStyle.noAnimation,
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
-    sheetAnimationStyle: _sheetMotion(context),
     builder: (context) {
       final current = context.watch<SettingsStore>().schedule?.courses;
       return SafeArea(

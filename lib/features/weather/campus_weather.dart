@@ -103,6 +103,7 @@ class _CampusWeatherState extends State<CampusWeather>
     if (_sheetOpen) return;
     _sheetOpen = true;
     await showModalBottomSheet<void>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

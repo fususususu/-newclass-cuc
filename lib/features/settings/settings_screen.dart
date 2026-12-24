@@ -301,6 +301,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     var account = initial;
     var password = '';
     final confirmed = await showModalBottomSheet<bool>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -406,6 +407,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     final name = tasks != null ? (tasks ? '作业与待办' : '校历倒计时') : '今日课表';
     await showModalBottomSheet<void>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -453,6 +455,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String? Function(String value) validator,
   }) {
     return showModalBottomSheet<String>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

@@ -78,6 +78,7 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<String?> _passphrase(bool restore) => showDialog<String>(
+    animationStyle: AnimationStyle.noAnimation,
     context: context,
     builder: (_) => _PasswordDialog(restore: restore),
   );
@@ -103,6 +104,7 @@ class _BackupPageState extends State<BackupPage> {
     if (bytes == null || bytes.isEmpty) throw const BackupError('未能生成设置码');
     if (!mounted || store.revision != revision) return;
     final save = await showDialog<bool>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
@@ -173,6 +175,7 @@ class _BackupPageState extends State<BackupPage> {
     if (available.isEmpty) throw const BackupError('设置码中没有适用于当前设备的设置');
     final selected = available.toSet();
     final confirm = await showDialog<bool>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, change) => AlertDialog(

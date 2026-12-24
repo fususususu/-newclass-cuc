@@ -294,6 +294,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage>
         ..._guides.keys.where((b) => b != matched),
       ])
         ExpansionTile(
+          expansionAnimationStyle: AnimationStyle.noAnimation,
           key: ValueKey(brand),
           title: Text(brand),
           initiallyExpanded: brand == matched,

@@ -697,9 +697,8 @@ class _AgendaEntryState extends State<_AgendaEntry> {
     final dark = theme.brightness == Brightness.dark;
     final lesson = widget.lesson;
     final course = lesson.course;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 120);
+    // 展开即时落定，不做尺寸/旋转动画（滑动重影来源之一）。
+    const duration = Duration.zero;
     final times = course.timeRange.split('-');
     final hasTime = lesson.time != null;
     final ended = lesson.status == LessonStatus.ended;

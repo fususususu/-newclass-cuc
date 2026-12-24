@@ -114,6 +114,7 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
   Future<void> _clear(_Item item) async {
     if (_busy) return;
     final confirmed = await showDialog<bool>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => AlertDialog(
         title: Text('清理${item.title}？'),

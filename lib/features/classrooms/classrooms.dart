@@ -368,6 +368,7 @@ Future<String?> _rangeDialog(
       ? nodes[1]
       : a;
   return showDialog<String>(
+    animationStyle: AnimationStyle.noAnimation,
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, update) => AlertDialog(

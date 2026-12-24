@@ -99,10 +99,6 @@ class CampusCat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final motion =
-        active &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled;
     final child = CustomPaint(
       key: ValueKey((scene, role, weather, festival, petted)),
       size: Size.square(size),
@@ -116,21 +112,8 @@ class CampusCat extends StatelessWidget {
         ?festival?.label,
       ].join('，'),
       image: true,
-      child: RepaintBoundary(
-        child: motion
-            ? AnimatedSwitcher(
-                duration: const Duration(milliseconds: 160),
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(
-                    scale: Tween(begin: .84, end: 1.0).animate(animation),
-                    child: child,
-                  ),
-                ),
-                child: child,
-              )
-            : child,
-      ),
+      // 姿态即时切换，不做淡入缩放交叉动画（重影来源）。
+      child: RepaintBoundary(child: child),
     );
   }
 }

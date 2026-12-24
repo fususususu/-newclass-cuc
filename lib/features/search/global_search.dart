@@ -217,6 +217,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
         await openTaskDetail(context, task.id);
       case CalendarEvent event:
         final jump = await showDialog<bool>(
+          animationStyle: AnimationStyle.noAnimation,
           context: context,
           builder: (context) => AlertDialog(
             title: Text(event.label),

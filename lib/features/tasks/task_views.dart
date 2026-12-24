@@ -46,6 +46,7 @@ class _TaskViewsState extends State<_TaskViews> {
     final end = DateUtils.addDaysToDate(stats.start, 6);
     final owner = widget.store.session;
     showModalBottomSheet<void>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       showDragHandle: true,
       builder: (context) {

@@ -34,6 +34,7 @@ Future<bool> reviewSchedule(
               '变更　${_lesson(change.before!)}\n改为　${_lesson(change.after!)}',
         ];
   return await showDialog<bool>(
+        animationStyle: AnimationStyle.noAnimation,
         context: context,
         builder: (context) => AlertDialog(
           scrollable: true,

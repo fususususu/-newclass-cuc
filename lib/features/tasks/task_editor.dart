@@ -134,6 +134,7 @@ class _TaskEditorState extends State<_TaskEditor> {
     final step = index == null ? null : _steps[index];
     var text = step?.title ?? '';
     final value = await showDialog<String>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) {
         context.watch<SettingsStore>();
@@ -203,6 +204,7 @@ class _TaskEditorState extends State<_TaskEditor> {
     }
     final courses = choices.values.toList();
     final result = await showModalBottomSheet<Course>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) {
         final settings = context.watch<SettingsStore>();
@@ -561,6 +563,7 @@ class _AttachmentState extends State<_Attachment> {
             final editor = widget.editor;
             return InkWell(
               onTap: () => showDialog<void>(
+                animationStyle: AnimationStyle.noAnimation,
                 context: context,
                 builder: (context) {
                   final settings = context.watch<SettingsStore>();

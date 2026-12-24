@@ -195,6 +195,7 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Future<void> _edit([CalendarEvent? original]) async {
     final result = await showDialog<({CalendarEvent? event})>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (_) => _EventDialog(original: original),
     );
@@ -349,6 +350,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   const SizedBox(height: 16),
                 ],
                 ExpansionTile(
+                  expansionAnimationStyle: AnimationStyle.noAnimation,
                   title: const Text('学期起止日期'),
                   children: [
                     for (final y in _calendar.years.values.toList().reversed)
@@ -363,6 +365,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 ),
                 if (past.isNotEmpty)
                   ExpansionTile(
+                    expansionAnimationStyle: AnimationStyle.noAnimation,
                     title: Text('已结束 (${past.length})'),
                     children: [for (final e in past) _tile(e, today)],
                   ),
@@ -437,6 +440,7 @@ class _EventDialogState extends State<_EventDialog> {
 
   Future<void> _delete() async {
     final confirmed = await showDialog<bool>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('删除这个倒计时？'),

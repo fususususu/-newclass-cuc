@@ -370,6 +370,7 @@ class _HistoryPageState extends State<_HistoryPage> {
               ),
             if (archive.changes.isNotEmpty)
               ExpansionTile(
+                expansionAnimationStyle: AnimationStyle.noAnimation,
                 title: const Text('教务变动记录'),
                 children: [
                   for (final batch in archive.changes)

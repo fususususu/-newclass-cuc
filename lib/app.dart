@@ -365,22 +365,14 @@ class _RootGate extends StatelessWidget {
   Widget build(BuildContext context) {
     return Selector<SettingsStore, bool>(
       selector: (_, store) => store.isConfigured,
-      builder: (context, configured, _) {
-        return AnimatedSwitcher(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 200),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          child: configured
-              ? _MainShell(
-                  key: const ValueKey('main'),
-                  destination: destination,
-                  now: now,
-                )
-              : const SetupScreen(key: ValueKey('setup')),
-        );
-      },
+      // 即时切换，不用 AnimatedSwitcher 交叉淡化（重影来源）。
+      builder: (context, configured, _) => configured
+          ? _MainShell(
+              key: const ValueKey('main'),
+              destination: destination,
+              now: now,
+            )
+          : const SetupScreen(key: ValueKey('setup')),
     );
   }
 }

@@ -12,6 +12,7 @@ Future<bool> saveScheduleEdits(
   final confirmMove = conflicts.isEmpty && move != null;
   if (move != null || adjustmentWarning != null || conflicts.isNotEmpty) {
     final confirmed = await showDialog<bool>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => AlertDialog(
         title: Text(

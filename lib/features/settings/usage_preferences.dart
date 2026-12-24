@@ -17,6 +17,7 @@ class _UsagePreferencesState extends State<UsagePreferences> {
     if (_busy) return;
     if (enable) {
       final confirmed = await showDialog<bool>(
+        animationStyle: AnimationStyle.noAnimation,
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('参与使用统计？'),

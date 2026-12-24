@@ -466,9 +466,9 @@ class _ScheduleScreenState extends State<ScheduleScreen>
 
   Future<void> _pickWeek() async {
     final selected = await showModalBottomSheet<int>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       isScrollControlled: true,
-      sheetAnimationStyle: _sheetMotion(context),
       builder: (_) => _WeekPicker(
         week: _week,
         currentWeek: () => _store.currentWeek(widget.now()),
@@ -961,6 +961,7 @@ class _WeekChangeBar extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => showModalBottomSheet<void>(
+            sheetAnimationStyle: AnimationStyle.noAnimation,
             context: context,
             showDragHandle: true,
             builder: (sheetContext) => SafeArea(

@@ -24,6 +24,7 @@ Future<void> showUpdateDialog(
   updateDialogOpen = true;
   try {
     await showDialog<void>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       barrierDismissible: false,
       builder: (_) => _UpdateDialog(
@@ -40,6 +41,7 @@ Future<void> showUpdateDialog(
 
 Future<void> showReleaseHistory(BuildContext context, UpdateInfo info) =>
     showDialog<void>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('完整更新历史'),
@@ -62,6 +64,7 @@ Future<void> chooseUpdateRoute(
   UpdateSettings settings,
 ) async {
   final selection = await showDialog<UpdateRoute>(
+    animationStyle: AnimationStyle.noAnimation,
     context: context,
     builder: (context) => SimpleDialog(
       title: const Text('更新线路'),

@@ -5,6 +5,7 @@ Future<void> showIOSHistory(BuildContext context, UpdateRoute route) async {
   late final history = service.fetchIOSHistory(route: route);
   try {
     await showDialog<void>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('完整更新历史'),
@@ -61,6 +62,7 @@ Future<void> showIOSUpdateDialog(
       : '已是最新版本';
   try {
     await showDialog<void>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
@@ -85,6 +87,7 @@ Future<void> showIOSUpdateDialog(
                   '${asset.name} · ${(asset.size / 1048576).toStringAsFixed(1)} MB',
                 ),
                 ExpansionTile(
+                  expansionAnimationStyle: AnimationStyle.noAnimation,
                   title: const Text('SHA-256'),
                   tilePadding: EdgeInsets.zero,
                   children: [SelectableText(asset.sha256)],
@@ -125,6 +128,7 @@ Future<void> showIOSUpdateDialog(
                   return;
                 }
                 await showDialog<void>(
+                  animationStyle: AnimationStyle.noAnimation,
                   context: context,
                   builder: (context) => AlertDialog(
                     title: const Text('无法打开发布页'),

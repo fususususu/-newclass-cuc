@@ -528,6 +528,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
     var name = widget.profile.nickname;
     final owner = widget.owner;
     final result = await showDialog<String>(
+      animationStyle: AnimationStyle.noAnimation,
       context: context,
       builder: (context) {
         if (_owner(context.watch<SettingsStore>()) != owner) {

@@ -12,7 +12,21 @@ val keystorePropertiesFile = file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
-val hasReleaseKeystore = keystoreProperties.getProperty("storeFile") != null
+
+// 固定签名（2026-12-24）：CI 每次新生成 debug keystore 会导致每版签名
+// 不一致、覆盖安装被拒。仓库存 base64 固定 keystore
+// （android/app/xiehe-signing.keystore.b64，仅自签分发用途），workflow
+// 解码后经环境变量传入；本地也可用 key.properties 指向同一 keystore。
+// 不要重新生成 keystore，否则所有用户又要卸载重装一次。
+val envStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val signingStoreFile = envStoreFile ?: keystoreProperties.getProperty("storeFile")
+val signingKeyAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    ?: keystoreProperties.getProperty("keyAlias")
+val signingStorePassword = System.getenv("ANDROID_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: keystoreProperties.getProperty("storePassword")
+val signingKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: keystoreProperties.getProperty("keyPassword")
+val hasReleaseKeystore = signingStoreFile != null
 
 android {
     namespace = "com.cuc.newclass"
@@ -27,10 +41,10 @@ android {
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+                storeFile = file(signingStoreFile!!)
+                storePassword = signingStorePassword
             }
         }
     }

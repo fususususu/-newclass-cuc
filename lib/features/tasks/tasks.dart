@@ -310,6 +310,7 @@ class _TaskRow extends StatelessWidget {
   }) async {
     if (delete) {
       final confirmed = await showDialog<bool>(
+        animationStyle: AnimationStyle.noAnimation,
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('删除待办？'),
