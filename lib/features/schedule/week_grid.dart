@@ -232,7 +232,7 @@ class _WeekGridState extends State<_WeekGrid> {
     return Container(
       margin: const EdgeInsets.fromLTRB(11, 4, 11, 10),
       padding: const EdgeInsets.only(top: 5, right: 3, bottom: 7),
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: Clip.hardEdge,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         color: colors.surfaceContainerLowest,
@@ -511,37 +511,35 @@ class _WeekGridState extends State<_WeekGrid> {
             ],
           );
 
-          final days = Scrollbar(
+          // 无 Scrollbar：滑块监听滚动逐帧重绘+淡出动画，
+          // 横向滑动时白付一层合成。
+          final days = SingleChildScrollView(
+            key: const ValueKey('week-days'),
             controller: _daysScroll,
-            child: SingleChildScrollView(
-              key: const ValueKey('week-days'),
-              controller: _daysScroll,
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: starts.last,
-                height: rows.height,
-                key: _grid,
-                child: DragTarget<Course>(
-                  onWillAcceptWithDetails: (d) =>
-                      widget.courses.contains(d.data),
-                  onMove: (d) => _track(d.offset, cell),
-                  onLeave: (_) => _endDrag(),
-                  onAcceptWithDetails: (d) {
-                    final held = _holdOrigin != null;
-                    _endDrag();
-                    if (held) {
-                      _courseMenu(context, d.data, widget.week);
-                      return;
-                    }
-                    if (cell(d.offset) case (final day, final index)) {
-                      _drop(d.data, day, index);
-                    }
-                  },
-                  // 整表栅格缓存：横向滑动只平移图层，不逐帧重绘
-                  // 全部课程块/网格线（此前无边界，滑动掉帧）。
-                  builder: (context, candidates, rejected) =>
-                      RepaintBoundary(child: cells),
-                ),
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: starts.last,
+              height: rows.height,
+              key: _grid,
+              child: DragTarget<Course>(
+                onWillAcceptWithDetails: (d) => widget.courses.contains(d.data),
+                onMove: (d) => _track(d.offset, cell),
+                onLeave: (_) => _endDrag(),
+                onAcceptWithDetails: (d) {
+                  final held = _holdOrigin != null;
+                  _endDrag();
+                  if (held) {
+                    _courseMenu(context, d.data, widget.week);
+                    return;
+                  }
+                  if (cell(d.offset) case (final day, final index)) {
+                    _drop(d.data, day, index);
+                  }
+                },
+                // 整表栅格缓存：横向滑动只平移图层，不逐帧重绘
+                // 全部课程块/网格线（此前无边界，滑动掉帧）。
+                builder: (context, candidates, rejected) =>
+                    RepaintBoundary(child: cells),
               ),
             ),
           );
@@ -697,7 +695,7 @@ class _CourseBlock extends StatelessWidget {
             ? BorderSide.none
             : BorderSide(color: markTone.accent, width: 1.6),
       ),
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: Clip.hardEdge,
       child: InkWell(
         onTap: onTap,
         child: LayoutBuilder(

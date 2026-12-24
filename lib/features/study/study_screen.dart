@@ -270,7 +270,7 @@ class _Summary extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Card(
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: Clip.hardEdge,
       child: InkWell(
         onTap: () => _open(context, page),
         child: Padding(
@@ -333,7 +333,7 @@ class _Group extends StatelessWidget {
           child: SectionLabel(text: title),
         ),
         Card(
-          clipBehavior: Clip.antiAlias,
+          clipBehavior: Clip.hardEdge,
           child: Column(
             children: [
               for (final (i, (label, icon, page)) in links.indexed) ...[

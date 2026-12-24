@@ -139,9 +139,10 @@ abstract final class AppTheme {
           TargetPlatform.fuchsia: _InstantTransitionsBuilder(),
         },
       ),
-      // InkSparkle 首次点击要编译 shader，安卓上表现为点按卡顿；
-      // 换 InkRipple 无 shader 编译，视觉接近。
-      splashFactory: InkRipple.splashFactory,
+      // 无水波纹：InkRipple 每次点按启动 300ms 动画逐帧重绘
+      // 整卡，快速连点/切页时与首帧抢栅格。点按反馈靠高亮色，
+      // 界面即时落定优先。
+      splashFactory: NoSplash.splashFactory,
       textTheme: type,
       scaffoldBackgroundColor: colors.surface,
       cardTheme: CardThemeData(

@@ -4,16 +4,30 @@ import 'package:material_ui/material_ui.dart';
 
 /// Decorative corner of the current lesson card. Text remains in the layout.
 class ClocktowerArt extends StatelessWidget {
-  const ClocktowerArt({super.key});
+  const ClocktowerArt({super.key, this.alpha = 1});
+
+  /// 透明度直接乘进画笔颜色：此前外层 Opacity 每帧 saveLayer
+  /// 离屏合成整块插画，滚动掉帧。静态插画再套 RepaintBoundary
+  /// 栅格缓存，滚动只平移图层。
+  final double alpha;
 
   @override
-  Widget build(BuildContext context) => const IgnorePointer(
-    child: CustomPaint(painter: _ClocktowerPainter(), size: Size.infinite),
+  Widget build(BuildContext context) => IgnorePointer(
+    child: RepaintBoundary(
+      child: CustomPaint(
+        painter: _ClocktowerPainter(alpha),
+        size: Size.infinite,
+      ),
+    ),
   );
 }
 
 class _ClocktowerPainter extends CustomPainter {
-  const _ClocktowerPainter();
+  const _ClocktowerPainter(this.alpha);
+  final double alpha;
+
+  Color _tint(Color color) =>
+      alpha >= 1 ? color : color.withValues(alpha: color.a * alpha);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -25,15 +39,15 @@ class _ClocktowerPainter extends CustomPainter {
     const blue = Color(0xFF527CD5);
     final paint = Paint();
     void box(double x, double y, double w, double h, Color color) =>
-        canvas.drawRect(Rect.fromLTWH(x, y, w, h), paint..color = color);
+        canvas.drawRect(Rect.fromLTWH(x, y, w, h), paint..color = _tint(color));
     void dot(double x, double y, double r, Color color) =>
-        canvas.drawCircle(Offset(x, y), r, paint..color = color);
+        canvas.drawCircle(Offset(x, y), r, paint..color = _tint(color));
     void stroke(double x, double y, double u, double v, Color color) =>
         canvas.drawLine(
           Offset(x, y),
           Offset(u, v),
           paint
-            ..color = color
+            ..color = _tint(color)
             ..strokeWidth = 1.45
             ..strokeCap = StrokeCap.round,
         );
@@ -52,7 +66,7 @@ class _ClocktowerPainter extends CustomPainter {
         )
         ..relativeQuadraticBezierTo(12 * scale, 0, 14 * scale, 13 * scale)
         ..close();
-      canvas.drawPath(path, paint..color = mist);
+      canvas.drawPath(path, paint..color = _tint(mist));
     }
 
     void wing(double x, double y, double w) {
@@ -106,7 +120,7 @@ class _ClocktowerPainter extends CustomPainter {
         ..lineTo(306, 42)
         ..lineTo(295, 45)
         ..close(),
-      paint..color = const Color(0xFFFFD489),
+      paint..color = _tint(const Color(0xFFFFD489)),
     );
     canvas.drawPath(
       Path()
@@ -114,7 +128,7 @@ class _ClocktowerPainter extends CustomPainter {
         ..lineTo(295, 50)
         ..lineTo(313, 63)
         ..close(),
-      paint..color = snow,
+      paint..color = _tint(snow),
     );
     dot(291, 93, 10.6, blue);
     dot(291, 93, 9.4, snow);
@@ -140,5 +154,6 @@ class _ClocktowerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ClocktowerPainter oldDelegate) => false;
+  bool shouldRepaint(_ClocktowerPainter oldDelegate) =>
+      alpha != oldDelegate.alpha;
 }

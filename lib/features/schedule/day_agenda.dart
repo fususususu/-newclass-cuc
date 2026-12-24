@@ -216,48 +216,69 @@ class _DayAgenda extends StatelessWidget {
                       m == HomeModule.timer &&
                       !hidden.contains(HomeModule.agenda)),
             );
-        return SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
-          child: _HomeColumns(
-            children: [
-              for (final module in items)
-                Padding(
-                  key: ValueKey('home-${module.name}'),
-                  padding: const EdgeInsets.only(bottom: 12),
-                  // 不给每模块套 RepaintBoundary：多张大栅格层叠加
-                  // 内存/合成压力大，滚动拖影。整页一个滚动层平移。
-                  child: switch (module) {
-                    HomeModule.timer =>
-                      a == null ? empty! : _countdown(context, a),
-                    HomeModule.agenda =>
-                      a == null ? empty! : _lessons(context, a),
-                    HomeModule.weather => _visibilityBuilder(
-                      visibility,
-                      (active) =>
-                          CampusWeather(now: now, agenda: a, active: active),
-                    ),
-                    HomeModule.briefing => _visibilityBuilder(
-                      visibility,
-                      (active) => BriefingCard(now: now, active: active),
-                    ),
-                    HomeModule.tasks => TasksCard(now: now),
-                    HomeModule.calendar => CalendarCard(now: now),
-                  },
-                ),
-              if (layout.visible.isEmpty)
-                FilledButton.tonalIcon(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const HomeLayoutPage(),
-                    ),
+        final modules = items.toList();
+        Widget moduleCard(HomeModule module) => Padding(
+          key: ValueKey('home-${module.name}'),
+          padding: const EdgeInsets.only(bottom: 12),
+          child: switch (module) {
+            HomeModule.timer => a == null ? empty! : _countdown(context, a),
+            HomeModule.agenda => a == null ? empty! : _lessons(context, a),
+            HomeModule.weather => _visibilityBuilder(
+              visibility,
+              (active) => CampusWeather(now: now, agenda: a, active: active),
+            ),
+            HomeModule.briefing => _visibilityBuilder(
+              visibility,
+              (active) => BriefingCard(now: now, active: active),
+            ),
+            HomeModule.tasks => TasksCard(now: now),
+            HomeModule.calendar => CalendarCard(now: now),
+          },
+        );
+        final choose = layout.visible.isEmpty
+            ? FilledButton.tonalIcon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const HomeLayoutPage(),
                   ),
-                  icon: const Icon(Icons.dashboard_customize_outlined),
-                  label: const Text('选择主页内容'),
                 ),
-            ],
-          ),
+                icon: const Icon(Icons.dashboard_customize_outlined),
+                label: const Text('选择主页内容'),
+              )
+            : null;
+        // 窄屏按模块懒构建：此前整页 SingleChildScrollView 把全部
+        // 模块（天气/简报/任务/校历/课表）一次 build+layout+paint
+        // 成数千像素高的一整层，滚动每帧合成整层、切页首帧也要
+        // 全量布局。ListView.builder 只建视口+250px 预取内的模块，
+        // 屏外模块零成本。宽屏双列保持原样。
+        return LayoutBuilder(
+          builder: (context, bounds) {
+            final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+            final twoColumns =
+                modules.length >= 2 &&
+                bounds.maxWidth - 40 >= math.max(330.0, 265 * scale) * 2 + 16;
+            if (twoColumns) {
+              return SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+                child: _HomeColumns(
+                  children: [
+                    for (final module in modules) moduleCard(module),
+                    ?choose,
+                  ],
+                ),
+              );
+            }
+            return ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+              scrollCacheExtent: const ScrollCacheExtent.pixels(250),
+              itemCount: modules.length + (choose == null ? 0 : 1),
+              itemBuilder: (context, index) =>
+                  index < modules.length ? moduleCard(modules[index]) : choose!,
+            );
+          },
         );
       },
     );
@@ -328,7 +349,7 @@ class _DayAgenda extends StatelessWidget {
             ),
           ),
           Card(
-            clipBehavior: Clip.antiAlias,
+            clipBehavior: Clip.hardEdge,
             color: theme.colorScheme.surfaceContainerLowest,
             child: Column(
               children: [
@@ -514,16 +535,15 @@ class _LessonCountdown extends StatelessWidget {
                 Positioned(
                   right: 0,
                   bottom: 0,
-                  child: Opacity(
-                    opacity: wideText
-                        ? .16
-                        : dark
-                        ? .62
-                        : 1,
-                    child: SizedBox(
-                      width: bounds.maxWidth * .5,
-                      height: 144,
-                      child: const ClocktowerArt(),
+                  child: SizedBox(
+                    width: bounds.maxWidth * .5,
+                    height: 144,
+                    child: ClocktowerArt(
+                      alpha: wideText
+                          ? .16
+                          : dark
+                          ? .62
+                          : 1,
                     ),
                   ),
                 ),
@@ -942,7 +962,7 @@ class _TodayChangeCard extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     return Card(
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: Clip.hardEdge,
       color: dark ? const Color(0xFF3A2A14) : const Color(0xFFFFF3D6),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),

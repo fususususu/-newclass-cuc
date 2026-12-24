@@ -110,7 +110,7 @@ class _CampusScreenState extends State<CampusScreen> {
       child: Material(
         color: selected ? colors.primaryContainer : Colors.transparent,
         shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
+        clipBehavior: Clip.hardEdge,
         child: InkWell(
           key: ValueKey('campus-${tab.name}'),
           onTap: () => widget.onSelected(tab),
@@ -152,7 +152,7 @@ class _CampusScreenState extends State<CampusScreen> {
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
               child: Card(
                 shape: const StadiumBorder(),
-                clipBehavior: Clip.antiAlias,
+                clipBehavior: Clip.hardEdge,
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: LayoutBuilder(
@@ -215,7 +215,7 @@ class _CampusOverview extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
         Card(
-          clipBehavior: Clip.antiAlias,
+          clipBehavior: Clip.hardEdge,
           child: Column(
             children: [
               _CampusSummary(

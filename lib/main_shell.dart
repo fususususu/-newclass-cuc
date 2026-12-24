@@ -67,14 +67,16 @@ class _MainShellState extends State<_MainShell> {
     _rememberDestination();
     widget.destination.addListener(_rememberDestination);
     // 延迟预热其余页：首次切 tab 不再现场构建整页（设置页
-    // 数十行、学习页统计），启动后错峰逐页建好藏起来。
+    // 数十行、学习页统计），启动后错峰逐页建好藏起来。推迟到
+    // 6/9/12 秒：此前 2/3/4 秒正撞用户启动后首滑/首切，
+    // 隐藏页整页构建与可见页抢帧。
     for (final (index, tab) in [
       _MainTab.study,
       _MainTab.campus,
       _MainTab.settings,
     ].indexed) {
       _prewarmTimers.add(
-        Timer(Duration(seconds: 2 + index), () {
+        Timer(Duration(seconds: 6 + index * 3), () {
           if (mounted && _visited.add(tab)) setState(() {});
         }),
       );

@@ -958,7 +958,7 @@ class _WeekChangeBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           side: const BorderSide(color: Color(0xFFF08C00), width: 1.3),
         ),
-        clipBehavior: Clip.antiAlias,
+        clipBehavior: Clip.hardEdge,
         child: InkWell(
           onTap: () => showModalBottomSheet<void>(
             sheetAnimationStyle: AnimationStyle.noAnimation,

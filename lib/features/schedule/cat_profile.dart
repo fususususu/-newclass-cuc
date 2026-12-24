@@ -90,11 +90,22 @@ class CatProfile {
   );
 }
 
+// 解析缓存：猫在今日页头部，每次 build（切页/分钟 tick/天气
+// 变化）都 jsonDecode 档案+校历 feed+天气缓存，主线程白付
+// 三次 JSON 解析。原文未变直接复用上次结果。
+(String, String?, CatProfile)? _readCache;
+
 CatProfile _read(SharedPreferences prefs, String key) {
   final raw = prefs.getString(key);
-  return raw == null
+  final cached = _readCache;
+  if (cached != null && cached.$1 == key && cached.$2 == raw) {
+    return cached.$3;
+  }
+  final profile = raw == null
       ? const CatProfile._()
       : CatProfile.fromJson(jsonDecode(raw));
+  _readCache = (key, raw, profile);
+  return profile;
 }
 
 final _changes = ValueNotifier(0);
@@ -149,17 +160,25 @@ Future<void> rewardTask(SettingsStore settings, TaskItem original) async {
   }
 }
 
+(String, CampusForecast)? _forecastCache;
+
 CatWeather? _weather(SharedPreferences prefs, DateTime now) {
   try {
     var forecast = WeatherService.shared.forecastAt(now);
     if (forecast == null || !forecast.freshAt(now)) {
       final raw = prefs.getString(WeatherService.cacheKey);
       if (raw == null) return null;
-      final cache = jsonDecode(raw);
-      forecast = CampusForecast.parse(
-        cache['data'],
-        DateTime.parse(cache['fetchedAt']),
-      );
+      final cached = _forecastCache;
+      if (cached != null && cached.$1 == raw) {
+        forecast = cached.$2;
+      } else {
+        final cache = jsonDecode(raw);
+        forecast = CampusForecast.parse(
+          cache['data'],
+          DateTime.parse(cache['fetchedAt']),
+        );
+        _forecastCache = (raw, forecast);
+      }
       if (!forecast.freshAt(now)) return null;
     }
     return switch (forecast.sky) {
@@ -180,21 +199,27 @@ CatWeather? _weather(SharedPreferences prefs, DateTime now) {
 }
 
 final _schoolYear = CalendarYear.read(builtInYear);
-Iterable<CalendarEvent> _events(SharedPreferences prefs) {
+(String?, List<CalendarEvent>)? _eventsCache;
+
+List<CalendarEvent> _events(SharedPreferences prefs) {
+  final feed = prefs.getString(CalendarStore.cacheKey);
+  final cached = _eventsCache;
+  if (cached != null && cached.$1 == feed) return cached.$2;
   Iterable<CalendarYear> years = [_schoolYear];
   try {
-    final feed = prefs.getString(CalendarStore.cacheKey);
     if (feed != null) {
-      final cached = CalendarFeed.decode(feed).years;
+      final decoded = CalendarFeed.decode(feed).years;
       years = [
-        ...cached,
-        if (!cached.any((year) => year.year == _schoolYear.year)) _schoolYear,
+        ...decoded,
+        if (!decoded.any((year) => year.year == _schoolYear.year)) _schoolYear,
       ];
     }
   } catch (_) {
     // Keep using the bundled school dates.
   }
-  return years.expand((year) => year.events);
+  final events = years.expand((year) => year.events).toList();
+  _eventsCache = (feed, events);
+  return events;
 }
 
 CatFestival? _festival(Iterable<CalendarEvent> events, DateTime now) {
