@@ -125,6 +125,7 @@ class _StudyScreenState extends State<StudyScreen> {
     final tasks = TaskStore.of(settings);
     final colors = Theme.of(context).colorScheme;
     final now = widget.now();
+    _lastMinute = DateTime(now.year, now.month, now.day, now.hour, now.minute);
     final stats = settings.schedule == null
         ? null
         : courseStatistics(settings, now);

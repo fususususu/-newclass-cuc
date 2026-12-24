@@ -34,6 +34,12 @@ void main() {
     Finder tab(String name) => find.byKey(ValueKey('main-$name'));
     final elementsBefore = tester.allElements.length;
 
+    // Waiting on Today must not trigger background builds of unvisited tabs.
+    await tester.pump(const Duration(seconds: 13));
+    await tester.pumpAndSettle();
+    expect(find.text('教务账号', skipOffstage: false), findsNothing);
+    expect(find.text('课程统计', skipOffstage: false), findsNothing);
+
     // 切页无转场动画组件：点按一帧后指示器即到位。
     for (final name in ['week', 'study', 'campus', 'settings', 'today']) {
       await tester.tap(tab(name));
@@ -46,7 +52,7 @@ void main() {
       );
     }
 
-    // 隐藏页 Offstage：不参与 layout/paint，语义树也排除。
+    // 隐藏页 Offstage 不参与绘制和语义树。
     final offstages = tester
         .widgetList<Offstage>(find.byType(Offstage, skipOffstage: false))
         .where((o) => o.offstage)
@@ -62,7 +68,7 @@ void main() {
       closeTo(tester.getCenter(tab('settings')).dx, 0.5),
     );
 
-    // 量化：全部页预热后元素总数（供回归对比，非硬阈值）。
+    // 量化：访问全部页后的元素总数（供回归对比，非硬阈值）。
     // ignore: avoid_print
     print(
       'tab-switch elements before=$elementsBefore '

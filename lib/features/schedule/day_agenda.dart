@@ -247,11 +247,17 @@ class _DayAgenda extends StatelessWidget {
                 label: const Text('选择主页内容'),
               )
             : null;
-        // 窄屏按模块懒构建：此前整页 SingleChildScrollView 把全部
-        // 模块（天气/简报/任务/校历/课表）一次 build+layout+paint
-        // 成数千像素高的一整层，滚动每帧合成整层、切页首帧也要
-        // 全量布局。ListView.builder 只建视口+250px 预取内的模块，
-        // 屏外模块零成本。宽屏双列保持原样。
+        // Keep a stable delegate when only the viewport height changes.
+        // There are at most six modules; retain them after first scroll.
+        final list = ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+          scrollCacheExtent: const ScrollCacheExtent.pixels(250),
+          itemCount: modules.length + (choose == null ? 0 : 1),
+          itemBuilder: (context, index) => index < modules.length
+              ? _HomeModuleSlot(child: moduleCard(modules[index]))
+              : choose!,
+        );
         return LayoutBuilder(
           builder: (context, bounds) {
             final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -270,14 +276,7 @@ class _DayAgenda extends StatelessWidget {
                 ),
               );
             }
-            return ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
-              scrollCacheExtent: const ScrollCacheExtent.pixels(250),
-              itemCount: modules.length + (choose == null ? 0 : 1),
-              itemBuilder: (context, index) =>
-                  index < modules.length ? moduleCard(modules[index]) : choose!,
-            );
+            return list;
           },
         );
       },
@@ -294,8 +293,15 @@ class _DayAgenda extends StatelessWidget {
         onLongPress: () => _holdCourse(context, lesson.course, agenda.week!),
       );
     }
-    return Text(
-      agenda.beforeTerm
+    final tomorrow = agenda.tomorrow;
+    // Only advertise a start time if every lesson has a known time.
+    final first = tomorrow.isNotEmpty && tomorrow.every((l) => l.time != null)
+        ? tomorrow.reduce((a, b) => a.time!.start <= b.time!.start ? a : b)
+        : null;
+    final next = agenda.nextClassDate;
+    return CampusDaySummary(
+      now: now,
+      title: agenda.beforeTerm
           ? '本学期尚未开始'
           : agenda.week == null
           ? '本学期已结束'
@@ -304,7 +310,16 @@ class _DayAgenda extends StatelessWidget {
           : agenda.today.isEmpty
           ? '今天没有课程'
           : '部分课程时间待确认',
-      style: Theme.of(context).textTheme.titleMedium,
+      detail: first != null
+          ? '明日首课  ${first.course.timeRange.split('-').first.trim()}'
+          : tomorrow.isNotEmpty
+          ? '明天共 ${tomorrow.length} 节课'
+          : next != null
+          ? '下次上课  ${DateFormat('M月d日').format(next)}'
+          : null,
+      onTap: first == null
+          ? null
+          : () => onOpen(first.course, agenda.tomorrowWeek!),
     );
   }
 
@@ -416,6 +431,26 @@ class _DayAgenda extends StatelessWidget {
         if (finished) timeline(preview: false),
       ],
     );
+  }
+}
+
+class _HomeModuleSlot extends StatefulWidget {
+  const _HomeModuleSlot({required this.child});
+  final Widget child;
+
+  @override
+  State<_HomeModuleSlot> createState() => _HomeModuleSlotState();
+}
+
+class _HomeModuleSlotState extends State<_HomeModuleSlot>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 

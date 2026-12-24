@@ -129,6 +129,7 @@ class _PendingScheduleService extends ScheduleService {
 Future<SettingsStore> _pumpApp(
   WidgetTester tester, {
   bool configured = false,
+  DateTime Function() now = DateTime.now,
   ScheduleService Function(SettingsStore, WidgetPublisher)?
   createScheduleService,
 }) async {
@@ -148,6 +149,7 @@ Future<SettingsStore> _pumpApp(
           ScheduleService(store: store, widgets: widgets),
       widgets: widgets,
       enablePlatformServices: false,
+      now: now,
     ),
   );
   await tester.pumpAndSettle();
@@ -320,7 +322,7 @@ void main() {
     await _tap(tester, _mainTab('campus'));
     final entry = find.text('校园地图');
 
-    final asset = MemoryImage(campusMapImageBytes);
+    final asset = ResizeImage(MemoryImage(campusMapImageBytes), width: 1080);
     await tester.runAsync(() => precacheImage(asset, tester.element(entry)));
     await _tap(tester, entry);
     final viewer = find.byType(InteractiveViewer);
@@ -620,10 +622,13 @@ void main() {
   testWidgets('today and week share an in-flight sync across study', (
     tester,
   ) async {
+    // Fix the clock inside week 1 instead of relying on the test runner's date.
+    final now = DateTime(2026, 9, 2, 8, 30);
     late _PendingScheduleService schedule;
     await _pumpApp(
       tester,
       configured: true,
+      now: () => now,
       createScheduleService: (store, widgets) =>
           schedule = _PendingScheduleService(store: store, widgets: widgets),
     );
@@ -653,11 +658,10 @@ void main() {
     expect(schedule.beginCount, 1);
     expect(schedule.syncCount, 1);
 
-    final now = DateTime.now();
     const courseName = '同步测试课程';
     schedule.response.complete(
       ScheduleData(
-        semester: 'test',
+        semester: '2026-2027-1',
         timeModeId: 'test',
         weekdays: ScheduleData.weekdayNames,
         slots: const [],

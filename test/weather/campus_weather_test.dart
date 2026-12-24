@@ -291,8 +291,8 @@ void main() {
         'hourly',
       ]),
     );
-    expect(uri.queryParameters['latitude'], '32.466');
-    expect(uri.queryParameters['longitude'], '119.935');
+    expect(uri.queryParameters['latitude'], '26.078');
+    expect(uri.queryParameters['longitude'], '119.199');
     expect(uri.queryParameters['timezone'], 'Asia/Shanghai');
     expect(uri.queryParameters['forecast_days'], '2');
     final second = WeatherService(createClient: service.createClient);

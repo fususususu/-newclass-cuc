@@ -97,10 +97,11 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   DateTime? _lastStart;
   ScheduleData? _lastSchedule;
 
-  // IndexedStack 会同时构建所有子页；未访问过的今日/周视图先不构建，
-  // 冷启动只付当前页的布局成本，切换过一次后保持常驻。
-  bool _visitedToday = false;
-  bool _visitedWeek = false;
+  // Each view keeps its own header, viewport constraints and scroll position.
+  // Sharing a header forced the hidden list/grid to relayout on every switch.
+  Widget? _todayFrame;
+  Widget? _weekFrame;
+  late final ValueNotifier<bool> _todayVisible;
 
   // 每分钟时钟 tick 只需刷新今日页；缓存周视图 widget 与派生数据，
   // 输入未变时整棵隐藏子树跳过 rebuild。
@@ -110,8 +111,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   TodayAgenda? _agendaCache;
   Object? _weekGridKey;
   Widget? _weekGridCache;
-  Object? _headerKey;
-  Widget? _headerCache;
+  final _headers = <bool, (Object, Widget)>{};
   Object? _agendaWidgetKey;
   Widget? _agendaWidgetCache;
   Object? _changeBarKey;
@@ -123,6 +123,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     _store = context.read<SettingsStore>();
     _scheduleService = context.read<ScheduleService>();
     _previous = widget.now();
+    _todayVisible = ValueNotifier(_visible && _showToday);
     _week = _store.currentWeek(_previous);
     _lastStart = _store.semesterStart;
     _lastSchedule = _store.schedule;
@@ -133,11 +134,17 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   }
 
   void _onVisibilityChanged() {
-    if (_visible) _refreshClock();
+    _todayVisible.value = _visible && _showToday;
+    if (_visible) {
+      _refreshClock();
+    } else {
+      _clock?.cancel();
+    }
   }
 
   void _scheduleTick(DateTime now) {
     _clock?.cancel();
+    if (!_visible) return;
     final elapsed = Duration(
       seconds: now.second,
       milliseconds: now.millisecond,
@@ -161,13 +168,15 @@ class _ScheduleScreenState extends State<ScheduleScreen>
       oldWidget.visibility?.removeListener(_onVisibilityChanged);
       widget.visibility?.addListener(_onVisibilityChanged);
     }
-    // 切回可见时补刷一次时钟，不等下一个整分钟。
-    if (_visible && !oldWidget.active && widget.visibility == null) {
-      _refreshClock();
+    if (oldWidget.visibility != widget.visibility ||
+        oldWidget.active != widget.active ||
+        oldWidget.showToday != widget.showToday) {
+      _onVisibilityChanged();
     }
   }
 
   void _refreshClock() {
+    if (!_visible) return;
     final now = widget.now();
     _scheduleTick(now);
     // 同一分钟内切回不重建；隐藏页不整页重建。
@@ -225,6 +234,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     widget.visibility?.removeListener(_onVisibilityChanged);
     _clock?.cancel();
     _syncTicker?.cancel();
+    _todayVisible.dispose();
     _syncProgress.dispose();
     super.dispose();
   }
@@ -624,7 +634,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     DateTime first,
   ) {
     final key = (
-      _showToday,
+      Theme.of(context),
       agenda,
       _week,
       _selectedDate,
@@ -634,8 +644,8 @@ class _ScheduleScreenState extends State<ScheduleScreen>
       _store.maxWeek,
       DateUtils.dateOnly(now),
     );
-    if (_headerKey == key && _headerCache != null) return _headerCache!;
-    _headerKey = key;
+    final cached = _headers[_showToday];
+    if (cached != null && cached.$1 == key) return cached.$2;
     final colors = Theme.of(context).colorScheme;
     final hasData = _store.schedule != null;
     final date = DateFormat('M月d日');
@@ -655,11 +665,11 @@ class _ScheduleScreenState extends State<ScheduleScreen>
       week: _showToday ? _store.currentWeek(now) : _week,
       day: _showToday ? now.weekday : day,
     );
-    return _headerCache = _showToday
+    final header = _showToday
         ? _TodayHeader(
             now: now,
             agenda: agenda,
-            visibility: widget.visibility,
+            visibility: _todayVisible,
             sync: sync,
             tools: Row(
               mainAxisSize: MainAxisSize.min,
@@ -766,6 +776,8 @@ class _ScheduleScreenState extends State<ScheduleScreen>
               ],
             ),
           );
+    _headers[_showToday] = (key, header);
+    return header;
   }
 
   Widget _cachedAgendaWidget(
@@ -781,7 +793,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     return _agendaWidgetCache = _DayAgenda(
       key: ValueKey(DateUtils.dateOnly(now)),
       agenda: agenda,
-      visibility: widget.visibility,
+      visibility: _todayVisible,
       now: now,
       empty: agenda == null ? _emptySchedule(context) : null,
       onOpen: _showCourse,
@@ -808,117 +820,108 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     final now = widget.now();
     final schedule = _store.schedule;
     final agenda = _agenda(now);
-    if (_showToday) {
-      _visitedToday = true;
-    } else {
-      _visitedWeek = true;
-    }
     final colors = Theme.of(context).colorScheme;
     final first = _weekStart(now);
-    return SafeArea(
-      bottom: false,
-      child: _ScheduleFrame(
-        header: _cachedHeader(context, now, agenda, first),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // 同步进度常驻可见（旧版有课表时阶段文案不显示，只剩转圈，
-            // 用户无从判断是慢还是卡死）：阶段 + 已用秒数 + 取消。
-            if (_syncing)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
-                child: Row(
-                  children: [
+    final frame = _ScheduleFrame(
+      header: _cachedHeader(context, now, agenda, first),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 同步进度常驻可见（旧版有课表时阶段文案不显示，只剩转圈，
+          // 用户无从判断是慢还是卡死）：阶段 + 已用秒数 + 取消。
+          if (_syncing)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+              child: Row(
+                children: [
+                  if (MediaQuery.disableAnimationsOf(context))
+                    const Icon(Icons.sync_rounded, size: 14)
+                  else
                     const SizedBox.square(
                       dimension: 14,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ValueListenableBuilder(
-                        valueListenable: _syncProgress,
-                        builder: (_, progress, _) => Text(
-                          '${progress.stage} 已用 ${progress.seconds} 秒',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
-                        ),
-                      ),
-                    ),
-                    TextButton(onPressed: _cancelSync, child: const Text('取消')),
-                  ],
-                ),
-              ),
-            if (schedule != null &&
-                syncStatusLabel(schedule.fetchedAt, now) != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.cloud_done_outlined,
-                      size: 14,
-                      color: colors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        syncStatusLabel(schedule.fetchedAt, now)!,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ValueListenableBuilder(
+                      valueListenable: _syncProgress,
+                      builder: (_, progress, _) => Text(
+                        '${progress.stage} 已用 ${progress.seconds} 秒',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall
                             ?.copyWith(color: colors.onSurfaceVariant),
                       ),
                     ),
-                  ],
-                ),
-              ),
-            if (!_showToday && agenda != null) _cachedChangeBar(),
-            Expanded(
-              child: _refreshable(
-                // Offstage 隐藏视图跳过 layout/paint；IndexedStack
-                // 每次切今日/周都对两棵子树重新 layout。
-                Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Offstage(
-                      offstage: !_showToday,
-                      child: TickerMode(
-                        enabled: _showToday,
-                        child: ExcludeSemantics(
-                          excluding: !_showToday,
-                          child: _visitedToday
-                              ? _cachedAgendaWidget(context, now, agenda)
-                              : const SizedBox.expand(),
-                        ),
-                      ),
-                    ),
-                    Offstage(
-                      offstage: _showToday,
-                      child: TickerMode(
-                        enabled: !_showToday,
-                        child: ExcludeSemantics(
-                          excluding: _showToday,
-                          child: !_visitedWeek
-                              ? const SizedBox.expand()
-                              : agenda == null
-                              ? SingleChildScrollView(
-                                  physics:
-                                      const AlwaysScrollableScrollPhysics(),
-                                  padding: const EdgeInsets.all(20),
-                                  child: _emptySchedule(context),
-                                )
-                              : _cachedWeekGrid(first, now),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  TextButton(onPressed: _cancelSync, child: const Text('取消')),
+                ],
               ),
             ),
-          ],
+          if (schedule != null &&
+              syncStatusLabel(schedule.fetchedAt, now) != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.cloud_done_outlined,
+                    size: 14,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      syncStatusLabel(schedule.fetchedAt, now)!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (!_showToday && agenda != null) _cachedChangeBar(),
+          Expanded(
+            child: _refreshable(
+              _showToday
+                  ? _cachedAgendaWidget(context, now, agenda)
+                  : agenda == null
+                  ? SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(20),
+                      child: _emptySchedule(context),
+                    )
+                  : _cachedWeekGrid(first, now),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (_showToday) {
+      _todayFrame = frame;
+    } else {
+      _weekFrame = frame;
+    }
+    Widget page(bool visible, Widget? child) => Offstage(
+      offstage: !visible,
+      child: TickerMode(
+        enabled: visible,
+        child: ExcludeFocus(
+          excluding: !visible,
+          child: child ?? const SizedBox.shrink(),
         ),
+      ),
+    );
+    return SafeArea(
+      bottom: false,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          page(_showToday, _todayFrame),
+          page(!_showToday, _weekFrame),
+        ],
       ),
     );
   }

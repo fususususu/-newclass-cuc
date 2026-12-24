@@ -24,10 +24,12 @@ Future<T> guardSync<T>(
   DateTime Function() clock = DateTime.now,
 }) {
   final completer = Completer<T>();
+  Timer? timeout;
   var settled = false;
   void settle(void Function() complete) {
     if (settled) return;
     settled = true;
+    timeout?.cancel();
     complete();
   }
 
@@ -48,7 +50,7 @@ Future<T> guardSync<T>(
       ),
     );
   } else {
-    Timer(
+    timeout = Timer(
       remaining,
       () => settle(
         () => completer.completeError(

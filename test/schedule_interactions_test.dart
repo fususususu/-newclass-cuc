@@ -227,9 +227,20 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     await tester.binding.setSurfaceSize(const Size(320, 568));
     await tester.pumpAndSettle();
+    // With a large font, the next module may be outside the lazy viewport.
+    final scrollable = find
+        .descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final position = tester.state<ScrollableState>(scrollable).position;
+    final timerOffset = tester.getTopLeft(timer).dy + position.pixels;
+    await tester.scrollUntilVisible(agenda, 80, scrollable: scrollable);
+    await tester.pumpAndSettle();
     expect(
-      tester.getTopLeft(agenda).dy,
-      greaterThan(tester.getTopLeft(timer).dy),
+      tester.getTopLeft(agenda).dy + position.pixels,
+      greaterThan(timerOffset),
     );
     expect(tester.takeException(), isNull);
     await tester.binding.setSurfaceSize(const Size(740, 280));

@@ -22,8 +22,6 @@ class LessonCountdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final night = dark || now.hour < 6 || now.hour >= 18;
     final course = lesson.course;
     final active = lesson.status == LessonStatus.active;
     final minutes = lesson.minutesLeft!;
@@ -46,88 +44,72 @@ class LessonCountdown extends StatelessWidget {
         final longRoom =
             course.room.length * scaler.scale(15) + 42 > width * .60;
         final largeText = scaler.scale(16) > 19;
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(22),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: RepaintBoundary(
-                  child: _CampusLake(
-                    night: night,
-                    width: width,
-                    moreSky:
-                        longRoom ||
-                        largeText ||
-                        course.name.length * scaler.scale(24) > width * .74,
-                  ),
-                ),
-              ),
-              Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  onTap: onTap,
-                  onLongPress: onLongPress,
-                  enableFeedback: false,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(inset, 15, inset, 17),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _header(active, remaining),
-                        const SizedBox(height: 10),
-                        RichText(
-                          textScaler: scaler,
-                          text: TextSpan(
-                            text: course.name,
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              color: Colors.white,
-                              fontSize: compact ? 21 : 24,
-                              height: 1.25,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        _detail(Icons.schedule_rounded, time),
-                        const SizedBox(height: 5),
-                        _detail(
-                          course.room.isEmpty
-                              ? Icons.class_outlined
-                              : Icons.location_on_outlined,
-                          course.room.isEmpty
-                              ? course.periodLabel
-                              : course.room,
-                          room: true,
-                        ),
-                        // Reserve the same strip of lake before and during class.
-                        SizedBox(
-                          height: longRoom
-                              ? 78
-                              : largeText
-                              ? 62
-                              : 46,
-                        ),
-                        SizedBox(
-                          height: 6,
-                          width: math.min(220.0, width * .44),
-                          child: lesson.progress == null
-                              ? null
-                              : LinearProgressIndicator(
-                                  value: lesson.progress,
-                                  minHeight: 6,
-                                  borderRadius: BorderRadius.circular(6),
-                                  color: Colors.white,
-                                  backgroundColor: const Color(0x66FFFFFF),
-                                  semanticsLabel: '课程进度',
-                                ),
-                        ),
-                      ],
+        return _LakePanel(
+          now: now,
+          width: width,
+          moreSky:
+              longRoom ||
+              largeText ||
+              course.name.length * scaler.scale(24) > width * .74,
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            enableFeedback: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(inset, 15, inset, 17),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _header(active, remaining),
+                  const SizedBox(height: 10),
+                  RichText(
+                    textScaler: scaler,
+                    text: TextSpan(
+                      text: course.name,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: Colors.white,
+                        fontSize: compact ? 21 : 24,
+                        height: 1.25,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 10),
+                  _detail(Icons.schedule_rounded, time),
+                  const SizedBox(height: 5),
+                  _detail(
+                    course.room.isEmpty
+                        ? Icons.class_outlined
+                        : Icons.location_on_outlined,
+                    course.room.isEmpty ? course.periodLabel : course.room,
+                    room: true,
+                  ),
+                  // Reserve the same strip of lake before and during class.
+                  SizedBox(
+                    height: longRoom
+                        ? 78
+                        : largeText
+                        ? 62
+                        : 46,
+                  ),
+                  SizedBox(
+                    height: 6,
+                    width: math.min(220.0, width * .44),
+                    child: lesson.progress == null
+                        ? null
+                        : LinearProgressIndicator(
+                            value: lesson.progress,
+                            minHeight: 6,
+                            borderRadius: BorderRadius.circular(6),
+                            color: Colors.white,
+                            backgroundColor: const Color(0x66FFFFFF),
+                            semanticsLabel: '课程进度',
+                          ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },
@@ -202,14 +184,143 @@ class LessonCountdown extends StatelessWidget {
   );
 }
 
+/// Remains visible without inventing a countdown when there is no focus lesson.
+class CampusDaySummary extends StatelessWidget {
+  const CampusDaySummary({
+    super.key,
+    required this.now,
+    required this.title,
+    this.detail,
+    this.onTap,
+  });
+
+  final DateTime now;
+  final String title;
+  final String? detail;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final scale = MediaQuery.textScalerOf(context);
+      final narrow = bounds.maxWidth < 310;
+      final fontSize = narrow ? 18.0 : 21.0;
+      final large =
+          scale.scale(fontSize) * title.length + 36 > bounds.maxWidth * .8;
+      final content = Padding(
+        padding: EdgeInsets.fromLTRB(18, 18, 18, detail == null ? 100 : 76),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: fontSize,
+                height: 1.3,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            if (detail case final label?) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.event_outlined,
+                    size: 17,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        height: 1.4,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 14,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  if (onTap != null)
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 17,
+                      color: Colors.white,
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      );
+      return _LakePanel(
+        now: now,
+        width: bounds.maxWidth,
+        moreSky: large,
+        summary: true,
+        child: onTap == null
+            ? content
+            : InkWell(onTap: onTap, enableFeedback: false, child: content),
+      );
+    },
+  );
+}
+
+class _LakePanel extends StatelessWidget {
+  const _LakePanel({
+    required this.now,
+    required this.width,
+    required this.moreSky,
+    required this.child,
+    this.summary = false,
+  });
+
+  final DateTime now;
+  final double width;
+  final bool moreSky;
+  final bool summary;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final night =
+        Theme.of(context).brightness == Brightness.dark ||
+        now.hour < 6 ||
+        now.hour >= 18;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: _CampusLake(
+                night: night,
+                width: width,
+                moreSky: moreSky,
+                summary: summary,
+              ),
+            ),
+          ),
+          Material(type: MaterialType.transparency, child: child),
+        ],
+      ),
+    );
+  }
+}
+
 class _CampusLake extends StatelessWidget {
   const _CampusLake({
     required this.night,
+    required this.summary,
     required this.width,
     required this.moreSky,
   });
 
   final bool night;
+  final bool summary;
   final double width;
   final bool moreSky;
 
@@ -225,12 +336,12 @@ class _CampusLake extends StatelessWidget {
     final ink = Color.lerp(top, const Color(0xFF021438), .62)!;
     // Anchor the shore to the bottom. Extra height from wrapping text becomes
     // sky, so the campus never stretches vertically with accessibility fonts.
-    final artWidth = math.min(width, 390.0);
+    final artWidth = math.min(width, summary ? 340.0 : 390.0);
     final clear = top.withValues(alpha: 0);
     return Container(
       color: top,
       alignment: Alignment.bottomRight,
-      padding: const EdgeInsets.only(top: 30),
+      padding: EdgeInsets.only(top: summary ? 0 : 30),
       foregroundDecoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [

@@ -12,7 +12,9 @@ class _MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<_MainShell> {
+  // Build tabs on first use. Timed offstage builds compete with scrolling.
   final Set<_MainTab> _visited = {_MainTab.today};
+  final _navButtons = <(_MainTab, bool), Widget>{};
   late _MainTab _currentTab;
   // 可见性用稳定监听器下发：切 tab 不再靠翻转 active 参数重建
   // 离开页与进入页整页，页面内部只有时钟/天气等小部件响应。
@@ -20,7 +22,7 @@ class _MainShellState extends State<_MainShell> {
   final _studyVisible = ValueNotifier(false);
   final _campusVisible = ValueNotifier(false);
   final _settingsVisible = ValueNotifier(false);
-  final _prewarmTimers = <Timer>[];
+  late final _settingsPage = _SettingsPage(visibility: _settingsVisible);
   // 页面 widget 实例缓存：切 tab 时 destination 变化会重跑整个
   // shell build，此前 IndexedStack 里每个已访问页都拿到新 widget
   // 并整页 rebuild（含隐藏页）。参数未变时返回同一实例，元素
@@ -66,29 +68,11 @@ class _MainShellState extends State<_MainShell> {
     _currentTab = widget.destination.value.main;
     _rememberDestination();
     widget.destination.addListener(_rememberDestination);
-    // 延迟预热其余页：首次切 tab 不再现场构建整页（设置页
-    // 数十行、学习页统计），启动后错峰逐页建好藏起来。推迟到
-    // 6/9/12 秒：此前 2/3/4 秒正撞用户启动后首滑/首切，
-    // 隐藏页整页构建与可见页抢帧。
-    for (final (index, tab) in [
-      _MainTab.study,
-      _MainTab.campus,
-      _MainTab.settings,
-    ].indexed) {
-      _prewarmTimers.add(
-        Timer(Duration(seconds: 6 + index * 3), () {
-          if (mounted && _visited.add(tab)) setState(() {});
-        }),
-      );
-    }
   }
 
   @override
   void dispose() {
     widget.destination.removeListener(_rememberDestination);
-    for (final timer in _prewarmTimers) {
-      timer.cancel();
-    }
     _scheduleVisible.dispose();
     _studyVisible.dispose();
     _campusVisible.dispose();
@@ -168,9 +152,7 @@ class _MainShellState extends State<_MainShell> {
                   ),
                 Expanded(
                   key: const ValueKey('pages'),
-                  // 无转场动画：点按即切换。IndexedStack 每次切页
-                  // 对全部子页重新 layout，Offstage 隐藏页跳过
-                  // layout/paint，TickerMode 停掉隐藏页动画。
+                  // Offstage suppresses paint; TickerMode pauses hidden animations.
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -193,7 +175,7 @@ class _MainShellState extends State<_MainShell> {
                       _page(
                         tab == _MainTab.settings,
                         _visited.contains(_MainTab.settings)
-                            ? _SettingsPage(visibility: _settingsVisible)
+                            ? _settingsPage
                             : const SizedBox.shrink(),
                       ),
                     ],
@@ -201,7 +183,9 @@ class _MainShellState extends State<_MainShell> {
                 ),
               ],
             ),
-            bottomNavigationBar: wide ? null : _bottomBar(context, tab),
+            bottomNavigationBar: wide
+                ? null
+                : RepaintBoundary(child: _bottomBar(context, tab)),
           ),
         );
       },
@@ -359,7 +343,16 @@ class _MainShellState extends State<_MainShell> {
                       children: [
                         for (final item in _items.keys)
                           Expanded(
-                            child: _navigationButton(theme, item, item == tab),
+                            child: _navButtons.putIfAbsent(
+                              (item, item == tab),
+                              () => Builder(
+                                builder: (context) => _navigationButton(
+                                  Theme.of(context),
+                                  item,
+                                  item == tab,
+                                ),
+                              ),
+                            ),
                           ),
                       ],
                     ),

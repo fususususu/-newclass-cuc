@@ -80,6 +80,43 @@ void main() {
     );
   }
 
+  testWidgets('最后一节下课后显示湖景和明日首课，跨周详情正确、傍晚换夜景', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 745));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    now = DateTime(2026, 12, 13, 17, 12);
+    await pumpSchedule(tester, [
+      sunday.copyWith(name: '中国近现代史纲要', timeRange: '14:00-15:40'),
+      monday.copyWith(name: '高等数学', timeRange: '08:20-10:00'),
+      monday.copyWith(name: '大学英语', sections: [7, 8], timeRange: '15:50-17:30'),
+    ]);
+    await tester.pumpAndSettle();
+    final summary = find.byType(CampusDaySummary);
+    String scene() => tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: summary, matching: find.byType(DecoratedBox)),
+        )
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>()
+        .map((d) => d.image?.image)
+        .whereType<AssetImage>()
+        .single
+        .assetName;
+    expect(find.text('今日课程已全部结束'), findsOneWidget);
+    expect(scene(), 'assets/xiehe_day.webp');
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    await tester.tap(find.text('明日首课  08:20'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CourseActions>(find.byType(CourseActions)).week, 2);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    now = DateTime(2026, 12, 13, 18);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(scene(), 'assets/xiehe_night.webp');
+    expect(find.text('明日课表'), findsOneWidget);
+    expect(find.text('今日回顾'), findsOneWidget);
+  });
+
   testWidgets('主卡跟随配色，浅端倒计时和深端正文对白字有足够对比度', (tester) async {
     await tester.binding.setSurfaceSize(const Size(414, 896));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -178,6 +215,7 @@ void main() {
       now = DateTime(2026, 12, 13, 9, 40);
       await tester.pump(const Duration(minutes: 1));
       expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.byType(CampusDaySummary), findsOneWidget);
       expect(find.text('今日回顾'), findsOneWidget);
       expect(find.text('明日课表'), findsOneWidget);
       expect(find.text('明天有早八'), findsOneWidget);
@@ -221,11 +259,13 @@ void main() {
     (tester) async {
       now = DateTime(2026, 12, 11);
       await pumpSchedule(tester, [monday]);
+      expect(find.byType(CampusDaySummary), findsOneWidget);
       expect(find.text('今天没有课程'), findsOneWidget);
       expect(find.text('明天没有课程'), findsOneWidget);
       expect(find.text('下次有课 · 12月14日 周一'), findsOneWidget);
       now = DateTime(2026, 12, 21);
       await tester.pump(const Duration(minutes: 1));
+      expect(find.byType(CampusDaySummary), findsOneWidget);
       expect(find.text('本学期已结束'), findsOneWidget);
       expect(find.text('数学'), findsNothing);
       expect(find.text('明日课表'), findsNothing);
@@ -241,6 +281,7 @@ void main() {
         sunday.copyWith(timeRange: ''),
         monday.copyWith(timeRange: ''),
       ]);
+      expect(find.byType(CampusDaySummary), findsOneWidget);
       expect(find.text('早八时间待确认'), findsOneWidget);
       expect(find.text('今日回顾'), findsNothing);
       expect(find.text('今日课程已全部结束'), findsNothing);
