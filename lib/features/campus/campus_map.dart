@@ -297,7 +297,7 @@ class _MapViewState extends State<_MapView> {
         transformationController: _transform,
         minScale: 1,
         maxScale: 6,
-        child: Image.memory(campusMapImageBytes, fit: BoxFit.contain),
+        child: Image.memory(campusMapImageBytes, fit: BoxFit.contain, cacheWidth: 1080),
       ),
       if (_anchor case final point?)
         ValueListenableBuilder(

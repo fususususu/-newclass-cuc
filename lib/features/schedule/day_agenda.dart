@@ -501,14 +501,8 @@ class _LessonCountdown extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: dark ? const Color(0x42000000) : const Color(0x2E234880),
-            blurRadius: 8,
-            offset: const Offset(0, 7),
-          ),
-        ],
-        gradient: LinearGradient(colors: gradient, stops: const [.55, 1]),
+        // 纯色无阴影：大面积渐变+模糊阴影滚动时每帧栅格化。
+        color: gradient.first,
       ),
       child: ClipRRect(
         borderRadius: radius,

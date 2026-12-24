@@ -321,10 +321,12 @@ class _MainShellState extends State<_MainShell> {
         padding: const EdgeInsets.only(top: 6, bottom: 4),
         child: Material(
           color: colors.surfaceContainerLowest,
-          elevation: 2,
+          elevation: 0,
           surfaceTintColor: Colors.transparent,
-          shadowColor: colors.shadow.withValues(alpha: .23),
-          borderRadius: BorderRadius.circular(35),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(35),
+            side: BorderSide(color: colors.outlineVariant),
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
             child: LayoutBuilder(
