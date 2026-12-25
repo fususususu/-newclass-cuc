@@ -98,6 +98,8 @@ void main() {
         .map((box) => box.decoration)
         .whereType<BoxDecoration>()
         .map((d) => d.image?.image)
+        .whereType<ResizeImage>()
+        .map((r) => r.imageProvider)
         .whereType<AssetImage>()
         .single
         .assetName;

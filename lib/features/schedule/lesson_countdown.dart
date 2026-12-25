@@ -291,6 +291,8 @@ class _LakePanel extends StatelessWidget {
         now.hour < 6 ||
         now.hour >= 18;
     return ClipRRect(
+      // 硬边裁剪免 AA 遮罩层，滚动时不逐帧走离屏合成。
+      clipBehavior: Clip.hardEdge,
       borderRadius: BorderRadius.circular(22),
       child: Stack(
         children: [
@@ -366,8 +368,12 @@ class _CampusLake extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             image: DecorationImage(
-              image: AssetImage(
-                night ? 'assets/xiehe_night.webp' : 'assets/xiehe_day.webp',
+              // 卡片最宽约 390dp，780px 解码足够，省老机型内存与栅格。
+              image: ResizeImage(
+                AssetImage(
+                  night ? 'assets/xiehe_night.webp' : 'assets/xiehe_day.webp',
+                ),
+                width: 780,
               ),
               fit: BoxFit.fill,
               filterQuality: FilterQuality.low,

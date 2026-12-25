@@ -149,11 +149,6 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <!-- 关 Impeller 回退 Skia：部分机型 GPU 上 Impeller 栅格
-             残影，切 tab/滚动旧帧叠加不消。 -->
-        <meta-data
-            android:name="io.flutter.embedding.android.EnableImpeller"
-            android:value="false" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
