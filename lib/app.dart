@@ -9,7 +9,6 @@ import 'core/background/background_tasks.dart';
 import 'core/usage_tracker.dart';
 import 'core/ui/app_ui.dart' show AppHaptics;
 import 'features/schedule/cat_profile.dart';
-import 'core/schedule/sync_window.dart';
 import 'core/storage/settings_store.dart';
 import 'core/widgets/widget_bridge.dart';
 import 'core/widgets/widget_data.dart';
@@ -66,7 +65,8 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
   StreamSubscription<Uri?>? _widgetClickSubscription;
 
   final _taskShares = TaskShareReceiver();
-  Timer? _morningSync;
+  bool _startingPlatform = false;
+  int? _silentRefreshRevision;
   int? _lastRevision;
   bool _openedFromShortcut = false;
 
@@ -138,6 +138,7 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (widget.enablePlatformServices) {
+      _startingPlatform = _mobile;
       _lastRevision = widget.store.revision;
       widget.store.addListener(_onIdentityChanged);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -187,11 +188,14 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
     try {
       await initBackgroundRefresh();
     } catch (_) {}
+    if (!mounted) return;
     try {
       await widget.store.reloadCaches(publish: true);
     } catch (_) {}
+    _startingPlatform = false;
+    if (!mounted) return;
     if (widget.store.isConfigured) {
-      _refreshScheduleSilently(reload: false);
+      unawaited(_refreshScheduleSilently(reload: false));
       final context = _navigatorKey.currentState?.overlay?.context;
       if (!_openedFromShortcut &&
           !_taskShares.busy &&
@@ -202,24 +206,33 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
     }
   }
 
-  void _refreshScheduleSilently({bool reload = true}) {
+  // 全天可同步。只由启动和回前台触发，启动时已重载并发布过缓存。
+  Future<void> _refreshScheduleSilently({bool reload = true}) async {
+    final store = widget.store;
+    final revision = store.revision;
     if (!widget.enablePlatformServices ||
         !_mobile ||
-        !widget.store.isConfigured) {
+        _startingPlatform ||
+        !store.isConfigured ||
+        _silentRefreshRevision == revision) {
       return;
     }
-    _morningSync?.cancel();
-    _morningSync = Timer(ScheduleWindow.untilMorning(DateTime.now()), () {
-      if (mounted &&
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-        _refreshScheduleSilently();
+    // 缓存锁或教务请求仍在等待时，同一账号的恢复事件复用本轮刷新。
+    _silentRefreshRevision = revision;
+    try {
+      if (reload) await store.reloadCaches();
+      if (!mounted ||
+          widget.store != store ||
+          store.revision != revision ||
+          !store.isConfigured) {
+        return;
       }
-    });
-    unawaited(
-      (reload ? widget.store.reloadCaches() : Future<void>.value())
-          .then((_) => widget.scheduleService.maybeDailySilentSync())
-          .catchError((_) => false),
-    );
+      await widget.scheduleService.maybeDailySilentSync();
+    } catch (_) {
+      // 静默刷新失败时保留当前课表，下一次恢复可重新检查。
+    } finally {
+      if (_silentRefreshRevision == revision) _silentRefreshRevision = null;
+    }
   }
 
   @override
@@ -229,14 +242,14 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
     }
     if (state == AppLifecycleState.resumed) {
       // 系统可能连发 resumed：2 秒内重复事件只处理一次。
-      final now = DateTime.now();
+      final now = widget.now();
       final last = _lastResumeAt;
       if (last != null && now.difference(last) < const Duration(seconds: 2)) {
         return;
       }
       _lastResumeAt = now;
       _refreshPlanner();
-      _refreshScheduleSilently();
+      unawaited(_refreshScheduleSilently());
     }
   }
 
@@ -291,7 +304,6 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _morningSync?.cancel();
     _plannerTimer?.cancel();
     for (final timer in _plannerStagger) {
       timer.cancel();
