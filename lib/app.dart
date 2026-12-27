@@ -24,6 +24,7 @@ import 'features/campus/campus_screen.dart';
 import 'features/schedule/schedule_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/setup/setup_screen.dart';
+import 'features/exams/academic_store.dart';
 import 'features/study/study_screen.dart';
 import 'features/update/update_preferences.dart';
 import 'theme/app_theme.dart';
@@ -57,6 +58,7 @@ enum _MainTab { today, week, study, campus, settings }
 typedef _Destination = ({_MainTab main, CampusTab campus});
 
 class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
+  late final _academic = AcademicStore(widget.store);
   final _destination = ValueNotifier<_Destination>((
     main: _MainTab.today,
     campus: CampusTab.overview,
@@ -115,6 +117,7 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
     _plannerStagger.clear();
     _staggerPlanner(const Duration(seconds: 1), refreshCalendar);
     _staggerPlanner(const Duration(seconds: 2), refreshWeatherIfNeeded);
+    _staggerPlanner(const Duration(seconds: 4), () => _academic.refresh());
   }
 
   /// 错峰任务到点时若手动同步刚开始，推迟重试而不是直接丢弃
@@ -143,6 +146,7 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
       widget.store.addListener(_onIdentityChanged);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        unawaited(_academic.ensureLoaded());
         if (_mobile) {
           widget.usage?.foreground(
             WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
@@ -309,6 +313,7 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
       timer.cancel();
     }
     widget.store.removeListener(_onIdentityChanged);
+    _academic.dispose();
     _taskShares.dispose();
     widget.usage?.foreground(false);
     _widgetClickSubscription?.cancel();
@@ -326,6 +331,7 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
         if (_mobile && widget.usage != null)
           ChangeNotifierProvider<UsageTracker>.value(value: widget.usage!),
         ChangeNotifierProvider<SettingsStore>.value(value: widget.store),
+        ChangeNotifierProvider<AcademicStore>.value(value: _academic),
         Provider<ScheduleService>.value(value: widget.scheduleService),
         Provider<WidgetPublisher>.value(value: widget.widgets),
       ],

@@ -253,10 +253,20 @@ class _DayAgenda extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
           scrollCacheExtent: const ScrollCacheExtent.pixels(250),
-          itemCount: modules.length + (choose == null ? 0 : 1),
-          itemBuilder: (context, index) => index < modules.length
-              ? _HomeModuleSlot(child: moduleCard(modules[index]))
-              : choose!,
+          itemCount: 1 + modules.length + (choose == null ? 0 : 1),
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Column(
+                children: [
+                  ExamAgendaStrip(now: now),
+                  const StudentPrompt(),
+                ],
+              );
+            }
+            return index <= modules.length
+                ? _HomeModuleSlot(child: moduleCard(modules[index - 1]))
+                : choose!;
+          },
         );
         return LayoutBuilder(
           builder: (context, bounds) {
@@ -268,10 +278,15 @@ class _DayAgenda extends StatelessWidget {
               return SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
-                child: _HomeColumns(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final module in modules) moduleCard(module),
-                    ?choose,
+                    ExamAgendaStrip(now: now),
+                    const StudentPrompt(),
+                    _HomeColumns(children: [
+                      for (final module in modules) moduleCard(module),
+                      ?choose,
+                    ]),
                   ],
                 ),
               );

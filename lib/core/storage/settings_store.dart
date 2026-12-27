@@ -15,6 +15,7 @@ import '../schedule/schedule_conflicts.dart';
 import '../schedule/schedule_edits.dart';
 import '../schedule/schedule_preferences.dart';
 import '../schedule/sync_window.dart';
+import '../student/student_profile.dart';
 import '../widgets/widget_data.dart';
 import '../models/schedule_data.dart';
 
@@ -134,6 +135,33 @@ class SettingsStore extends ChangeNotifier {
 
   String account = '';
   String password = '';
+
+  String get studentOwner => account.isEmpty ? '' : _accountHash;
+  String get _profileKey => 'student.v1.$studentOwner';
+  StudentProfile? _profile;
+  StudentProfile? get student => isConfigured ? _profile : null;
+  bool get promptForStudent =>
+      isConfigured &&
+      student == null &&
+      !(_prefs.getBool('$_profileKey.skipped') ?? false);
+
+  Future<void> saveStudent(
+    StudentProfile? value, {
+    required int ownerRevision,
+  }) async {
+    await _write(() async {
+      if (!isConfigured || !_current || ownerRevision != revision) {
+        throw StateError('教务账号已更改');
+      }
+      // 暂时跳过只隐藏补全提示，不删除已保存的画像。
+      final ok = value == null
+          ? await _prefs.setBool('$_profileKey.skipped', true)
+          : await _prefs.setString(_profileKey, jsonEncode(value.toJson()));
+      if (!ok) throw StateError('个人信息保存失败');
+      if (value != null) _profile = value;
+    });
+    notifyListeners();
+  }
 
   ScheduleData? schedule;
   DateTime? semesterStart;
@@ -604,6 +632,13 @@ class SettingsStore extends ChangeNotifier {
   }
 
   bool get _current => (_prefs.getInt(_identityRevision) ?? 0) == _revision;
+
+  /// 后台引擎在发布个人提醒前核对会话，以免覆盖新账号的系统提醒。
+  Future<bool> identityCurrent(int expected) async {
+    if (revision != expected) return false;
+    await _prefs.reload().timeout(const Duration(seconds: 3));
+    return _current && revision == expected;
+  }
   Future<void> _invalidateSession() async {
     _revision++;
     await _prefs.setInt(_identityRevision, _revision);
@@ -625,6 +660,7 @@ class SettingsStore extends ChangeNotifier {
     await _write(reload: true, () async {
       account = loadedAccount;
       password = loadedPassword;
+      _profile = StudentProfile.decode(_prefs.getString(_profileKey));
       _revision = _prefs.getInt(_identityRevision) ?? 0;
       _undo.clear();
       _reloadSchedule();
@@ -930,6 +966,7 @@ class SettingsStore extends ChangeNotifier {
   Future<void> saveSetup({
     required String account,
     required String password,
+    StudentProfile? student,
   }) async {
     var switched = false;
     await _write(() async {
@@ -961,11 +998,16 @@ class SettingsStore extends ChangeNotifier {
         await _credentials.savePassword(password);
       }
       this.account = trimmedAccount;
+      _profile = StudentProfile.decode(_prefs.getString(_profileKey));
       if (switched) {
         _loadPreferences();
         _loadArchives();
       }
       this.password = password;
+      if (student != null &&
+          await _prefs.setString(_profileKey, jsonEncode(student.toJson()))) {
+        _profile = student;
+      }
     });
     notifyListeners();
     // 切账号后清掉小组件旧课表：发布移出锁。

@@ -68,3 +68,6 @@ app.*.map.json
 *.xcarchive/
 *.mobileprovision
 *.p8
+
+# Archived release APKs and screenshots (kept locally, never committed)
+/releases/

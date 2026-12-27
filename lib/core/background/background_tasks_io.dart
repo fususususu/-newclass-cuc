@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../../data/schedule_api.dart';
+import '../../features/exams/academic_store.dart';
 import '../../features/weather/weather_service.dart';
 import '../storage/settings_store.dart';
 import '../schedule/sync_window.dart';
@@ -46,6 +47,14 @@ Future<void> _refreshWidgets() async {
   try {
     await store.load();
     await runBackgroundRefresh(store);
+    if (store.isConfigured) {
+      final academic = AcademicStore(store, background: true);
+      try {
+        await academic.refresh();
+      } finally {
+        academic.dispose();
+      }
+    }
   } finally {
     store.dispose();
     await weather;

@@ -16,6 +16,7 @@ import '../backup/backup.dart';
 import '../schedule/cat_profile.dart';
 import '../schedule/home_layout.dart';
 import '../schedule/schedule_preferences.dart';
+import '../student/profile_page.dart';
 import '../wallpaper/wallpaper.dart';
 import '../update/update_preferences.dart';
 import 'diagnostics.dart';
@@ -108,6 +109,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             label: '密码',
             value: store.password.isEmpty ? '' : '••••••••',
             onTap: () => _editPassword(context, store),
+          ),
+          separator,
+          _SettingsRow(
+            icon: Icons.person_pin_outlined,
+            label: '学生个人信息',
+            value: store.student?.summary ?? '待补全',
+            onTap: () => editStudent(context),
           ),
         ],
       ),

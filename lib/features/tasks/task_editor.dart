@@ -6,6 +6,7 @@ Future<void> _edit(
   TaskItem? original,
   TaskCourse? course,
   DateTime? day,
+  DateTime? suggestedDue,
   TaskShareData? share,
 }) async {
   final owner = store.session;
@@ -29,6 +30,7 @@ Future<void> _edit(
         original: original,
         course: course,
         day: day,
+        suggestedDue: suggestedDue,
         share: share,
       ),
     ),
@@ -42,9 +44,11 @@ class _TaskEditor extends StatefulWidget {
     this.original,
     this.course,
     this.day,
+    this.suggestedDue,
     this.share,
   });
   final DateTime? day;
+  final DateTime? suggestedDue;
   final TaskShareData? share;
   final TaskStore store;
   final TaskSession owner;
@@ -89,7 +93,9 @@ class _TaskEditorState extends State<_TaskEditor> {
     super.initState();
     final now = widget.day ?? widget.store.clock();
     _due =
-        widget.original?.due ?? DateTime(now.year, now.month, now.day, 23, 59);
+        widget.original?.due ??
+        widget.suggestedDue ??
+        DateTime(now.year, now.month, now.day, 23, 59);
   }
 
   @override

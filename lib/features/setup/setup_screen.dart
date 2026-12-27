@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/storage/settings_store.dart';
+import '../../core/student/student_profile.dart';
 import '../../core/ui/app_ui.dart';
 import '../../core/ui/campus_drawing.dart';
 import '../../core/widgets/widget_data.dart';
 import '../backup/backup.dart';
+import '../student/profile_page.dart';
 
 class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key});
@@ -20,6 +22,21 @@ class _SetupScreenState extends State<SetupScreen> {
   bool _obscurePassword = true;
   bool _saving = false;
   SettingsRestore? _restore;
+  StudentProfile? _student;
+  String? _profileAccount;
+
+  Future<void> _chooseStudent() async {
+    FocusScope.of(context).unfocus();
+    final login = _accountController.text.trim();
+    final student = await chooseStudent(context, login, initial: _student);
+    if (!mounted || student == null || _accountController.text.trim() != login) {
+      return;
+    }
+    setState(() {
+      _student = student;
+      _profileAccount = login;
+    });
+  }
 
   void _discardRestore() {
     final previous = _restore;
@@ -57,6 +74,7 @@ class _SetupScreenState extends State<SetupScreen> {
   }
 
   void _refresh() {
+    if (_profileAccount != _accountController.text.trim()) _student = null;
     if (mounted) setState(() {});
   }
 
@@ -66,6 +84,11 @@ class _SetupScreenState extends State<SetupScreen> {
 
   Future<void> _submit() async {
     if (!_valid || _saving) return;
+    // 首次配置必须本人确认培养类型；升级用户仍由今日页非阻塞提示。
+    if (_student == null) {
+      await _chooseStudent();
+      if (!mounted || _student == null || _saving || !_valid) return;
+    }
     setState(() => _saving = true);
     final store = context.read<SettingsStore>();
     final widgets = context.read<WidgetPublisher>();
@@ -82,6 +105,7 @@ class _SetupScreenState extends State<SetupScreen> {
       await store.saveSetup(
         account: _accountController.text,
         password: _passwordController.text,
+        student: _student,
       );
       // saveSetup opens the main shell. Apply the selected preferences only
       // after its account write releases the cache lock.
@@ -223,6 +247,21 @@ class _SetupScreenState extends State<SetupScreen> {
                               ),
                             ],
                           ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.person_pin_outlined),
+                          title: const Text('学生个人信息'),
+                          subtitle: Text(
+                            _student?.summary ?? '选择年级、培养类型、院系与专业',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap:
+                              _saving || _accountController.text.trim().isEmpty
+                              ? null
+                              : _chooseStudent,
                         ),
                       ),
                       const SizedBox(height: 18),

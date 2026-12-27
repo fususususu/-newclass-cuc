@@ -34,6 +34,10 @@ void main() {
       'glx',
       'szb',
       'gjxy',
+      'stu',
+      'cxcy',
+      'tsg',
+      'info',
     ]);
     for (final s in NoticeSources.all) {
       expect(s.listUrl, startsWith('https://cuc.fjnu.edu.cn/'));

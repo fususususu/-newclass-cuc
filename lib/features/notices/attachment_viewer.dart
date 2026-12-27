@@ -1,11 +1,18 @@
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'notice_attachments.dart';
+import '../../core/exams/exam_record.dart';
+import '../../core/exams/workbook.dart';
+import '../../core/student/student_job.dart';
+import '../../core/student/student_numbers.dart';
+import '../../core/ui/official_link.dart';
+import '../../data/official_requests.dart';
 
 const _native = MethodChannel('newclass/native');
 
@@ -260,4 +267,171 @@ class _SheetsViewState extends State<_SheetsView> {
       ],
     );
   }
+}
+
+List<SheetData> _safeSheets(
+  ({List<ExamRecord> exams, Uint8List? bytes, String ext}) input,
+) {
+  if (input.exams.isNotEmpty) {
+    return [
+      (
+        name: '考试安排',
+        rows: [
+          ['考试时间', '课程', '考试对象', '考场', '性质', '备注'],
+          for (final e in input.exams)
+            [
+              e.session,
+              e.course,
+              e.audienceLabel,
+              e.room,
+              e.kindLabel,
+              e.notes,
+            ],
+        ],
+      ),
+    ];
+  }
+  if (input.ext == 'csv') {
+    final text = StudentNumbers.display(parseTextAttachment(input.bytes!));
+    return [
+      (
+        name: '文本',
+        rows: text.split('\n').take(8000).map((line) => [line]).toList(),
+      ),
+    ];
+  }
+  return [
+    for (final sheet in readWorkbook(input.bytes!))
+      (
+        name: StudentNumbers.display(sheet.name),
+        rows: [
+          for (final row in sheet.rows)
+            row.map(StudentNumbers.display).toList(),
+        ],
+      ),
+  ];
+}
+
+class PrivateTableViewer extends StatefulWidget {
+  const PrivateTableViewer({
+    super.key,
+    required this.ref,
+    required this.records,
+  });
+  final AttachmentRef ref;
+  final List<ExamRecord> records;
+  @override
+  State<PrivateTableViewer> createState() => _PrivateTableViewerState();
+}
+
+class _PrivateTableViewerState extends State<PrivateTableViewer> {
+  final _client = http.Client();
+  late final OfficialRequests _requests = OfficialRequests(_client);
+  late final Future<List<SheetData>> _future = _load();
+  int _sheet = 0;
+  Future<List<SheetData>> _load() async {
+    final bytes = widget.records.isNotEmpty
+        ? null
+        : (await _requests.fetch(
+            widget.ref.url,
+            limit: maxExamFileBytes,
+          )).bytes;
+    return studentJob(_safeSheets, (
+      exams: widget.records,
+      bytes: bytes,
+      ext: widget.ref.ext,
+    ));
+  }
+
+  @override
+  void dispose() {
+    _requests.cancel();
+    _client.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(StudentNumbers.display(widget.ref.name)),
+      actions: [
+        IconButton(
+          tooltip: '查看官方原件',
+          onPressed: () => openOfficialLink(context, widget.ref.url),
+          icon: const Icon(Icons.open_in_new),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: FutureBuilder<List<SheetData>>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Center(child: Text('未能读取表格，请核对官网原件'));
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final sheets = snapshot.data!;
+          final rows = sheets[_sheet].rows;
+          final columns = rows.fold<int>(
+            1,
+            (max, r) => r.length > max ? r.length : max,
+          );
+          return Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(10),
+                child: Text('本机脱敏预览 · 完整学号已隐藏'),
+              ),
+              if (sheets.length > 1)
+                SizedBox(
+                  height: 50,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (int i = 0; i < sheets.length; i++)
+                        ChoiceChip(
+                          label: Text(sheets[i].name),
+                          selected: i == _sheet,
+                          onSelected: (_) => setState(() => _sheet = i),
+                        ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: columns * 182.0,
+                    child: ListView.separated(
+                      key: ValueKey(_sheet),
+                      itemCount: rows.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (_, index) => Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final value in rows[index])
+                            SizedBox(
+                              width: 182,
+                              child: Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: SelectableText(
+                                  value,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }

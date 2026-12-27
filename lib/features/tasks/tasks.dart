@@ -50,6 +50,19 @@ Future<void> openCourseTask(BuildContext context, Course course) async {
   );
 }
 
+/// 仅打开草稿。报名、选课等必须由学生本人另行办理。
+Future<void> draftNoticeTask(
+  BuildContext context, {
+  required String title,
+  required String note,
+  DateTime? personalDeadline,
+}) => _edit(
+  context,
+  TaskStore.of(context.read<SettingsStore>()),
+  share: TaskShareData(title, note, const [], false),
+  suggestedDue: personalDeadline,
+);
+
 void _message(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 

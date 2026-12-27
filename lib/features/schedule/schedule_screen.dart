@@ -23,7 +23,9 @@ import '../briefing/briefing.dart';
 import '../calendar/campus_calendar.dart';
 import '../campus/campus_map.dart';
 import '../campus/campus_places.dart';
+import '../exams/exam_center.dart';
 import '../search/global_search.dart';
+import '../student/profile_page.dart';
 import '../tasks/tasks.dart';
 import '../weather/campus_weather.dart';
 import 'campus_cat.dart';
@@ -883,6 +885,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
               ),
             ),
           if (!_showToday && agenda != null) _cachedChangeBar(),
+          if (!_showToday) ExamAgendaStrip(now: now, weekStart: first),
           Expanded(
             child: _refreshable(
               _showToday

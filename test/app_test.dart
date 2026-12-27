@@ -30,6 +30,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
+import 'student_flow.dart';
 
 const _mainLabels = {
   'today': '今日课表',
@@ -176,6 +177,9 @@ void main() {
     await tester.pump();
 
     await _tap(tester, find.text('开始使用'));
+    expect(store.isConfigured,isFalse);
+    await confirmSampleStudent(tester);
+    expect(store.student?.classNo,2);
 
     expect(store.isConfigured, isTrue);
     _expectMainSelected(tester, 'today');
@@ -326,10 +330,12 @@ void main() {
     await tester.runAsync(() => precacheImage(asset, tester.element(entry)));
     await _tap(tester, entry);
     final viewer = find.byType(InteractiveViewer);
-    final image = find.image(asset);
-    expect(tester.widget<Image>(image).fit, BoxFit.contain);
-    final raw = find.descendant(of: image, matching: find.byType(RawImage));
+    await _tap(tester, find.byTooltip('原手绘图'));
+    expect(tester.widget<Image>(find.image(asset)).fit, BoxFit.contain);
+    final raw = find.descendant(of: find.image(asset), matching: find.byType(RawImage));
     expect(tester.widget<RawImage>(raw).image, isNotNull);
+    await _tap(tester, find.byTooltip('精细地图'));
+    final image=find.byKey(const ValueKey('campus-vector'));
     final initial = tester.getRect(viewer);
     expect(tester.getRect(image), initial);
 

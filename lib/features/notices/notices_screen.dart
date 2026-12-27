@@ -3,10 +3,18 @@ import 'dart:convert';
 import 'dart:isolate';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/exams/exam_record.dart';
+import '../../core/student/audience_matcher.dart';
+import '../../core/student/student_numbers.dart';
+import '../../core/ui/official_link.dart';
+import '../exams/academic_store.dart';
 import 'attachment_viewer.dart';
 import 'notice_attachments.dart';
+import 'notice_insights.dart';
+import 'notice_personal_panel.dart';
 import 'notice_seed.dart';
 import 'notices.dart';
 
@@ -104,6 +112,10 @@ class _NoticesScreenState extends State<NoticesScreen> {
   Set<String> _subscribed = {'jw'};
   Set<String> _read = {};
   List<NoticeItem> _items = const [];
+  NoticeScope _scope = NoticeScope.all;
+  NoticeCategory? _category;
+  String _query = '';
+  bool _search = false;
   bool _loading = true;
   String? _error;
 
@@ -324,7 +336,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
       final display = <NoticeItem>[];
       final toCache = <(String, List<NoticeItem>)>[];
       for (final r in result.results) {
-        if (r.ok) {
+        if (r.ok && r.items.isNotEmpty) {
           display.addAll(r.items);
           toCache.add((r.source.id, r.items));
         } else {
@@ -358,6 +370,10 @@ class _NoticesScreenState extends State<NoticesScreen> {
       );
       final added = result.items.where((e) => !before.contains(e.id)).length;
       final allFailed = result.failures == sources.length;
+      if (!result.cancelled && !allFailed && result.items.isNotEmpty) {
+        final academic = context.read<AcademicStore?>();
+        if (academic != null) unawaited(academic.refresh(listed: result.items));
+      }
       // 附件预下载默认关（曾拖死更新与同步）；开启后也等更新完全结束
       // 延迟 20 秒、单飞低优先级执行，新一轮更新/离开页面即取消。
       _prefetchTimer?.cancel();
@@ -597,10 +613,38 @@ class _NoticesScreenState extends State<NoticesScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final unread = _unread;
+    final personal =
+        context.watch<AcademicStore?>()?.notices ??
+        const <String, PersonalNotice>{};
+    final visible = filteredNotices(
+      _items,
+      personal,
+      scope: _scope,
+      category: _category,
+      query: _query,
+    );
+    final reviews = _items
+        .where(
+          (item) =>
+              (personal[articleKey(item.url)]?.match.state ??
+                  Relevance.review) ==
+              Relevance.review,
+        )
+        .length;
     return Scaffold(
       appBar: AppBar(
-        title: Text(unread > 0 ? '通知（$unread 未读）' : '通知'),
+        title: Text(unread > 0 ? '通知（$unread）' : '通知'),
         actions: [
+          IconButton(
+            icon: Icon(
+              _search ? Icons.search_off_rounded : Icons.search_rounded,
+            ),
+            tooltip: _search ? '关闭搜索' : '搜索通知',
+            onPressed: () => setState(() {
+              _search = !_search;
+              _query = '';
+            }),
+          ),
           IconButton(
             icon: const Icon(Icons.storage_rounded),
             tooltip: '附件缓存',
@@ -623,6 +667,19 @@ class _NoticesScreenState extends State<NoticesScreen> {
       ),
       body: Column(
         children: [
+          if (_search)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  hintText: '标题、来源、对象或已缓存正文',
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (v) => setState(() => _query = v),
+              ),
+            ),
           SizedBox(
             height: 52,
             child: ListView(
@@ -644,6 +701,13 @@ class _NoticesScreenState extends State<NoticesScreen> {
                 ],
               ],
             ),
+          ),
+          NoticeFilters(
+            scope: _scope,
+            category: _category,
+            reviews: reviews,
+            onScope: (v) => setState(() => _scope = v),
+            onCategory: (v) => setState(() => _category = v),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -731,20 +795,24 @@ class _NoticesScreenState extends State<NoticesScreen> {
                         ),
                       ),
                     )
-                  : _items.isEmpty
+                  : visible.isEmpty
                   ? ListView(
-                      children: const [
-                        SizedBox(height: 120),
-                        Center(child: Text('暂无通知，下拉刷新')),
+                      children: [
+                        const SizedBox(height: 64),
+                        Center(
+                          child: Text(
+                            _items.isEmpty ? '暂无通知，下拉刷新' : '当前筛选没有通知',
+                          ),
+                        ),
                       ],
                     )
                   : ListView.separated(
                       scrollCacheExtent: const ScrollCacheExtent.pixels(300),
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                      itemCount: _items.length + 1,
+                      itemCount: visible.length + 1,
                       separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (context, index) {
-                        if (index == _items.length) {
+                        if (index == visible.length) {
                           return Padding(
                             padding: const EdgeInsets.only(top: 12),
                             child: Text(
@@ -757,7 +825,9 @@ class _NoticesScreenState extends State<NoticesScreen> {
                             ),
                           );
                         }
-                        final item = _items[index];
+                        final item = visible[index];
+                        final notice = personal[articleKey(item.url)];
+                        final badge = notice?.match.state.label ?? '待核对 · 未读正文';
                         final isUnread = !_read.contains(item.id);
                         final source =
                             _sourceById[item.sourceId] ??
@@ -785,7 +855,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
                             ),
                           ),
                           subtitle: Text(
-                            '${source.name} · ${item.columnName.isEmpty ? source.columnName : item.columnName} · ${_dateText(item.date)}',
+                            '${source.name} · ${_dateText(item.date)}\n${notice?.info.category.label ?? categoryOf(item.title).label} · $badge',
                           ),
                           trailing: const Icon(
                             Icons.chevron_right_rounded,
@@ -812,14 +882,38 @@ class NoticeDetailScreen extends StatefulWidget {
 }
 
 class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
-  late final Future<NoticeBody> _future = fetchNoticeBody(widget.item.url);
+  late final Future<NoticeBody> _future = _body();
+
+  Future<NoticeBody> _body() async {
+    final store = context.read<AcademicStore?>();
+    final id = articleKey(widget.item.url);
+    if (store != null) {
+      final cached = store.notices[id]?.info.body;
+      if (cached != null) return cached;
+      await store.inspect(widget.item);
+      final body = store.notices[id]?.info.body;
+      if (body != null) return body;
+    }
+    return fetchNoticeBody(widget.item.url);
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final source = NoticeSources.byId(widget.item.sourceId);
+    final store = context.watch<AcademicStore?>();
+    final notice = store?.notices[articleKey(widget.item.url)];
     return Scaffold(
-      appBar: AppBar(title: Text('${source.name}通知')),
+      appBar: AppBar(
+        title: Text('${source.name}通知'),
+        actions: [
+          IconButton(
+            tooltip: '查看官方原文',
+            icon: const Icon(Icons.open_in_new),
+            onPressed: () => openOfficialLink(context, widget.item.url),
+          ),
+        ],
+      ),
       body: FutureBuilder<NoticeBody>(
         future: _future,
         builder: (context, snapshot) {
@@ -837,12 +931,12 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
               ),
             );
           }
-          final body = snapshot.data!;
+          final body = notice?.info.body ?? snapshot.data!;
           // 段落过滤一次；itemBuilder 按需构建，不预先造全部
           // SelectableText/Image（长通知进页面不再卡一帧）。
           final paragraphs = [
             for (final p in body.paragraphs)
-              if (p != widget.item.title) p,
+              if (p != widget.item.title) StudentNumbers.display(p),
           ];
           final attachmentEntries = body.attachments.entries.toList();
           final linkEntries = body.links.entries.toList();
@@ -852,6 +946,7 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
           final linkHead = linkEntries.isEmpty ? 0 : 1;
           final total =
               2 +
+              (notice == null ? 0 : 1) +
               emptyHint +
               paragraphs.length +
               body.images.length +
@@ -887,6 +982,15 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
                   );
                 }
                 i--;
+                if (notice != null) {
+                  if (i == 0) {
+                    return NoticePersonalPanel(
+                      key: ValueKey(store?.session),
+                      notice: notice,
+                    );
+                  }
+                  i--;
+                }
                 if (emptyHint == 1) {
                   if (i == 0) {
                     return const Padding(
@@ -1048,6 +1152,19 @@ class _AttachmentTileState extends State<_AttachmentTile> {
   }
 
   Future<void> _open() async {
+    final ref = widget.attachment;
+    if (ref.privateTable) {
+      final rows =
+          context.read<AcademicStore?>()?.publicRows(ref.url) ??
+          const <ExamRecord>[];
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => PrivateTableViewer(ref: ref, records: rows),
+        ),
+      );
+      return;
+    }
     final cached = await _ensureDownloaded();
     if (cached == null || !mounted) return;
     if (widget.attachment.viewableInApp) {
@@ -1108,7 +1225,9 @@ class _AttachmentTileState extends State<_AttachmentTile> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ref = widget.attachment;
-    final subtitle = _downloading
+    final subtitle = ref.privateTable
+        ? '本机脱敏预览 · 不缓存原文件'
+        : _downloading
         ? '下载中…${_progress == null ? '' : ' ${(_progress! * 100).round()}%'}'
         : _cached != null
         ? '已下载 · ${formatBytes(_cached!.size)} · '
@@ -1119,7 +1238,7 @@ class _AttachmentTileState extends State<_AttachmentTile> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(_icon),
-      title: Text(ref.name),
+      title: Text(StudentNumbers.display(ref.name)),
       subtitle: Text(
         subtitle,
         style: _cached != null
@@ -1143,7 +1262,7 @@ class _AttachmentTileState extends State<_AttachmentTile> {
             )
           : const Icon(Icons.download_rounded, size: 20),
       onTap: _downloading ? null : _open,
-      onLongPress: _downloading ? null : _menu,
+      onLongPress: _downloading || ref.privateTable ? null : _menu,
     );
   }
 }

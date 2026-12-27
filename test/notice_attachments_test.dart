@@ -83,7 +83,7 @@ void main() {
       );
       expect(
         const AttachmentRef(name: '旧表.xls', url: 'https://x/a').viewableInApp,
-        isFalse,
+        isTrue,
       );
       expect(
         const AttachmentRef(name: '通知.pdf', url: 'https://x/a').kind,

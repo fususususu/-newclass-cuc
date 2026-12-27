@@ -14,8 +14,8 @@ import 'notices.dart';
 /// 通知附件：后台附带下载 + App 内打开。
 ///
 /// 官网附件多为 Word/Excel。docx/xlsx/pptx 是 zip+xml，纯 Dart
-/// 解析后在 App 内渲染文本/表格；旧 .doc/.xls/.ppt 二进制与 PDF
-/// 无纯 Dart 渲染方案，点击时交系统其他应用打开（intent）。
+/// 解析后在 App 内渲染文本/表格。Excel 在内存解析并隐去学号，
+/// 不写入此处的通用附件缓存。旧 .doc/.ppt 与 PDF 交给系统应用打开。
 /// 附件缓存在 App 文档目录，更新通知后后台附带下载（只下 12 月
 /// 通知的附件、单文件与总量限额、已下载跳过、失败不阻塞更新）。
 
@@ -35,6 +35,10 @@ class AttachmentRef {
   const AttachmentRef({required this.name, required this.url});
   final String name;
   final String url;
+
+  bool get privateTable =>
+      kind == AttachmentKind.excel ||
+      RegExp(r'\.(?:xlsx?|csv)(?:$|\?)', caseSensitive: false).hasMatch(url);
 
   String get ext {
     final fromName = _extOf(name);
@@ -66,7 +70,7 @@ class AttachmentRef {
 
   /// 能否在 App 内直接打开（纯 Dart 解析渲染）。
   bool get viewableInApp => switch (ext) {
-    'docx' || 'xlsx' || 'pptx' || 'txt' || 'md' || 'csv' => true,
+    'docx' || 'xls' || 'xlsx' || 'pptx' || 'txt' || 'md' || 'csv' => true,
     _ => false,
   };
 
@@ -170,6 +174,7 @@ class NoticeAttachmentStore {
 
   /// 已缓存则返回（文件存在且非空），否则 null。
   Future<CachedAttachment?> cached(AttachmentRef ref) async {
+    if (ref.privateTable) return null;
     await _loadIndex();
     final dir = await _dir();
     final file = File('${dir.path}/${_fileName(ref)}');
@@ -202,6 +207,7 @@ class NoticeAttachmentStore {
     void Function(int received, int? total)? onProgress,
     bool saveIndex = true,
   }) async {
+    if (ref.privateTable) throw const FormatException('含名单的表格仅在本机内存中打开');
     final existing = await cached(ref);
     if (existing != null) return existing;
     final dir = await _dir();
@@ -345,6 +351,7 @@ class NoticeAttachmentStore {
               break;
             }
             final ref = AttachmentRef(name: entry.key, url: entry.value);
+            if (ref.privateTable) continue;
             if (await cached(ref) != null) continue;
             try {
               await download(ref, saveIndex: false);

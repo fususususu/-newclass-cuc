@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:http/http.dart' as http;
 
 import '../../data/foreground_network.dart';
+import '../../core/student/student_numbers.dart';
 
 /// 只保留 2026 年 12 月起的通知，更早的不显示、不缓存（用户要求）。
 final noticeCutoff = DateTime(2026, 12, 1);
@@ -16,8 +17,9 @@ class NoticeColumn {
   const NoticeColumn(this.name, this.listUrl);
   final String name;
   final String listUrl;
-  String get columnId =>
-      RegExp(r'/(\d+)/list\.htm$').firstMatch(listUrl)?.group(1) ?? '';
+  String get columnId => listUrl.endsWith('/info/')
+      ? '428'
+      : RegExp(r'/(\d+)/list\d*\.htm$').firstMatch(listUrl)?.group(1) ?? '';
 }
 
 /// 协和官网通知来源（教务部 + 各系子站通知栏目）。
@@ -111,6 +113,32 @@ abstract final class NoticeSources {
         NoticeColumn('通知公告', 'https://cuc.fjnu.edu.cn/gjxy/723/list.htm'),
       ],
     ),
+    NoticeSource(
+      id: 'stu',
+      name: '学生事务部',
+      columns: [
+        NoticeColumn('通知公告', 'https://cuc.fjnu.edu.cn/stu/1033/list.htm'),
+      ],
+    ),
+    NoticeSource(
+      id: 'cxcy',
+      name: '创新创业学院',
+      columns: [
+        NoticeColumn('通知公告', 'https://cuc.fjnu.edu.cn/cxcy/989/list1.htm'),
+      ],
+    ),
+    NoticeSource(
+      id: 'tsg',
+      name: '图书馆',
+      columns: [
+        NoticeColumn('最新公告', 'https://cuc.fjnu.edu.cn/tsg/557/list.htm'),
+      ],
+    ),
+    NoticeSource(
+      id: 'info',
+      name: '网络中心',
+      columns: [NoticeColumn('通知公告与服务指南', 'https://cuc.fjnu.edu.cn/info/')],
+    ),
   ];
 
   static NoticeSource byId(String id) =>
@@ -178,8 +206,11 @@ List<NoticeItem> parseNoticeList(
   NoticeColumn? column,
 ]) {
   final col = column ?? source.columns.first;
+  final columnPattern = source.id == 'info' && col.listUrl.endsWith('/info/')
+      ? '(?:428|429)'
+      : col.columnId;
   final pattern = RegExp(
-    '''<a\\s[^>]*href=['"]([^'"]*?/c${col.columnId}a\\d+/page\\.htm)['"][^>]*>''',
+    '''<a\\s[^>]*href=['"]([^'"]*?/c${columnPattern}a\\d+/page\\.htm)['"][^>]*>''',
     caseSensitive: false,
   );
   final titleAttr = RegExp(r'''title=['"]([^'"]+)['"]''');
@@ -190,7 +221,13 @@ List<NoticeItem> parseNoticeList(
   for (final match in pattern.allMatches(html)) {
     final tag = match.group(0)!;
     final url = _absUrl(match.group(1)!);
-    if (!seen.add(url)) continue;
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.host != 'cuc.fjnu.edu.cn' ||
+        uri.scheme != 'https' ||
+        uri.userInfo.isNotEmpty) {
+      continue;
+    }
     var title = titleAttr.firstMatch(tag)?.group(1) ?? '';
     if (title.trim().isEmpty) {
       final rest = html.substring(match.end);
@@ -199,20 +236,24 @@ List<NoticeItem> parseNoticeList(
         title = rest.substring(0, end).replaceAll(RegExp(r'<[^>]+>'), '');
       }
     }
-    title = _cleanText(title);
-    if (title.isEmpty) continue;
+    title = StudentNumbers.display(_cleanText(title));
+    if (title.isEmpty || !seen.add(url)) continue;
     DateTime? date;
     final tail = html.substring(
       match.end,
       (match.end + 400).clamp(0, html.length),
     );
-    final dm = datePattern.firstMatch(tail) ?? urlDate.firstMatch(url);
+    final dm =
+        datePattern.firstMatch(
+          tail.split(RegExp(r'</li>|<a\s', caseSensitive: false)).first,
+        ) ??
+        urlDate.firstMatch(url);
     if (dm != null) {
-      date = DateTime(
-        int.parse(dm.group(1)!),
-        int.parse(dm.group(2)!),
-        int.parse(dm.group(3)!),
-      );
+      final y = int.parse(dm.group(1)!),
+          m = int.parse(dm.group(2)!),
+          d = int.parse(dm.group(3)!);
+      date = DateTime(y, m, d);
+      if (date.year != y || date.month != m || date.day != d) continue;
     }
     if (!noticeKept(date)) continue;
     items.add(

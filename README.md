@@ -1,74 +1,64 @@
 <p align="center">
-  <img src="assets/icon.png" width="80" alt="newclass 应用图标">
-</p>
-<h1 align="center">newclass</h1>
-<p align="center">南京理工大学泰州科技学院 · Android 8.0+ · iOS 15+ 自签测试</p>
-<p align="center">
-  <a href="https://github.com/adnogpu/newclass/releases/download/latest/newclass.apk"><strong>下载通用 APK</strong></a> ·
-  <a href="https://v4.gh-proxy.org/https://github.com/adnogpu/newclass/releases/download/latest/newclass.apk">加速下载</a> ·
-  <a href="CHANGELOG.md">更新日志</a>
+  <img src="assets/xiehe_day.webp" width="720" alt="协和 · 旗山校园插画">
 </p>
 
-[官网](https://newclass.afsmc.cn/) · [iOS 自签测试版与校验文件](https://github.com/adnogpu/newclass/releases/tag/ios-unsigned)
+<h1 align="center">协和</h1>
+<p align="center">福建师范大学协和学院 · 校园课表与生活助手</p>
 
-**iOS 仅提供未签名 IPA，普通 iOS 用户暂时无法直接安装。** 仅供可自行签名的用户测试。未上架 App Store，没有 Apple 分发签名，每次更新都需要重新签名。尚未在真实 iPhone 上验证安装及校园服务。标准版 `newclass-unsigned.ipa` 只含主应用。增强版 `newclass-extended-unsigned.ipa` 还含桌面组件和分享扩展，需分别签名并在同一个开发团队下配置匹配的 App Group。自签工具不支持这些权限时请选标准版。
+本仓库是面向**福建师范大学协和学院**的校园应用，在 MIT 许可的 [newclass](https://github.com/adnogpu/newclass) 基础上重新适配教务、通知、考试、校历和校园地图。应用由学生独立开发，**不是学校官方应用**。
 
-iOS 教务验证支持手动输入。系统决定后台刷新时间。快捷取件能否直达取决于第三方应用。安卓专属的 APK 安装、系统磁贴和组件固定操作不适用于 iOS。
+当前版本线为 `1.0.N`（`pubspec.yaml` 与 `lib/core/app_version.dart` 同步），更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 主要功能
 
-- **课表**　每天自动尝试同步，学校夜间可能维护，21:00 至次日 06:00（北京时间）只使用本地课表。查看上下课倒计时和明日安排，添加日程、设置补课和停课、写备注，导出周课表图片或学期日历。
-- **快递身份码**　从校园页、桌面或系统快捷设置打开拼多多和淘宝身份码，需安装对应应用。
-- **外卖柜**　每批最多查询 5 单，可复制取件码，保留最近 10 条记录。仅支持查询。
-- **自习与好友**　在校园总览搜索、收藏和定位离线校园地图上的地点，按楼层、座位和节次查空教室。扫码、选图或用文件交换课表，查看多人共同空闲时段。
-- **学习与校历**　点底栏中间的「学习」查看待办和课程统计，查校历、调整作息、浏览学期存档或生成回顾长图。待办支持子任务、每周重复、图片及文档附件。今日页保留校园简报和全局搜索。
-- **个性化**　今日页可调整模块顺序、与猫咪互动。支持六套明暗主题、自选背景和课表壁纸。Android 和 iOS 增强版提供含橘猫在内的八款桌面组件，Android 还支持逐个调整样式。
+- **课表**：从协和教务同步本人课表，提供今日课表与周课表；支持本地缓存、上下课倒计时、调休/补课、学期归档、桌面组件等。
+- **考试中心**：聚合学院教务部公开的考试总表和通知，结合个人年级、专业、班级匹配考试；支持手动添加考试、个人考试清单和本地提醒。
+- **通知**：读取教务部及各院系官网通知，可订阅来源、搜索、标记未读，支持附件在应用内查看和离线缓存。
+- **校园地图**：覆盖旗山主校区与河西（协和学院）校区，支持地点搜索、别名查找、收藏和课程教室定位。地图为离线示意图，**不用于导航或测距**；坐标、数据来源和维护约定见 [docs/campus-map.md](docs/campus-map.md)。
+- **学习与校园**：作业与待办、空教室查询、校历与倒计时、学期回顾、校园天气等；部分教务接口需要连接校园网或校园 VPN，页面会给出对应提示。
 
-## 首次使用
+## 使用说明
 
-1. 填写本人教务账号和密码，点击「开始使用」。
-2. 若课表为空，点击「同步课表」。Android 支持本机自动识别验证码，iOS 按提示手动输入。周次不对时，在「设置」中调整「开学日期」。
-3. 在「设置」中修改账号，或点击「检查更新」获取新版。Android 可从设置中添加组件，iOS 增强版请从系统主屏幕添加。
+1. 在首次设置中填写本人教务账号和密码，点击“开始使用”。
+2. 在校园网环境下同步课表；若周次不准，在设置里调整开学日期。
+3. 考试对象、培养类型和班级信息以本人确认为准；选课、报名、缴费等仍需通过学院官方渠道办理。
+4. 应用中的成绩、考试查询等教务页面依赖学院系统结构，部分功能仍在校园网环境中验证，请以页面提示和学院通知为准。
 
-Android 桌面课表默认显示上下课时刻和预计剩余时间。可在设置中开启「秒级倒计时」，若桌面计时异常请关闭该选项。开启后如未授权精确闹钟，最后 15 分钟内刷新时只显示具体时刻。系统省电策略可能延迟刷新。
+请遵守学院教务系统和校园网络的使用规定。本应用不代表学校立场，也不替代学院官方通知。
 
-上下课倒计时保留在应用内和桌面组件。每日校园简报在首页查看，应用不再发送系统通知。遇到问题时，可在设置中预览脱敏诊断报告，自行决定是否导出。
+## 数据与隐私
 
-## 隐私与数据
+- 教务账号和密码保存在本机的系统安全存储中；课表请求直连学院教务系统。
+- 通知、考试总表和校历来自学院官网公开页面；校园地图为离线示意图。
+- 作业与待办、个人考试、收藏、主题等数据保存在本机，换机时可通过应用内备份码迁移。
+- 默认构建不开启使用统计，没有广告。
 
-教务账号、密码和登录凭据使用系统安全存储。Android 在本机识别验证码。课表查询直连学校系统，外卖柜查询将订单号发送给 AIKS。应用不含广告。
+## 开发与构建
 
-**使用统计默认关闭。** 支持统计的版本可在设置中自愿参与或退出。仅向官网的 EdgeOne 云函数发送北京时间日期、每天更换的随机标识和当天累计前台秒数。按活跃安装数计算平均使用时长，后台任务和组件刷新不计入。网络服务商处理请求时可见 IP 地址。退出会清空本机待上传记录，已汇总的数据会保留。
+环境：Flutter 3.50.1、Dart 3.14、JDK 17、Android SDK 36。当前主要验证 Android。
 
-好友课表只在本机导入和计算。分享前可选择隐藏课程名、教室和教师，仅在扫码时申请相机权限。空教室结果以学校排课数据为准，现场可能有人使用。
-
-换机时，在「设置 → 备份与恢复」生成个人设置码。新设备首次设置时可扫码或选图恢复主题、首页布局和作息等偏好。课表需登录教务重新同步。手动课程、调课、好友课表、作业、附件和背景图片等记录留在原设备。
-
-普通设置码未加密，默认不含教务账号和密码。主动勾选登录信息后，整张码会用独立口令加密，仅在首次设置时回填。请分开保管设置码与口令，口令遗忘后无法找回。
-
-天气使用[Open-Meteo](https://open-meteo.com/) 的[署名许可数据](https://creativecommons.org/licenses/by/4.0/)，仅查询泰州校区固定坐标，上课建议在本机生成。[学校校历](https://www.nustti.edu.cn/56/list.htm)由独立工作流每周检查，调休以学校通知为准。
-
-更新使用 `gh-proxy.org` 及其 `v4`、`v6`、`cdn` 线路，默认优先 `v4`。Android 安装前校验文件大小、SHA-256、包名、版本和签名。iOS 跳转到发布页，请在自签前用 `SHA256SUMS` 核对原包。
-
-<details>
-<summary>本地开发与构建</summary>
-
-使用 Flutter 3.50.1、JDK 17 和 Android SDK 36。
-
-```bash
+```powershell
 flutter pub get
-flutter run
+flutter analyze
+flutter test test/campus_map_test.dart test/hexi_plan_test.dart test/app_version_test.dart
 flutter build apk --release
 ```
 
-统计构建开关 `NEWCLASS_USAGE` 默认关闭。服务部署、存储区域、计费、限流和日志保留策略核验完成后，可通过 `--dart-define=NEWCLASS_USAGE=true` 或同名 GitHub Actions 仓库变量启用自愿参与入口。开启构建选项不会替用户同意。
+- GitHub Actions：`.github/workflows/main.yml` 在 push 到 `main` 时执行分析、适配测试并构建 release APK，构建产物以 Actions artifact 保存。
+- 仓库不提交生成式图标和验证码模型等大体积资源；CI 会在构建前生成占位图标并下载 ddddocr 模型。本地构建若缺少这些资源，请参照 workflow 准备。
+- 固定签名使用 `android/app/xiehe-signing.keystore.b64`（仅自签分发用途）。不要重新生成 keystore 或修改别名、密码，否则已安装用户无法覆盖升级。
+- 发布新版本时，同时修改 `pubspec.yaml` 的 `version: 1.0.N+N` 与 `lib/core/app_version.dart` 的 `buildNumber`、`displayName`、`diagTag`；`test/app_version_test.dart` 会检查一致性。
 
-官网以 `website/` 为部署根目录。统计使用 Node.js 云函数和独立的 `newclass-usage-v1` Blob 存储。`POST /api/usage` 接收当日和前两日的累计值，成功返回 204。过期记录先汇总，再由后续请求分批删除，无访问时清理会延后。`/admin/usage` 仅在 HTTPS 下使用，采用 HTTP Basic 认证，用户名为 `admin`。仅在云函数环境中设置 `USAGE_ADMIN_KEY`，使用 32 至 128 个不含空格的随机可打印 ASCII 字符。未配置时拒绝访问。两个路径均须绕过 CDN 缓存，管理员密钥不得写入客户端或静态站点。
+## 项目结构
 
-Android 本地未配置签名时使用调试签名。正式 APK 由 [GitHub Actions](.github/workflows/build-apk.yml) 构建并签名。
+- `lib/features/`：课表、通知、考试、校园地图、校历、待办等功能
+- `lib/data/`、`lib/core/`：教务同步、数据模型、存储与网络
+- `test/`：单元测试和界面冒烟测试
+- `docs/`：地图数据等维护文档
+- `.github/workflows/`：Android APK 与 iOS 构建流程
 
-iOS 需 macOS 和 Xcode 26，参见 [IPA 构建与测试流程](.github/workflows/build-ipa.yml)。增强版默认使用 `group.com.adnogpu.newclass`。如需换成自己团队注册的组，自签前在 `Runner.app` 及其 `PlugIns` 下两个 `.appex` 的 `Info.plist` 中都添加字符串 `NewClassAppGroup`，填入同一个组名。三者签名时都要使用包含这个组的权限和对应描述文件。
+## 来源与许可
 
-</details>
-
-[MIT 许可证](LICENSE) · 本地验证码识别使用 [ddddocr 模型](third_party/ddddocr-LICENSE) 和 [ONNX Runtime](https://github.com/microsoft/onnxruntime)。
+- 原项目：[adnogpu/newclass](https://github.com/adnogpu/newclass)，MIT 许可；本仓库保留其许可证与版权声明，见 [LICENSE](LICENSE)。
+- 河西校区部分地图几何来自 OpenStreetMap 贡献者（ODbL 1.0），详见 [docs/campus-map.md](docs/campus-map.md)。
+- 本地验证码识别使用 ddddocr 模型与 ONNX Runtime；相关许可说明见 [third_party/ddddocr-LICENSE](third_party/ddddocr-LICENSE) 和上游项目。

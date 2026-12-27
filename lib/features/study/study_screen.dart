@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/ui/app_ui.dart';
 import '../calendar/campus_calendar.dart';
+import '../exams/exam_center.dart';
 import '../friends/friends.dart';
 import '../report/semester_report.dart';
 import '../schedule/insights.dart';
@@ -190,6 +191,7 @@ class _StudyScreenState extends State<StudyScreen> {
                 ],
               ),
               const SizedBox(height: 16),
+              StudyExamEntry(now:now),
               if (narrow)
                 Column(
                   spacing: 10,

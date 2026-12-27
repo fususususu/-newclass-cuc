@@ -20,6 +20,7 @@ import 'package:newclass/features/update/update_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
+import 'student_flow.dart';
 
 const _review = bool.fromEnvironment('UI_REVIEW');
 const _longName = '计算机组成原理与系统结构';
@@ -280,6 +281,7 @@ void main() {
         tester.view.resetViewInsets();
         await tester.pumpAndSettle();
         await tapText('开始使用');
+        await confirmSampleStudent(tester);
         expect(find.text('同步课表'), findsOneWidget);
         await capture('unsynced');
         await store.saveSchedule(_sample(now));
