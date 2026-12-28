@@ -31,7 +31,8 @@ test("encrypted upload, role separation, replay, expiration and lockout", async 
   const objects = new Map(),
     tasks = [];
   let emails = 0;
-  t.mock.method(globalThis, "fetch", async (req) => {
+  t.mock.method(globalThis, "fetch", async (req, init) => {
+    assert.equal(init.redirect, "manual");
     if (typeof req === "string") {
       assert.equal(req, "https://api.brevo.com/v3/smtp/email");
       emails++;

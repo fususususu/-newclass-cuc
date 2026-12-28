@@ -13,7 +13,8 @@ const digest = async (s) =>
 async function remote(url, init, id) {
   const r = await fetch(url, {
     ...init,
-    redirect: "error",
+    // Workers supports manual redirects. Reject all 3xx in the !ok branch.
+    redirect: "manual",
     signal: AbortSignal.timeout(8000),
   });
   if (!r.ok) {
