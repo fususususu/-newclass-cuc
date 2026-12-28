@@ -222,7 +222,7 @@ class _WidgetPreferencesState extends State<WidgetPreferences> {
         content: Text(
           requested
               ? '已请求添加校园综合组件，若未弹窗请检查桌面快捷方式权限'
-              : '长按桌面空白处，选择「小部件 → newclass → 校园综合」手动添加',
+              : '长按桌面空白处，选择「小部件 → 协和 → 校园综合」手动添加',
         ),
       ),
     );

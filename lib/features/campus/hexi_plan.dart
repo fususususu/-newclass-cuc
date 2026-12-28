@@ -195,8 +195,6 @@ abstract final class HexiPlan {
     // 星渚广场与学府南路的上下层关系。
     route(boulevard, 27, tint: 0xffe4cb9e, border: 0xffd4b782);
     if (detail) stroke(path(boulevard), 1.8, 0xfffdf9ee);
-    route([811, 462, 775, 490, 536, 682], 10, tint: 0xfff9f5e8);
-    route([25, 479, 149, 617, 297, 784], 12, tint: 0xfff9f5e8);
     route(bridge, 15, tint: 0xfff7f5ee, border: 0xffafc3ba);
     shape([636, 68, 691, 52, 730, 212, 674, 230], 0xffeee6ce);
     if (detail) {
@@ -206,13 +204,23 @@ abstract final class HexiPlan {
         stroke(path([x, y, x + 47, y - 11]), 1.2, 0xffd6ccb4);
       }
     }
-    for (final street in campusRoads) {
-      route(street, roadWidth);
+    final whiteRoads = <(List<double>, double)>[
+      ([811, 462, 775, 490, 536, 682], 10),
+      ([25, 479, 149, 617, 297, 784], 12),
+      for (final street in campusRoads) (street, roadWidth),
+      ([460, 168, 524, 152, 556, 143], 7),
+      ([652, 189, 687, 179, 710, 175], 10),
+      (fieldWalk, 6),
+      ([766, 383, 783, 367, 811, 359], 5),
+    ];
+    // 先画所有白路描边，再统一填白：交叉口共用一条外轮廓，
+    // 避免后画道路的细边把前一条路切成一段段白色条块。
+    for (final (way, width) in whiteRoads) {
+      stroke(path(way), width + 2, 0xffc3d1c4);
     }
-    route([460, 168, 524, 152, 556, 143], 7);
-    route([652, 189, 687, 179, 710, 175], 10);
-    route(fieldWalk, 6, tint: 0xfffdfbf1);
-    route([766, 383, 783, 367, 811, 359], 5);
+    for (final (way, width) in whiteRoads) {
+      stroke(path(way), width, 0xffffffff);
+    }
     tile(
       _at('星驰广场'),
       const Size(142, 31),

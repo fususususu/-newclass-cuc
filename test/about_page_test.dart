@@ -23,7 +23,8 @@ void main() {
     expect(find.text('关于协和'), findsOneWidget);
     expect(find.text('协和'), findsOneWidget);
     expect(find.text('协和 1.8.0 (37)'), findsOneWidget);
-    expect(find.text('adnogpu'), findsOneWidget);
+    expect(find.text('adnogpu'), findsNothing);
+    expect(find.text('GitHub 项目'), findsOneWidget);
     expect(find.text('福建师范大学协和学院'), findsOneWidget);
     expect(find.text('学生独立开发 · 第三方应用'), findsOneWidget);
   });

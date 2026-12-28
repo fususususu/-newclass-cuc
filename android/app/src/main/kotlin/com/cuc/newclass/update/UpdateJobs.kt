@@ -197,7 +197,7 @@ internal object UpdateJobs {
                                 ArchiveError.PACKAGE.name -> error(ArchiveError.PACKAGE.message)
                             }
                             // Never pass release metadata or a caller-supplied URL to another app.
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://newclass.afsmc.cn/#download"))
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/fususususu/-newclass-cuc/releases"))
                                 .addCategory(Intent.CATEGORY_BROWSABLE)
                         }
                         else -> error("未知更新操作")
@@ -213,7 +213,7 @@ internal object UpdateJobs {
                             } else result.success(null)
                         } catch (_: Exception) {
                             if (call.method == "openUpdateWebsite") {
-                                result.error("browser", "无法打开官网，请检查是否已安装浏览器", null)
+                                result.error("browser", "无法打开 GitHub，请检查是否已安装浏览器", null)
                             } else result.error("install", "无法打开系统安装界面", null)
                         }
                     } else result.success(value as? Map<*, *>)

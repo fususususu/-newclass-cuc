@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_links.dart';
 import '../../core/ui/app_ui.dart';
 import '../../core/update/apk_installer.dart';
 import '../../core/update/update_settings.dart';
@@ -304,7 +305,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               (task?.error.isNotEmpty == true ? task?.error : widget.warning);
     final notice = switch (_pending) {
       _ExternalStep.installer => '请在系统安装器中确认，返回后将检查安装结果',
-      _ExternalStep.website => '请在官网下载 Android 版，返回后将检查安装结果',
+      _ExternalStep.website => '请在 GitHub 下载 Android 版，返回后将检查安装结果',
       null when _retryInstall && !_busy && error == null =>
         ready ? '安装未完成或已取消，可重试安装' : '安装未完成，请重新下载',
       _ => null,
@@ -337,7 +338,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                           external: _ExternalStep.website,
                         ),
                   icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                  label: const Text('用浏览器打开官网下载页'),
+                  label: const Text('用浏览器打开 GitHub 下载页'),
                 ),
               if (!ready)
                 TextButton(

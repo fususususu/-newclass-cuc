@@ -12,9 +12,9 @@ import 'package:newclass/features/update/update_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _manifest =
-    '/https://github.com/adnogpu/newclass/releases/download/ios-unsigned/ios.json';
+    '/https://github.com/fususususu/-newclass-cuc/releases/download/ios-unsigned/ios.json';
 const _history =
-    '/https://raw.githubusercontent.com/adnogpu/newclass/main/CHANGELOG.md';
+    '/https://raw.githubusercontent.com/fususususu/-newclass-cuc/main/CHANGELOG.md';
 Map<String, dynamic> _asset(String name) => {
   'name': name,
   'size': 10 << 20,
@@ -163,7 +163,7 @@ void main() {
         service.currentVersion(),
         throwsA(isA<UpdateException>()),
       );
-      expect(await AppVersion.label(), 'newclass');
+      expect(await AppVersion.label(), '协和');
       expect(requests, isEmpty);
     },
     variant: ios,

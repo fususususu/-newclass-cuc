@@ -157,47 +157,51 @@ class CampusVector extends CustomPainter {
       canvas.drawOval(lake, fill);
     }
 
-    void road(List<double> way, {double width = 11}) {
-      line(way, width + 2, border);
-      line(way, width, street);
-    }
-
-    road([...campus, ...campus.take(2)], width: 17);
-
-    road([440, 1093, 528, 1007, 589, 914, 675, 797, 713, 705, 785, 625]);
-    road([
-      467,
-      763,
-      565,
-      774,
-      653,
-      793,
-      677,
-      846,
-      706,
-      901,
-      795,
-      967,
-      838,
-      1007,
-      974,
-      1045,
-    ]);
-    road([565, 325, 561, 546, 568, 618, 561, 753]);
-    road([636, 419, 584, 446, 565, 468]);
-    road([663, 429, 617, 450, 673, 579, 692, 637, 713, 704]);
-    road([462, 761, 547, 759, 622, 753, 685, 779]);
-    road([450, 875, 545, 895, 657, 867, 702, 936, 742, 1024, 764, 1138]);
-    road([493, 1081, 638, 1047, 858, 1004, 935, 982]);
-    road([533, 1209, 716, 1170, 1026, 1095], width: 17);
-    road([592, 1211, 671, 1353, 766, 1462, 833, 1625]);
-    road([548, 1084, 615, 1198, 674, 1321, 760, 1362, 866, 1355, 1138, 1275]);
-    road([862, 1009, 891, 1120, 913, 1228, 969, 1379, 1035, 1562]);
-    road([701, 1331, 742, 1319, 884, 1281, 1044, 1245]);
-    road([673, 1432, 764, 1450, 1026, 1397, 1161, 1394]);
-    road([656, 1510, 728, 1478, 805, 1449], width: 15);
-    road([611, 1204, 642, 1178, 676, 1164], width: 15);
-    road([760, 1501, 821, 1490, 866, 1611], width: 8);
+    final roads = <(List<double>, double)>[
+      (([...campus, ...campus.take(2)]), 17),
+      (([440, 1093, 528, 1007, 589, 914, 675, 797, 713, 705, 785, 625]), 11),
+      (
+        ([
+          467,
+          763,
+          565,
+          774,
+          653,
+          793,
+          677,
+          846,
+          706,
+          901,
+          795,
+          967,
+          838,
+          1007,
+          974,
+          1045,
+        ]),
+        11,
+      ),
+      (([565, 325, 561, 546, 568, 618, 561, 753]), 11),
+      (([636, 419, 584, 446, 565, 468]), 11),
+      (([663, 429, 617, 450, 673, 579, 692, 637, 713, 704]), 11),
+      (([462, 761, 547, 759, 622, 753, 685, 779]), 11),
+      (([450, 875, 545, 895, 657, 867, 702, 936, 742, 1024, 764, 1138]), 11),
+      (([493, 1081, 638, 1047, 858, 1004, 935, 982]), 11),
+      (([533, 1209, 716, 1170, 1026, 1095]), 17),
+      (([592, 1211, 671, 1353, 766, 1462, 833, 1625]), 11),
+      (
+        ([548, 1084, 615, 1198, 674, 1321, 760, 1362, 866, 1355, 1138, 1275]),
+        11,
+      ),
+      (([862, 1009, 891, 1120, 913, 1228, 969, 1379, 1035, 1562]), 11),
+      (([701, 1331, 742, 1319, 884, 1281, 1044, 1245]), 11),
+      (([673, 1432, 764, 1450, 1026, 1397, 1161, 1394]), 11),
+      (([656, 1510, 728, 1478, 805, 1449]), 15),
+      (([611, 1204, 642, 1178, 676, 1164]), 15),
+      (([760, 1501, 821, 1490, 866, 1611]), 8),
+    ];
+    // 步行支路先画，主路整体压在下面；主路全部先描边、再统一填白，
+    // 路口就不会出现后画道路的细边把前一条路切成一段段的条块。
     if (level >= 2) {
       for (final p in <List<double>>[
         [492, 564, 539, 554, 538, 494],
@@ -215,6 +219,12 @@ class CampusVector extends CustomPainter {
       ]) {
         line(p, 6, street);
       }
+    }
+    for (final (way, width) in roads) {
+      line(way, width + 2, border);
+    }
+    for (final (way, width) in roads) {
+      line(way, width, street);
     }
     void block(
       Offset center,
@@ -366,8 +376,8 @@ class CampusVector extends CustomPainter {
     hits.clear();
     final occupied = <Rect>[];
     final chosen = selected;
-    final localScale=area.width*zoom*hexiScale/campusMapWidth;
-    final individual=localScale>=.7;
+    final localScale = area.width * zoom * hexiScale / campusMapWidth;
+    final individual = localScale >= .7;
     bool cluster(CampusPlace p) =>
         p.hexi && HexiPlan.clusterNames.contains(p.name);
     final sorted = <CampusPlace>[
@@ -397,14 +407,14 @@ class CampusVector extends CustomPainter {
         Rect.fromCircle(center: mapPoint(area, chosen), radius: 10 / zoom),
       );
     }
-    final inverse=Matrix4.inverted(controller.value);
-    final visible = MatrixUtils.transformRect(
-      inverse,
-      Offset.zero & size,
-    );
+    final inverse = Matrix4.inverted(controller.value);
+    final visible = MatrixUtils.transformRect(inverse, Offset.zero & size);
     occupied.addAll([
-      MatrixUtils.transformRect(inverse,const Rect.fromLTWH(0,0,148,54)),
-      MatrixUtils.transformRect(inverse,Rect.fromLTWH(size.width-69,size.height-124,69,124)),
+      MatrixUtils.transformRect(inverse, const Rect.fromLTWH(0, 0, 148, 54)),
+      MatrixUtils.transformRect(
+        inverse,
+        Rect.fromLTWH(size.width - 69, size.height - 124, 69, 124),
+      ),
     ]);
     for (final place in sorted) {
       if (!seen.add(place)) continue;
@@ -452,7 +462,7 @@ class CampusVector extends CustomPainter {
       )..layout();
       final track = place.name == '协和田径场';
       final lift = track && level > 1
-          ? (-96.0 * localScale-8).clamp(-size.height*.39,-26.0)
+          ? (-96.0 * localScale - 8).clamp(-size.height * .39, -26.0)
           : focus
           ? (place.hexi ? -23.0 : -28.0)
           : 0.0;
@@ -462,8 +472,9 @@ class CampusVector extends CustomPainter {
         width: tp.width + (small ? 3 : 9) / zoom,
         height: tp.height + 5 / zoom,
       );
-      final safe=visible.deflate(2/zoom);
-      if (!safe.contains(box.topLeft) || !safe.contains(box.bottomRight) ||
+      final safe = visible.deflate(2 / zoom);
+      if (!safe.contains(box.topLeft) ||
+          !safe.contains(box.bottomRight) ||
           (!focus && occupied.any((r) => r.overlaps(box)))) {
         tp.dispose();
         continue;

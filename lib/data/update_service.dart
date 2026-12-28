@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/app_links.dart';
 import '../core/app_version.dart';
 
 export '../core/app_version.dart' show InstalledVersion;
@@ -53,7 +54,7 @@ enum UpdateRoute {
 
   Uri asset(String file) => Uri.https(
     candidates.first.host,
-    '/https://github.com/adnogpu/newclass/releases/download/latest/$file',
+    '/https://github.com/$appGithubOwner/$appGithubRepo/releases/download/latest/$file',
   );
 }
 
@@ -268,8 +269,8 @@ class UpdateService {
     });
   }
 
-  // TODO(待配置): 协和版更新源尚未建立，禁用原仓库更新检查，
-  // 避免把原版安装包当协和版更新。建好 fork 发布源后移除守卫并换 URL。
+  // 协和版 GitHub Releases 尚未建立，先保持禁用，避免把原版安装包当成本版；
+  // 发布源建好后移除守卫即可启用自动更新，URL 已指向协和仓库。
   static const updatesEnabled = false;
 
   Future<T> _fetch<T extends Object>(

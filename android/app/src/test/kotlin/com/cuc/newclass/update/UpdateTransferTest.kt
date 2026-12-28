@@ -47,7 +47,7 @@ class UpdateTransferTest {
         reply: (URL) -> Reply,
     ) = UpdateTransfer(pkg, folder.root, check, progress) { url ->
         assertEquals("https", url.protocol)
-        assertEquals("/https://github.com/adnogpu/newclass/releases/download/latest/newclass.apk", url.path)
+        assertEquals("/https://github.com/fususususu/-newclass-cuc/releases/download/latest/newclass.apk", url.path)
         reply(url).also { requests.add(it) }
     }
 

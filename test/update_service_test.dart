@@ -61,7 +61,7 @@ void main() {
     expect(info.sizeMb, closeTo(84, 0.01));
     expect(
       info.downloadUrl,
-      'https://v4.gh-proxy.org/https://github.com/adnogpu/newclass/releases/download/latest/newclass.apk',
+      'https://v4.gh-proxy.org/https://github.com/fususususu/-newclass-cuc/releases/download/latest/newclass.apk',
     );
     expect(UpdateRoute.cdn.asset(info.apk).host, 'cdn.gh-proxy.org');
   });
@@ -182,7 +182,7 @@ void main() {
         expect(request.url.scheme, 'https');
         expect(
           request.url.path,
-          '/https://github.com/adnogpu/newclass/releases/download/latest/version.json',
+          '/https://github.com/fususususu/-newclass-cuc/releases/download/latest/version.json',
         );
         calls.add(request.url.host);
         return switch (calls.length) {
@@ -480,7 +480,7 @@ void main() {
     });
     expect(calls, isEmpty);
     expect(find.text('立即安装'), findsNothing);
-    await tester.tap(find.text('用浏览器打开官网下载页'));
+    await tester.tap(find.text('用浏览器打开 GitHub 下载页'));
     await tester.pumpAndSettle();
     expect(calls, ['openUpdateWebsite']);
     expect(find.text('更新已完成'), findsNothing);
@@ -503,7 +503,7 @@ void main() {
         if (call.method == 'openUpdateWebsite') {
           launches++;
           expect(call.arguments, isNull);
-          throw PlatformException(code: 'browser', message: '无法打开官网');
+          throw PlatformException(code: 'browser', message: '无法打开 GitHub');
         }
         fail('Unexpected ${call.method}');
       });
@@ -514,13 +514,13 @@ void main() {
         () => MockClient((_) async => throw http.ClientException('offline')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('官网下载'), findsOneWidget);
+      expect(find.text('GitHub 更新'), findsOneWidget);
       await check;
       expect(launches, 0);
-      await tester.tap(find.text('官网下载'));
+      await tester.tap(find.text('GitHub 更新'));
       await tester.pumpAndSettle();
       expect(launches, 1);
-      expect(find.text('无法打开官网'), findsOneWidget);
+      expect(find.text('无法打开 GitHub'), findsOneWidget);
     },
   );
 
@@ -546,7 +546,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('签名不同，勿卸载原应用'), findsOneWidget);
       expect(find.text('重试安装'), findsNothing);
-      expect(find.text('用浏览器打开官网下载页'), findsNothing);
+      expect(find.text('用浏览器打开 GitHub 下载页'), findsNothing);
       await tester.tap(find.text('稍后'));
       await tester.pumpAndSettle();
     },
@@ -563,7 +563,7 @@ void main() {
       expect(find.textContaining('勿卸载原应用'), findsOneWidget);
       expect(find.text('立即安装'), findsNothing);
       expect(find.text('重试下载'), findsNothing);
-      expect(find.text('用浏览器打开官网下载页'), findsNothing);
+      expect(find.text('用浏览器打开 GitHub 下载页'), findsNothing);
       await tester.tap(find.text('稍后'));
       await tester.pumpAndSettle();
     });

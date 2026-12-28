@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_version.dart';
 import '../../core/ui/app_ui.dart';
+import '../../core/ui/project_link.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -65,26 +66,27 @@ class AboutPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 18),
-                const SectionLabel(text: '开发者'),
+                const SectionLabel(text: '项目信息'),
                 const SizedBox(height: 10),
                 Card(
                   margin: EdgeInsets.zero,
                   child: Column(
                     children: [
                       _AboutRow(
-                        icon: Icons.person_outline_rounded,
-                        label: '作者',
-                        value: 'adnogpu',
+                        icon: Icons.code_rounded,
+                        label: 'GitHub 项目',
+                        value: '协和 · 更新与源码',
+                        onTap: () => openProjectLink(context),
                       ),
                       const Divider(indent: 66, endIndent: 16),
-                      _AboutRow(
+                      const _AboutRow(
                         icon: Icons.school_outlined,
                         label: '面向学校',
                         value: '福建师范大学协和学院',
                       ),
                       const Divider(indent: 66, endIndent: 16),
                       const _AboutRow(
-                        icon: Icons.code_rounded,
+                        icon: Icons.verified_user_outlined,
                         label: '项目性质',
                         value: '学生独立开发 · 第三方应用',
                       ),
@@ -135,40 +137,53 @@ class _AboutRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.onTap,
   });
 
   final IconData icon;
   final String label;
   final String value;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      child: Row(
-        children: [
-          IconBadge(
-            icon: icon,
-            size: 38,
-            radius: 12,
-            color: scheme.primary,
-            background: scheme.primary.withValues(alpha: 0.1),
-          ),
-          const SizedBox(width: 12),
-          Expanded(child: Text(label, style: theme.textTheme.titleMedium)),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Row(
+          children: [
+            IconBadge(
+              icon: icon,
+              size: 38,
+              radius: 12,
+              color: scheme.primary,
+              background: scheme.primary.withValues(alpha: 0.1),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(label, style: theme.textTheme.titleMedium)),
+            const SizedBox(width: 12),
+            Flexible(
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
-        ],
+            if (onTap != null) ...[
+              const SizedBox(width: 6),
+              Icon(
+                Icons.open_in_new_rounded,
+                size: 16,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

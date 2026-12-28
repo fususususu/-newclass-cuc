@@ -49,6 +49,7 @@ flutter build apk --release
 ```
 
 - GitHub Actions：`.github/workflows/main.yml` 在 push 到 `main` 时执行分析、适配测试并构建 release APK，构建产物以 Actions artifact 保存。
+- 应用内「GitHub 更新」入口与关于页的 GitHub 项目链接都指向本仓库；目前应用内自动下载更新仍待 GitHub Releases 配置，新版本先以源码与 Actions 产物为准。
 - 仓库不提交生成式图标和验证码模型等大体积资源；CI 会在构建前生成占位图标并下载 ddddocr 模型。本地构建若缺少这些资源，请参照 workflow 准备。
 - 固定签名使用 `android/app/xiehe-signing.keystore.b64`（仅自签分发用途）。不要重新生成 keystore 或修改别名、密码，否则已安装用户无法覆盖升级。
 - 发布新版本时，同时修改 `pubspec.yaml` 的 `version: 1.0.N+N` 与 `lib/core/app_version.dart` 的 `buildNumber`、`displayName`、`diagTag`；`test/app_version_test.dart` 会检查一致性。

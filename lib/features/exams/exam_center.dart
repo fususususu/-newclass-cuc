@@ -452,6 +452,16 @@ class ExamAgendaStrip extends StatelessWidget {
     );
     if (weekStart == null) {
       final today = items.where((e) => e.record.end!.isAfter(now));
+      final upcoming = store.active.where((e) {
+        final examDay = e.record.day;
+        final end = e.record.end;
+        return examDay != null &&
+            end != null &&
+            examDay.isAfter(day) &&
+            end.isAfter(now);
+      }).toList()..sort((a, b) => a.record.start!.compareTo(b.record.start!));
+      final shown = upcoming.take(3).toList();
+      final colors = Theme.of(context).colorScheme;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -466,6 +476,74 @@ class ExamAgendaStrip extends StatelessWidget {
               title: const Text('今天有待核对的考试安排'),
               onTap: () => showExams(context, review: true),
             ),
+          if (shown.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 8, 0, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '近期考试',
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => showExams(context),
+                    child: const Text('全部'),
+                  ),
+                ],
+              ),
+            ),
+            for (final item in shown) ...[
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: InkWell(
+                  onTap: () => showExam(context, item),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.assignment_outlined, color: colors.tertiary),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.record.course,
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${item.record.dateLabel} · ${item.record.kindLabel}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              Text(
+                                '${item.record.timeLabel} · ${item.record.roomLabel}',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: colors.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Icon(
+                            Icons.chevron_right_rounded,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ],
       );
     }

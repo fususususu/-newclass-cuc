@@ -68,7 +68,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage>
         content: Text(
           ok
               ? '已请求添加${kind.title}，确认后可在上方单独设置'
-              : '长按桌面空白处，选择「小部件 → newclass → ${kind.title}」手动添加',
+              : '长按桌面空白处，选择「小部件 → 协和 → ${kind.title}」手动添加',
         ),
       ),
     );
@@ -107,7 +107,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage>
               Text('添加到主屏幕', style: title),
               const SizedBox(height: 8),
               const Text(
-                '长按主屏幕空白处，点「编辑」或「+」，选择「添加小组件」。搜索 newclass，左右滑动选择尺寸，再点「添加小组件」。',
+                '长按主屏幕空白处，点「编辑」或「+」，选择「添加小组件」。搜索协和，左右滑动选择尺寸，再点「添加小组件」。',
               ),
               const Divider(height: 32),
               Text('可用组件', style: title),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_version.dart' show AppVersion;
+import '../../core/ui/project_link.dart';
 import '../../core/update/apk_installer.dart';
 import '../../core/update/update_settings.dart';
 import '../../data/update_service.dart';
@@ -68,6 +69,13 @@ UpdateInfo _taskInfo(UpdateDownload task, UpdateSettings settings) {
 /// Used by both Settings and the newclass://update deep link.
 Future<void> openUpdateCenter(BuildContext context) =>
     _open(context, history: false);
+
+/// Settings entry: when the fork has no configured update source yet, take the
+/// user straight to the 协和 GitHub updates page instead of showing an error.
+Future<void> openUpdateEntry(BuildContext context) {
+  if (UpdateService.updatesEnabled) return openUpdateCenter(context);
+  return openProjectLink(context, updates: true);
+}
 
 Future<void> _open(BuildContext context, {required bool history}) async {
   if (updateDialogOpen) return;
@@ -154,7 +162,7 @@ Future<void> _open(BuildContext context, {required bool history}) async {
           ),
           action: offerWebsite
               ? SnackBarAction(
-                  label: '官网下载',
+                  label: 'GitHub 更新',
                   onPressed: () async {
                     try {
                       await ApkInstaller.openWebsite();
@@ -165,7 +173,7 @@ Future<void> _open(BuildContext context, {required bool history}) async {
                             content: Text(
                               error is UpdateException
                                   ? error.message
-                                  : '无法打开官网',
+                                  : '无法打开 GitHub',
                             ),
                           ),
                         );

@@ -96,7 +96,7 @@ extension IOSUpdateService on UpdateService {
     route,
     (candidate) => Uri.https(
       candidate.host,
-      '/https://github.com/adnogpu/newclass/releases/download/ios-unsigned/ios.json',
+      '/https://github.com/$appGithubOwner/$appGithubRepo/releases/download/ios-unsigned/ios.json',
     ),
     (body) => IOSUpdateInfo.fromJson(jsonDecode(body) as Map<String, dynamic>),
   );
@@ -107,7 +107,7 @@ extension IOSUpdateService on UpdateService {
     route,
     (candidate) => Uri.https(
       candidate.host,
-      '/https://raw.githubusercontent.com/adnogpu/newclass/main/CHANGELOG.md',
+      '/https://raw.githubusercontent.com/$appGithubOwner/$appGithubRepo/main/CHANGELOG.md',
     ),
     (body) {
       final heading = RegExp(r'^## \d', multiLine: true).firstMatch(body);

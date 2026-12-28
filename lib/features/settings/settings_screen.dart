@@ -19,6 +19,7 @@ import '../schedule/home_layout.dart';
 import '../schedule/schedule_preferences.dart';
 import '../student/profile_page.dart';
 import '../wallpaper/wallpaper.dart';
+import '../../data/update_service.dart';
 import '../update/update_preferences.dart';
 import 'diagnostics.dart';
 import 'cache_management.dart';
@@ -281,16 +282,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             future: _versionLabel,
             builder: (context, snapshot) => _SettingsRow(
               icon: Icons.system_update_alt_rounded,
-              label: '检查更新',
+              label: UpdateService.updatesEnabled ? '检查更新' : 'GitHub 更新',
               value: snapshot.data ?? '协和',
-              onTap: () => openUpdateCenter(context),
+              onTap: () => openUpdateEntry(context),
             ),
           ),
           separator,
           _SettingsRow(
             icon: Icons.info_outline_rounded,
             label: '关于协和',
-            value: '作者 · adnogpu',
+            value: '协和 · 开源项目',
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute<void>(builder: (_) => const AboutPage()),
