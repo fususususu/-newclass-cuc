@@ -1,6 +1,6 @@
 import ICAL from "./ical.mjs";
 import { api } from "./config.mjs";
-import { parse, seal, open, request } from "./vault.mjs";
+import { parse, seal, open, request, secret } from "./vault.mjs";
 const $ = (s) => document.querySelector(s),
   dialog = $("dialog"),
   status = $("#status"),
@@ -55,7 +55,8 @@ function render() {
   list.replaceChildren();
   $("#empty").hidden = !!state.rows;
   $("#sync").hidden = !state.code;
-  $("#share").hidden = !state.code?.split(".")[2];
+  $("#init").hidden = !!state.code;
+  $("#full").hidden = $("#share").hidden = !state.code?.split(".")[2];
   $("#publish").hidden =
     !state.rows || (!!state.code && !state.code.split(".")[2]);
   if (!state.rows) return;
@@ -194,7 +195,11 @@ $("#clear").onclick = () => {
   }
 };
 async function pull(code = state.code, restore = false) {
-  if (!api || !code || busy) return;
+  if (!code) {
+    feedback.textContent = "请先粘贴配对码。";
+    return;
+  }
+  if (!api || busy) return;
   busy = true;
   const g = generation;
   try {
@@ -227,8 +232,41 @@ async function pull(code = state.code, restore = false) {
     busy = false;
   }
 }
+$("#init").onclick = async () => {
+  const field = $("#code");
+  try {
+    const code = [secret(), secret(), field.value.trim()].join(".");
+    parse(code);
+    if (!state.rows) {
+      feedback.textContent = "请先导入学期日历。";
+      return;
+    }
+    await navigator.clipboard.writeText(code);
+    field.value = code;
+    feedback.textContent =
+      "完整配对码已复制，请妥善保存，再点击上传当前课表。不要发送给管理员。";
+  } catch {
+    feedback.textContent = "请检查邀请码并允许复制。";
+  }
+};
+$("#full").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(state.code);
+    feedback.textContent = "已复制完整配对码，请勿外传。";
+  } catch {
+    feedback.textContent = "请允许复制。";
+  }
+};
 $("#pair").onclick = () => pull($("#code").value.trim());
-$("#recover").onclick = () => pull($("#code").value.trim(), true);
+$("#recover").onclick = () => {
+  const value = $("#code").value.trim();
+  const [key, , grant] = value.split(".");
+  if (!key || !grant) {
+    feedback.textContent = "请在已保存的配对码末尾加英文句点和一次性凭证。";
+    return;
+  }
+  pull(key + "." + value.split(".").at(-1), true);
+};
 $("#share").onclick = async () => {
   try {
     await navigator.clipboard.writeText(
