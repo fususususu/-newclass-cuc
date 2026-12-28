@@ -147,8 +147,11 @@ List<PersonalExam> matchExams(ProjectionInput data) {
     if (visible.day == null || visible.time == null) {
       match = match.review('日期或考试时间不明确，不计入日程');
     }
-    if (visible.multipleRooms || !visible.roomKnown && !e.manual && (pref.include != true || stale)) {
-      match = match.review(visible.multipleRooms?'同一行列出多个考场，需核对本人教室':'具体考场未确认');
+    // 确认了个人资格仍不等于核实了考场，地点只从明确的原表或个人修改中取。
+    if (visible.multipleRooms || !visible.roomKnown && !e.manual) {
+      match = match.review(
+        visible.multipleRooms ? '同一行列出多个考场，需核对本人教室' : '具体考场未确认',
+      );
     }
     final seat =
         visible.manual ||

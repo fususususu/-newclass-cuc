@@ -13,6 +13,7 @@ import '../../core/widgets/widget_data.dart';
 import '../../core/widgets/planner_bridge.dart';
 import '../../theme/appearance.dart';
 import '../backup/backup.dart';
+import '../launch/opening_settings.dart';
 import '../schedule/cat_profile.dart';
 import '../schedule/home_layout.dart';
 import '../schedule/schedule_preferences.dart';
@@ -165,6 +166,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute<void>(builder: (_) => const WallpaperPage()),
+            ),
+          ),
+          separator,
+          _SettingsRow(
+            icon: Icons.auto_awesome_outlined,
+            label: '启动动画',
+            value: '七时段预览',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const OpeningSettingsPage(),
+              ),
             ),
           ),
           separator,

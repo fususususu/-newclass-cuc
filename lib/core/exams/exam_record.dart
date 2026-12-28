@@ -82,9 +82,11 @@ class ExamRecord {
   String get audienceLabel => StudentNumbers.display(audience);
   String get dateLabel => day == null ? '日期待确认' : examDateLabel(day!);
   String get timeLabel => examTimeLabel(time);
-  bool get combinedSupplement=>uncertainty.contains('补考、缓考合并');
-  String get kindLabel=>combinedSupplement?'补考 / 缓考待核对':kind.label;
-  bool get multipleRooms => RegExp(r'\d{2,4}\s*[,，、/；;或]\s*(?:[A-Za-z]\d[-－]?)?\d{2,4}').hasMatch(room);
+  bool get combinedSupplement => uncertainty.contains('补考、缓考合并');
+  String get kindLabel => combinedSupplement ? '补考 / 缓考待核对' : kind.label;
+  bool get multipleRooms =>
+      RegExp(r'\d{2,4}\s*[,，、/；;或]\s*(?:[A-Za-z]\d[-－]?)?\d{2,4}')
+          .hasMatch(room);
   bool get roomKnown =>
       room.isNotEmpty &&
       !multipleRooms &&
@@ -241,8 +243,17 @@ class PersonalExam {
       conflicts.isEmpty &&
       record.start != null &&
       record.end != null;
-  bool get needsReview =>
+
+  /// 用户已经明确选择纳入，且官方行版本没有变化。
+  bool get confirmed => !stale && preference.include == true;
+
+  /// 仍需处理的信息问题：匹配依据、冲突或无法确定的时间考场。
+  /// 用户确认纳入后可以移出“待核对”，但这里仍保留提醒，避免静默丢考。
+  bool get unresolved =>
       !hidden &&
       !original.cancelled &&
       (match.state == Relevance.review || conflicts.isNotEmpty);
+
+  /// “待核对”队列只包含尚未明确决定、或官方内容已变化的条目。
+  bool get needsReview => unresolved && !confirmed;
 }

@@ -80,6 +80,14 @@ void main() {
     );
   }
 
+  testWidgets('清晨冷启动后首页与开屏问候保持一致', (tester) async {
+    now = DateTime(2026, 12, 13, 5, 32);
+    await pumpSchedule(tester, [sunday]);
+    await tester.pumpAndSettle();
+    expect(find.text('早上好！'), findsOneWidget);
+    expect(find.text('凌晨好！'), findsNothing);
+  });
+
   testWidgets('最后一节下课后显示湖景和明日首课，跨周详情正确、傍晚换夜景', (tester) async {
     await tester.binding.setSurfaceSize(const Size(360, 745));
     addTearDown(() => tester.binding.setSurfaceSize(null));

@@ -41,13 +41,7 @@ class _TodayHeader extends StatelessWidget {
       counts.update(lesson.status, (count) => count + 1, ifAbsent: () => 1);
     }
     final remaining = courses.length - (counts[LessonStatus.ended] ?? 0);
-    final greeting = switch (now.hour) {
-      < 6 => '凌晨好！',
-      < 12 => '上午好！',
-      < 14 => '中午好！',
-      < 18 => '下午好！',
-      _ => '晚上好！',
-    };
+    final greeting = '${OrbitPeriod.at(now).greeting}！';
     final date = Text(
       "${DateFormat('M月d日').format(now)} 周${_days[now.weekday - 1]}${week != null ? ' · 第 $week 周' : ''}",
       style: theme.textTheme.titleSmall?.copyWith(
@@ -283,10 +277,12 @@ class _DayAgenda extends StatelessWidget {
                   children: [
                     ExamAgendaStrip(now: now),
                     const StudentPrompt(),
-                    _HomeColumns(children: [
-                      for (final module in modules) moduleCard(module),
-                      ?choose,
-                    ]),
+                    _HomeColumns(
+                      children: [
+                        for (final module in modules) moduleCard(module),
+                        ?choose,
+                      ],
+                    ),
                   ],
                 ),
               );

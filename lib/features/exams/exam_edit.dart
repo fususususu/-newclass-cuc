@@ -7,21 +7,22 @@ import '../../core/exams/exam_time.dart';
 import '../../core/student/student_numbers.dart';
 import 'academic_store.dart';
 
-Future<void> saveExamAction(
+Future<bool> saveExamAction(
   BuildContext context,
   Future<void> Function() change, {
   bool close = false,
 }) async {
   try {
     await change();
-    if (!context.mounted) return;
-    if (close) Navigator.pop(context);
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('未能保存，请检查当前账号与最新安排')));
     }
+    return false;
   }
+  if (context.mounted && close) Navigator.pop(context);
+  return true;
 }
 
 Future<void> editExam(BuildContext context, {PersonalExam? item}) async {
@@ -153,110 +154,114 @@ class _EditExamState extends State<_EditExam> {
           key: _form,
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
-            child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,
-            children: [
-              if (widget.initial?.manual == false)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 12),
-                  child: Text('只更改本机日程，官方原文和变更记录会保留。'),
-                ),
-              TextFormField(
-                controller: _name,
-                maxLength: 100,
-                decoration: const InputDecoration(
-                  labelText: '课程全称',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (v) => (v ?? '').trim().isEmpty ? '请输入课程名称' : null,
-              ),
-              DropdownButtonFormField<ExamKind>(
-                initialValue: _kind,
-                decoration: const InputDecoration(
-                  labelText: '考试性质',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  for (final k in ExamKind.values)
-                    DropdownMenuItem(value: k, child: Text(k.label)),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => _kind = v);
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.event_outlined),
-                title: Text(_date == null ? '选择日期' : examDateLabel(_date!)),
-                onTap: _pickDate,
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _pickTime(true),
-                      child: Text(
-                        _start == null ? '开考时间' : examClockLabel(_start!),
-                      ),
-                    ),
-                  ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (widget.initial?.manual == false)
                   const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12),
-                    child: Text('至'),
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Text('只更改本机日程，官方原文和变更记录会保留。'),
                   ),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _pickTime(false),
-                      child: Text(
-                        _end == null ? '结束时间' : examClockLabel(_end!),
+                TextFormField(
+                  controller: _name,
+                  maxLength: 100,
+                  decoration: const InputDecoration(
+                    labelText: '课程全称',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (v) => (v ?? '').trim().isEmpty ? '请输入课程名称' : null,
+                ),
+                DropdownButtonFormField<ExamKind>(
+                  initialValue: _kind,
+                  decoration: const InputDecoration(
+                    labelText: '考试性质',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    for (final k in ExamKind.values)
+                      DropdownMenuItem(value: k, child: Text(k.label)),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => _kind = v);
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.event_outlined),
+                  title: Text(_date == null ? '选择日期' : examDateLabel(_date!)),
+                  onTap: _pickDate,
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => _pickTime(true),
+                        child: Text(
+                          _start == null ? '开考时间' : examClockLabel(_start!),
+                        ),
                       ),
                     ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      child: Text('至'),
+                    ),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => _pickTime(false),
+                        child: Text(
+                          _end == null ? '结束时间' : examClockLabel(_end!),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_error != null)
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
-                ],
-              ),
-              if (_error != null)
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              const SizedBox(height: 20),
-              TextFormField(
-                controller: _room,
-                maxLength: 80,
-                decoration: const InputDecoration(
-                  labelText: '考试地点',
-                  hintText: '不确定可留空',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              TextFormField(
-                controller: _seat,
-                maxLength: 16,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(
-                    RegExp(r'[A-Za-z0-9\-座号排]'),
+                const SizedBox(height: 20),
+                TextFormField(
+                  controller: _room,
+                  maxLength: 80,
+                  decoration: const InputDecoration(
+                    labelText: '考试地点',
+                    hintText: '不确定可留空',
+                    border: OutlineInputBorder(),
                   ),
-                ],
-                decoration: const InputDecoration(
-                  labelText: '本人座位号（可选）',
-                  border: OutlineInputBorder(),
                 ),
-              ),
-              TextFormField(
-                controller: _notes,
-                minLines: 2,
-                maxLines: 5,
-                maxLength: 500,
-                decoration: const InputDecoration(
-                  labelText: '备注',
-                  border: OutlineInputBorder(),
+                TextFormField(
+                  controller: _seat,
+                  maxLength: 16,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(
+                      RegExp(r'[A-Za-z0-9\-座号排]'),
+                    ),
+                  ],
+                  decoration: const InputDecoration(
+                    labelText: '本人座位号（可选）',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              FilledButton.icon(
-                onPressed: _save,
-                icon: const Icon(Icons.check),
-                label: const Text('保存考试'),
-              ),
-            ]),
+                TextFormField(
+                  controller: _notes,
+                  minLines: 2,
+                  maxLines: 5,
+                  maxLength: 500,
+                  decoration: const InputDecoration(
+                    labelText: '备注',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: _save,
+                  icon: const Icon(Icons.check),
+                  label: const Text('保存考试'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

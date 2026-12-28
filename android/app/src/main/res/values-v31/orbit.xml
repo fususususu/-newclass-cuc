@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowSplashScreenBackground">@color/orbit_launch</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_orbit_boot</item>
+        <item name="android:windowBackground">@color/orbit_launch</item>
+        <item name="android:statusBarColor">@color/orbit_launch</item>
+        <item name="android:navigationBarColor">@color/orbit_launch</item>
+    </style>
+</resources>

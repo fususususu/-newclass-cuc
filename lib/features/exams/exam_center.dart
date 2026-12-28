@@ -60,16 +60,22 @@ class _ExamCenterState extends State<ExamCenter> with ExamMinute {
           ? _View.history
           : e.needsReview
           ? _View.review
-          : e.record.end?.isAfter(now) == true
+          : (e.record.end?.isAfter(now) == true ||
+                (e.confirmed && e.unresolved && e.record.end == null))
           ? _View.upcoming
           : _View.history;
       groups[tab]!.add(e);
     }
     final review = groups[_View.review]!;
-    final recent = groups[_View.upcoming]!.firstOrNull;
+    final recent = groups[_View.upcoming]!.where((e) => e.active).firstOrNull;
     final shown = groups[_view]!
-        .where((e) => _kind == null || e.record.kind == _kind ||
-          e.record.combinedSupplement && (_kind==ExamKind.makeup || _kind==ExamKind.deferred))
+        .where(
+          (e) =>
+              _kind == null ||
+              e.record.kind == _kind ||
+              e.record.combinedSupplement &&
+                  (_kind == ExamKind.makeup || _kind == ExamKind.deferred),
+        )
         .toList();
     if (_view == _View.history) {
       shown.sort(
@@ -232,9 +238,11 @@ class _ExamCenterState extends State<ExamCenter> with ExamMinute {
                         : item.original.missing
                         ? '新表未列出'
                         : item.conflicts.isNotEmpty
-                        ? '考场冲突'
+                        ? (item.confirmed ? '已确认 · 有冲突' : '考场冲突')
                         : item.needsReview
                         ? '待核对'
+                        : item.unresolved && item.confirmed
+                        ? '已确认 · 待完善'
                         : e.manual
                         ? '个人添加'
                         : '';
@@ -256,24 +264,33 @@ class _ExamCenterState extends State<ExamCenter> with ExamMinute {
                         Card(
                           child: ListTile(
                             leading: Icon(
-                              item.needsReview
+                              item.unresolved
                                   ? Icons.warning_amber_rounded
                                   : Icons.assignment_outlined,
-                              color: item.needsReview
+                              color: item.unresolved
                                   ? colors.error
                                   : colors.tertiary,
                             ),
                             title: Text(e.course),
                             subtitle: Text(
                               '${e.kindLabel}${marked.isEmpty ? '' : ' · $marked'}\n${e.timeLabel} · ${e.roomLabel}'
-                              '${item.needsReview && item.match.reasons.isNotEmpty ? '\n${item.match.reasons.last}' : ''}',
+                              '${item.unresolved && item.match.reasons.isNotEmpty ? '\n${item.match.reasons.last}' : ''}',
                             ),
                             trailing: Icon(
                               item.preference.minutes != null && item.active
                                   ? Icons.notifications_active_outlined
                                   : Icons.chevron_right,
                             ),
-                            onTap: () => showExam(context, item),
+                            onTap: () => showExam(
+                              context,
+                              item,
+                              reviewQueue: _view == _View.review
+                                  ? [
+                                      for (final entry in shown)
+                                        entry.original.id,
+                                    ]
+                                  : null,
+                            ),
                           ),
                         ),
                       ],

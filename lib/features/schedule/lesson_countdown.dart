@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/schedule/today_agenda.dart';
+import '../launch/orbit_period.dart';
 
 /// Uses the agenda's clock so resuming the app and minute ticks stay in sync.
 class LessonCountdown extends StatelessWidget {
@@ -288,8 +289,7 @@ class _LakePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final night =
         Theme.of(context).brightness == Brightness.dark ||
-        now.hour < 6 ||
-        now.hour >= 18;
+        OrbitPeriod.useNightScene(now);
     return ClipRRect(
       // 硬边裁剪免 AA 遮罩层，滚动时不逐帧走离屏合成。
       clipBehavior: Clip.hardEdge,

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.55+55
+version: 1.0.56+56
 
 environment:
   sdk: ^3.14.0
@@ -81,6 +81,13 @@ flutter:
     - assets/campus_map.webp
     - assets/xiehe_day.webp
     - assets/xiehe_night.webp
+    - assets/orbit/
+    - assets/launch-font/OFL.txt
+
+  fonts:
+    - family: OrbitLaunch
+      fonts:
+        - asset: assets/launch-font/OrbitLaunch.ttf
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

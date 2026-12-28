@@ -13,16 +13,20 @@ import '../campus/campus_places.dart';
 import 'academic_store.dart';
 import 'exam_edit.dart';
 
-Future<void> showExam(BuildContext context, PersonalExam exam) =>
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ExamDetailPage(
-          id: exam.original.id,
-          owner: context.read<AcademicStore>().session,
-        ),
-      ),
-    );
+Future<void> showExam(
+  BuildContext context,
+  PersonalExam exam, {
+  List<String>? reviewQueue,
+}) => Navigator.push<void>(
+  context,
+  MaterialPageRoute(
+    builder: (_) => ExamDetailPage(
+      id: exam.original.id,
+      owner: context.read<AcademicStore>().session,
+      reviewQueue: reviewQueue,
+    ),
+  ),
+);
 
 /// 复用页面的分钟精度，不启动秒级定时器。离开当前路由时暂停。
 mixin ExamMinute<T extends StatefulWidget> on State<T> {
@@ -46,14 +50,24 @@ mixin ExamMinute<T extends StatefulWidget> on State<T> {
 }
 
 class ExamDetailPage extends StatefulWidget {
-  const ExamDetailPage({super.key, required this.id, required this.owner});
+  const ExamDetailPage({
+    super.key,
+    required this.id,
+    required this.owner,
+    this.reviewQueue,
+  });
   final String id;
   final AcademicSession owner;
+
+  /// 从“待核对”列表打开时传入的可见队列；决定后自动处理下一条。
+  final List<String>? reviewQueue;
   @override
   State<ExamDetailPage> createState() => _ExamDetailPageState();
 }
 
 class _ExamDetailPageState extends State<ExamDetailPage> with ExamMinute {
+  bool _savingDecision = false;
+
   Future<void> _remind(PersonalExam exam) async {
     final store = context.read<AcademicStore>();
     final choice = await showModalBottomSheet<int>(
@@ -141,6 +155,42 @@ class _ExamDetailPageState extends State<ExamDetailPage> with ExamMinute {
     }
   }
 
+  void _advanceReview(AcademicStore store) {
+    final queue = widget.reviewQueue;
+    if (!mounted || queue == null) return;
+    final pendingIds = {for (final e in store.review) e.original.id};
+    final at = queue.indexOf(widget.id);
+    final order = at >= 0
+        ? [
+            for (var i = 1; i <= queue.length; i++)
+              queue[(at + i) % queue.length],
+          ]
+        : [...queue];
+    PersonalExam? next;
+    for (final id in order) {
+      if (id == widget.id || !pendingIds.contains(id)) continue;
+      final candidate = store.find(id);
+      if (candidate != null && candidate.needsReview) {
+        next = candidate;
+        break;
+      }
+    }
+    if (next == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final target = next;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => ExamDetailPage(
+          id: target.original.id,
+          owner: widget.owner,
+          reviewQueue: queue,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AcademicStore>();
@@ -165,7 +215,8 @@ class _ExamDetailPageState extends State<ExamDetailPage> with ExamMinute {
     final location = event.roomKnown ? matchCampusRoom(event.room) : null;
     final room = RegExp(r'^(?:河西)?([A-Za-z]\d{1,2})[-－](\d{2,4}[A-Za-z]?)$')
         .firstMatch(event.room);
-    final floor = RegExp(r'(?<![A-Za-z\d])第?[一二三四五六七八九十\d]+[层楼]').firstMatch(event.room);
+    final floor = RegExp(r'(?<![A-Za-z\d])第?[一二三四五六七八九十\d]+[层楼]')
+        .firstMatch(event.room);
     final region = RegExp(r'(?:旗山|河西|仓山)(?:校区)?').firstMatch(event.room)?[0];
     final notes = event.notes;
     final status = original.cancelled
@@ -174,12 +225,36 @@ class _ExamDetailPageState extends State<ExamDetailPage> with ExamMinute {
         ? '已隐藏'
         : item.needsReview
         ? '待核对'
+        : item.unresolved
+        ? '已确认 · 待完善'
         : event.kindLabel;
     final action = store.busy ? null : () => editExam(context, item: item);
-    Future<void> change(Map<String, dynamic> values) => saveExamAction(
-      context,
-      () => store.changeExam(widget.owner, item, values),
-    );
+    Future<void> change(
+      Map<String, dynamic> values, {
+      bool advance = false,
+    }) async {
+      if (_savingDecision) return;
+      final route=ModalRoute.of(context);
+      setState(() => _savingDecision = true);
+      final saved = await saveExamAction(
+        context,
+        () => store.changeExam(widget.owner, item, values),
+      );
+      if (!mounted) return;
+      if (!saved) {
+        setState(() => _savingDecision = false);
+        return;
+      }
+      if (advance &&
+          widget.reviewQueue != null &&
+          store.session == widget.owner &&
+          route?.isCurrent == true) {
+        _advanceReview(store);
+        return;
+      }
+      setState(() => _savingDecision = false);
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('考试详情'),
@@ -203,7 +278,7 @@ class _ExamDetailPageState extends State<ExamDetailPage> with ExamMinute {
           padding: const EdgeInsets.fromLTRB(18, 6, 18, 32),
           children: [
             Card(
-              color: item.needsReview
+              color: item.unresolved
                   ? colors.errorContainer
                   : colors.tertiaryContainer,
               child: Padding(
@@ -277,6 +352,11 @@ class _ExamDetailPageState extends State<ExamDetailPage> with ExamMinute {
               if (item.preference.edit != null) '官方安排  ${original.description}',
             ]),
             if (!original.manual && !original.cancelled) ...[
+              if (item.confirmed && item.unresolved)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text('已确认纳入，但仍有信息待完善或存在冲突，暂不自动加入日程。'),
+                ),
               if (item.needsReview ||
                   item.preference.include != null ||
                   item.stale)
@@ -285,14 +365,14 @@ class _ExamDetailPageState extends State<ExamDetailPage> with ExamMinute {
                   runSpacing: 6,
                   children: [
                     FilledButton(
-                      onPressed: store.busy
+                      onPressed: store.busy || _savingDecision
                           ? null
                           : () => change({
                               'include': true,
                               'hidden': false,
                               if (item.stale && item.preference.edit != null)
                                 'edit': item.preference.edit!.toJson(),
-                            }),
+                            }, advance: true),
                       child: Text(
                         item.stale && item.preference.edit != null
                             ? '保留个人安排'
@@ -300,14 +380,17 @@ class _ExamDetailPageState extends State<ExamDetailPage> with ExamMinute {
                       ),
                     ),
                     OutlinedButton(
-                      onPressed: store.busy
+                      onPressed: store.busy || _savingDecision
                           ? null
-                          : () => change({'include': false, 'hidden': false}),
+                          : () => change({
+                              'include': false,
+                              'hidden': false,
+                            }, advance: true),
                       child: const Text('排除本条'),
                     ),
                     if (item.preference.version.isNotEmpty)
                       TextButton(
-                        onPressed: store.busy
+                        onPressed: store.busy || _savingDecision
                             ? null
                             : () => change({
                                 'include': null,

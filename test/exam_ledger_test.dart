@@ -69,23 +69,46 @@ int _slow(int n) {
 }
 
 void main() {
- test('真实尾缀重修分组不泄漏到本级正常考试，跨班分室需核对',(){
-   final rows=parseExamSheets([(name:'考试总表',rows:[
-     ['考试时间','年级','考试科目','参加考试学生','考试地点'],
-     ['12月28日上午','25级','商务英语阅读C（iTEST）','25商英2班，24商英重修2人','B3-401'],
-     ['12月28日上午','26级','跨文化交际（iTEST）','26英语（升本）2班，25英语（升本）重修1人,23英教重修1人','B3-301'],
-     ['12月28日下午①','26级','合并教室','26国贸','D5-501、502'],
-     ['12月29日下午②','25级','年级标注冲突','26国贸','B2-201'],
-   ])],title:title,source:link,checked:date,numbers:numbers);
-   expect(rows.first.audience,'25商英2班');
-   expect(rows[1].kind,ExamKind.retake);
-   expect(rows[1].audience,'24商英2人');
-   expect(rows[2].audience,'26英语（升本）2班');
-   expect(rows[3].audience,contains('25英语（升本）1人'));
-   final candidates=project(rows);
-   expect(candidates.singleWhere((e)=>e.record.course=='合并教室').needsReview,isTrue);
-   expect(candidates.singleWhere((e)=>e.record.course=='年级标注冲突').needsReview,isTrue);
- });
+  test('真实尾缀重修分组不泄漏到本级正常考试，跨班分室需核对', () {
+    final rows = parseExamSheets(
+      [
+        (
+          name: '考试总表',
+          rows: [
+            ['考试时间', '年级', '考试科目', '参加考试学生', '考试地点'],
+            ['12月28日上午', '25级', '商务英语阅读C（iTEST）', '25商英2班，24商英重修2人', 'B3-401'],
+            [
+              '12月28日上午',
+              '26级',
+              '跨文化交际（iTEST）',
+              '26英语（升本）2班，25英语（升本）重修1人,23英教重修1人',
+              'B3-301',
+            ],
+            ['12月28日下午①', '26级', '合并教室', '26国贸', 'D5-501、502'],
+            ['12月29日下午②', '25级', '年级标注冲突', '26国贸', 'B2-201'],
+          ],
+        ),
+      ],
+      title: title,
+      source: link,
+      checked: date,
+      numbers: numbers,
+    );
+    expect(rows.first.audience, '25商英2班');
+    expect(rows[1].kind, ExamKind.retake);
+    expect(rows[1].audience, '24商英2人');
+    expect(rows[2].audience, '26英语（升本）2班');
+    expect(rows[3].audience, contains('25英语（升本）1人'));
+    final candidates = project(rows);
+    expect(
+      candidates.singleWhere((e) => e.record.course == '合并教室').needsReview,
+      isTrue,
+    );
+    expect(
+      candidates.singleWhere((e) => e.record.course == '年级标注冲突').needsReview,
+      isTrue,
+    );
+  });
 
   test('日期取考表标题和明确年份，不使用自然年', () {
     expect(SchoolTerm.fromTitle('2026—2027 学年第一学期')!.key, term.key);
@@ -244,6 +267,42 @@ void main() {
     expect(check.preference.edit!.room, '个人修改');
     expect(check.record.room, changed.room);
     expect(ExamRecord.fromJson(fresh.toJson()).version, fresh.version);
+  });
+  test('确认纳入后移出待核对；缺失时间、合并考场仍不进入日程', () {
+    final pending = exam().revise({'uncertainty': '补考、缓考合并'});
+    final before = project([pending]).single;
+    expect(before.needsReview, isTrue);
+    final decided = ExamPreference(version: pending.version, include: true);
+    final resolved = project([pending], prefs: {pending.id: decided}).single;
+    expect(resolved.confirmed, isTrue);
+    expect(resolved.needsReview, isFalse);
+    expect(resolved.unresolved, isFalse);
+    expect(resolved.active, isTrue);
+
+    final stale = project(
+      [pending],
+      prefs: {pending.id: const ExamPreference(version: '旧版本', include: true)},
+    ).single;
+    expect(stale.needsReview, isTrue);
+
+    for (final record in [
+      exam().revise({'start': null, 'end': null}),
+      exam(room: ''),
+      exam(room: '具体见外语系安排表'),
+      exam(room: 'D5-501、502'),
+    ]) {
+      expect(project([record]).single.needsReview, isTrue);
+      final after = project(
+        [record],
+        prefs: {
+          record.id: ExamPreference(version: record.version, include: true),
+        },
+      ).single;
+      expect(after.confirmed, isTrue);
+      expect(after.needsReview, isFalse);
+      expect(after.unresolved, isTrue);
+      expect(after.active, isFalse);
+    }
   });
   test('空表、失败、分页缺失、完整新表漏列及明确取消', () {
     final old = [exam(), exam(course: '政治经济学', room: 'B1-101')];

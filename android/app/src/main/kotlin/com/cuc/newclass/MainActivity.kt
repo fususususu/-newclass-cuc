@@ -42,6 +42,10 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "newclass/native")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "directLaunch" -> result.success(
+                        (intent?.action != null && intent?.action != Intent.ACTION_MAIN) ||
+                            intent?.data != null
+                    )
                     "ocrCaptcha" -> {
                         val bytes = call.argument<ByteArray>("bytes")
                         if (bytes == null) {

@@ -312,10 +312,21 @@ void main() {
         expect(practical.overlaps(seminar), isFalse);
         expect(practical.height, greaterThan(seminar.height));
         if (size.width < 500) {
-          await tester.drag(
-            find.byKey(const ValueKey('week-days')),
-            const Offset(-160, 0),
+          // 周网格完整内容可能高于屏幕。从它与纵向滚动视口的交集起拖。
+          final days = find.byKey(const ValueKey('week-days'));
+          final viewport = find.ancestor(
+            of: days,
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is SingleChildScrollView &&
+                  w.scrollDirection == Axis.vertical,
+            ),
           );
+          final visible = tester
+              .getRect(days)
+              .intersect(tester.getRect(viewport.first));
+          expect(visible.isEmpty, isFalse);
+          await tester.dragFrom(visible.center, const Offset(-160, 0));
           await tester.pumpAndSettle();
           double offset(String key) => tester
               .widget<SingleChildScrollView>(find.byKey(ValueKey(key)))
@@ -341,6 +352,10 @@ void main() {
         );
         await capture('details');
         await tester.tap(find.byType(CloseButton));
+        await tester.pumpAndSettle();
+        // 在当前课程仍可见时拿到真实滚动容器，兼容手机列表和平板双栏。
+        final home = Scrollable.of(tester.element(lesson), axis: Axis.vertical);
+        home.position.jumpTo(home.position.minScrollExtent);
         await tester.pumpAndSettle();
         final empty = _sample(now.add(const Duration(seconds: 1)), empty: true);
         try {
