@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'campus_guide.dart';
 import '../../core/storage/settings_store.dart';
 import 'campus_map_image.dart';
 import 'campus_places.dart';
@@ -142,7 +143,9 @@ class _CampusMapState extends State<_CampusMap> {
         .where(
           (p) =>
               (!_onlyFavorites || _favorites.contains(p.name)) &&
-              (_type == null || p.type == _type),
+              (_type == null ||
+                  p.type == _type ||
+                  (_type == PlaceType.service && p.name == "星魁楼")),
         )
         .toList();
     final title = _onlyFavorites
@@ -204,7 +207,11 @@ class _CampusMapState extends State<_CampusMap> {
                       ),
                       title: Text(place.name),
                       subtitle: Text(
-                        [place.detail, ...place.aliases.take(3)].join(' · '),
+                        [
+                          place.detail,
+                          if (GuideTopic.forPlace(place.name) == null)
+                            ...place.aliases.take(3),
+                        ].join(' · '),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -322,7 +329,7 @@ class _CampusMapState extends State<_CampusMap> {
           if (_selected case final place? when !_searching)
             ListTile(
               leading: const Icon(Icons.place),
-              title: Text(place.name),
+              title: Text(place.mapLabel),
               subtitle: Text(
                 place.detail,
                 maxLines: 2,
@@ -330,6 +337,22 @@ class _CampusMapState extends State<_CampusMap> {
               ),
               trailing: _star(place),
             ),
+          if (_selected case final place? when !_searching)
+            if (GuideTopic.forPlace(place.name) case final topic?)
+              TextButton.icon(
+                icon: Icon(topic.icon),
+                label: Text(
+                  topic == GuideTopic.food
+                      ? '查看本楼餐厅与营业时间'
+                      : '查看${topic.title}指南',
+                ),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => CampusGuide(topic, fromPlace: place.name),
+                  ),
+                ),
+              ),
           Expanded(
             child: _searching
                 ? _results()

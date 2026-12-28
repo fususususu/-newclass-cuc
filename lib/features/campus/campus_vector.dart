@@ -521,7 +521,7 @@ class CampusVector extends CustomPainter {
           ? '${place.number}号楼'
           : place.name == '协和田径场看台'
           ? '西侧看台'
-          : place.name;
+          : place.mapLabel;
       final color = mapColor(place.type);
       final tp = TextPainter(
         textDirection: TextDirection.ltr,

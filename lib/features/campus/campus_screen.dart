@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
+import 'campus_guide.dart';
 import '../../core/ui/app_ui.dart';
 import '../services/xiehe_services.dart';
 import 'campus_map.dart';
@@ -229,6 +230,23 @@ class _CampusOverview extends StatelessWidget {
                 ),
                 details: const [Text('旗山校区平面图，含协和教学区')],
               ),
+              for (final topic in GuideTopic.values) ...[
+                const Divider(height: 1, indent: 68),
+                _CampusSummary(
+                  title: topic.title,
+                  icon: topic.icon,
+                  details: [Text(topic.summary)],
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => CampusGuide(
+                        topic,
+                        mapBuilder: (name) => CampusMapPage(room: name),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

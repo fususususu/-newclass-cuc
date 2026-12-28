@@ -1,3 +1,5 @@
+import 'campus_dining.dart';
+
 /// 旗山、河西校区离线示意图。坐标只用于图内检索，不能转换为导航坐标。
 /// 参照校友总会旗山平面图、FJNU Wiki 教学/生活区图、协和考点公开示意图。
 /// 依据和未细分区域见 docs/campus-map.md。绘制标签和搜索使用同一份数据。
@@ -58,9 +60,31 @@ class CampusPlace {
   final bool area;
   final String note;
   final List<String> aliases;
-  Iterable<String> get terms => [name, ...aliases];
-  String get detail =>
-      [type.title, if (area) '区域示意', if (note.isNotEmpty) note].join(' · ');
+  Iterable<String> get terms => [
+    name,
+    ...aliases,
+    for (final room in diningByPlace[name] ?? const <DiningRoom>[])
+      ...room.terms,
+  ];
+  String get mapLabel => switch (name) {
+    '星魁楼' => '星魁楼·心理中心',
+    _ => diningByPlace[name]?.first.building ?? name,
+  };
+  String get detail {
+    if (diningByPlace[name] case final rooms?) {
+      return rooms
+          .map(
+            (r) =>
+                '${r.floor} ${r.name.replaceAll("美食餐厅", "").replaceAll("餐厅", "")}',
+          )
+          .join(' · ');
+    }
+    return [
+      type.title,
+      if (area) '区域示意',
+      if (note.isNotEmpty) note,
+    ].join(' · ');
+  }
 }
 
 const _study = PlaceType.study,
@@ -151,8 +175,20 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     507,
     372,
     _study,
-    aliases: ['协和学院图书馆', '河西图书馆', '协和学院图书馆大楼', '学习资源中心', '学习资源中心图书馆', 'xhtsg'],
-    note: '星驰广场南侧，星波湖东岸',
+    aliases: [
+      '协和学院图书馆',
+      '河西图书馆',
+      '协和学院图书馆大楼',
+      '学习资源中心',
+      '学习资源中心图书馆',
+      'xhtsg',
+      '协和学院学习资源中心',
+      '协大特色库',
+      '综合书库',
+      '期刊阅览区',
+      '教师电子阅览室',
+    ],
+    note: '星驰广场南侧，星波湖东岸 · 1–3 楼自习与阅览',
   ),
   const CampusPlace.hexi(
     '实验楼',
@@ -212,7 +248,17 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     489,
     _dorm,
     level: 2,
-    aliases: ['星魁', '星魁公寓', '星魁学生公寓'],
+    aliases: [
+      '星魁',
+      '星魁公寓',
+      '星魁学生公寓',
+      '心理咨询',
+      '心理健康教育中心',
+      '心理中心',
+      '心理咨询中心',
+      '星魁楼一楼',
+    ],
+    note: '一楼 · 协和学院心理健康教育中心',
   ),
   const CampusPlace.hexi(
     '和熙园餐厅',
@@ -671,9 +717,20 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     551,
     561,
     _service,
-    aliases: ['医院', '医务室', '校医', '师大医院', '福建师范大学医院'],
+    aliases: [
+      '医院',
+      '医务室',
+      '校医',
+      '师大医院',
+      '福建师范大学医院',
+      '旗山急诊',
+      '急诊科',
+      '旗山校医院',
+      '口腔科',
+      '保健科',
+    ],
     level: 2,
-    note: '桃苑3-4号楼与桃李园餐厅之间',
+    note: '旗山校区 · 桃苑 3、4 号楼与桃苑餐饮楼之间',
   ),
   const CampusPlace(
     '文化街',
