@@ -1,0 +1,282 @@
+import ICAL from "./ical.mjs";
+import { api } from "./config.mjs";
+import { parse, seal, open, request } from "./vault.mjs";
+const $ = (s) => document.querySelector(s),
+  dialog = $("dialog"),
+  status = $("#status"),
+  feedback = $("#feedback");
+const day = 86400000,
+  iso = (t) => new Date(t).toISOString().slice(0, 10),
+  now = () => Date.parse(iso(Date.now() + 28800000));
+let focus = now(),
+  state = {},
+  busy = false,
+  generation = 0;
+try {
+  state = JSON.parse(localStorage.cucSchedule || "{}");
+} catch {
+  status.textContent = "无法读取本机缓存";
+}
+const phone =
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+$("#guide").hidden = !(
+  phone &&
+  /Version\/.*Safari/.test(navigator.userAgent) &&
+  !/CriOS|FxiOS|EdgiOS|MicroMessenger/.test(navigator.userAgent) &&
+  !navigator.standalone &&
+  !matchMedia("(display-mode: standalone)").matches
+);
+$("#cloud").hidden = !api;
+const node = (tag, value) => {
+  const n = document.createElement(tag);
+  n.textContent = value;
+  return n;
+};
+function render() {
+  const d = new Date(focus),
+    monday = focus - ((d.getUTCDay() + 6) % 7) * day;
+  $("#month").textContent =
+    d.getUTCFullYear() + "年" + (d.getUTCMonth() + 1) + "月";
+  const nav = $("nav");
+  nav.replaceChildren();
+  for (let i = 0; i < 7; i++) {
+    let t = monday + i * day,
+      b = node("button", "一二三四五六日"[i]);
+    b.append(node("b", new Date(t).getUTCDate()));
+    b.setAttribute("aria-pressed", String(t === focus));
+    b.onclick = () => {
+      focus = t;
+      render();
+    };
+    nav.append(b);
+  }
+  const list = $("#list");
+  list.replaceChildren();
+  $("#empty").hidden = !!state.rows;
+  $("#sync").hidden = !state.code;
+  $("#share").hidden = !state.code?.split(".")[2];
+  $("#publish").hidden =
+    !state.rows || (!!state.code && !state.code.split(".")[2]);
+  if (!state.rows) return;
+  const courses = state.rows.filter((r) => r.date === iso(focus));
+  if (!courses.length) {
+    list.append(node("h2", "当天没有课"));
+    const next = state.rows.find((r) => r.date > iso(focus)) || state.rows[0];
+    const b = node(
+      "button",
+      (next.date > iso(focus) ? "下一次上课 · " : "回到第一节课 · ") +
+        next.date,
+    );
+    b.onclick = () => {
+      focus = Date.parse(next.date);
+      render();
+    };
+    list.append(b);
+  }
+  for (const c of courses) {
+    const el = node("article", ""),
+      body = node("div", "");
+    body.append(
+      node("strong", c.name),
+      node("p", [c.room, c.period].filter(Boolean).join(" · ")),
+    );
+    el.append(node("time", c.time.replace("-", "\n") || "全天"), body);
+    list.append(el);
+  }
+  status.textContent =
+    (state.code ? "已配对" : "本机课表") +
+    " · 共 " +
+    state.rows.length +
+    " 次课";
+}
+function save(rows, code = "", etag = "") {
+  if (
+    !Array.isArray(rows) ||
+    !rows.length ||
+    rows.length > 2500 ||
+    !rows.every(
+      (r) =>
+        /^\d{4}-\d\d-\d\d$/.test(r.date) &&
+        Number.isFinite(Date.parse(r.date)) &&
+        ["name", "room", "time", "period"].every(
+          (k) => typeof r[k] === "string" && r[k].length < 300,
+        ),
+    )
+  )
+    throw Error();
+  const data = { rows, code, etag };
+  localStorage.setItem("cucSchedule", JSON.stringify(data));
+  state = data;
+  generation++;
+  render();
+}
+function calendar(text) {
+  const cal = new ICAL.Component(ICAL.parse(text));
+  if (cal.name !== "vcalendar") throw Error();
+  return cal
+    .getAllSubcomponents("vevent")
+    .map((event) => {
+      const v = (k) => event.getFirstPropertyValue(k),
+        start = v("dtstart"),
+        end = v("dtend");
+      if (!start || !v("summary") || v("rrule")) throw Error();
+      const local = (x) =>
+        x.zone === ICAL.Timezone.utcTimezone
+          ? new Date(x.toUnixTime() * 1000 + 28800000).toISOString()
+          : x.toString();
+      return {
+        date: local(start).slice(0, 10),
+        time: start.isDate
+          ? ""
+          : local(start).slice(11, 16) +
+            (end ? "-" + local(end).slice(11, 16) : ""),
+        name: v("summary"),
+        room: v("location") || "",
+        period:
+          String(v("description") || "").match(
+            /^第 \d+ 周(?: 第[\d-]+节)?/,
+          )?.[0] || "",
+      };
+    })
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+}
+$("#today").onclick = () => {
+  focus = now();
+  render();
+};
+$("#prev").onclick = () => {
+  focus -= day * 7;
+  render();
+};
+$("#next").onclick = () => {
+  focus += day * 7;
+  render();
+};
+$("#manage").onclick = () => {
+  feedback.textContent = "";
+  dialog.showModal();
+};
+$("#close").onclick = () => dialog.close();
+dialog.onclose = () => {
+  $("#code").value = "";
+};
+$("#start").onclick = $("#import").onclick = () =>
+  $("input[type=file]").click();
+$("input[type=file]").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    if (file.size > 2000000) throw Error();
+    const rows = calendar(await file.text());
+    if (state.rows && !confirm("替换本机课表并断开配对？")) return;
+    save(rows);
+    if (!rows.some((r) => r.date === iso(now())))
+      focus = Date.parse(
+        (rows.find((r) => r.date >= iso(now())) || rows[0]).date,
+      );
+    render();
+    dialog.close();
+  } catch {
+    (dialog.open ? feedback : status).textContent =
+      "导入失败，请选择协和导出的有效学期日历（不超过 2 MB）。";
+  }
+};
+$("#clear").onclick = () => {
+  if (confirm("清除本机课表和配对信息？")) {
+    localStorage.removeItem("cucSchedule");
+    generation++;
+    state = {};
+    status.textContent = "";
+    render();
+    dialog.close();
+  }
+};
+async function pull(code = state.code, restore = false) {
+  if (!api || !code || busy) return;
+  busy = true;
+  const g = generation;
+  try {
+    const [k, read] = parse(code);
+    const result = await request(
+      restore ? "/restore" : "/latest",
+      read,
+      null,
+      code === state.code ? state.etag : "",
+    );
+    if (result) {
+      const rows = await open(result.box, k);
+      if (g !== generation) return;
+      if (
+        (restore || code !== state.code) &&
+        state.rows &&
+        !confirm("使用云端课表替换本机数据？")
+      )
+        return;
+      save(rows, restore ? "" : code, result.etag);
+      dialog.close();
+    }
+    if (g === generation || result)
+      status.textContent = "已更新 · " + new Date().toLocaleTimeString("zh-CN");
+  } catch {
+    if (g === generation)
+      (dialog.open ? feedback : status).textContent =
+        "未能更新，已保留本机数据。请检查网络或配对码。";
+  } finally {
+    busy = false;
+  }
+}
+$("#pair").onclick = () => pull($("#code").value.trim());
+$("#recover").onclick = () => pull($("#code").value.trim(), true);
+$("#share").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(
+      parse(state.code).slice(0, 2).join("."),
+    );
+    feedback.textContent = "已复制只读码，请仅在本人设备上粘贴。";
+  } catch {
+    feedback.textContent = "复制失败，请允许访问剪贴板。";
+  }
+};
+$("#publish").onclick = async () => {
+  if (
+    busy ||
+    !confirm("上传加密课表并保留 30 天？请自行保存配对码，丢失密钥无法解密。")
+  )
+    return;
+  busy = true;
+  const g = generation;
+  try {
+    const code = state.code || $("#code").value.trim();
+    const [k, read, write] = parse(code);
+    if (!write) throw Error();
+    const result = await request(
+      "/publish",
+      write,
+      JSON.stringify({ read, box: await seal(state.rows, k) }),
+    );
+    if (g !== generation) return;
+    save(state.rows, code, result.etag);
+    $("#code").value = code;
+    feedback.textContent = "已上传。请保管完整配对码，其他设备可用只读码。";
+  } catch {
+    feedback.textContent = "上传失败，请检查网络及写入权限。";
+  } finally {
+    busy = false;
+  }
+};
+$("#sync").onclick = () => pull();
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) pull();
+});
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) pull();
+});
+window.addEventListener("online", () => pull());
+render();
+pull();
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.register("./sw.js").catch(() => {
+    status.textContent = "离线资源未就绪，请联网重试";
+  });
