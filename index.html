@@ -54,17 +54,20 @@
         ><input type="file" accept=".ics,text/calendar" hidden />
         <div id="cloud" hidden>
           <hr />
-          <h3>设备配对</h3>
+          <h3>云备份与设备配对</h3>
           <p>
-            首次使用请粘贴管理员发的写入邀请码，生成并保存配对码。已配对时，打开页面或返回前台会检查更新。
+            首次备份请先导入课表，再粘贴邀请码，生成并保存配对码，最后点「上传当前课表」。其他设备粘贴只读码后点「连接」，每次打开都会检查更新。
           </p>
           <input
             id="code"
+            aria-label="邀请码、配对码或恢复码"
+            autocapitalize="none"
+            spellcheck="false"
             type="password"
             placeholder="邀请码、配对码或恢复码"
             autocomplete="off"
           /><button id="init">生成配对码</button><button id="pair">连接</button
-          ><button id="publish">上传当前课表</button
+          ><button class="red" id="publish">上传当前课表</button
           ><button id="full">复制完整配对码</button
           ><button id="share">复制只读码</button
           ><button id="recover">用恢复凭证取回备份</button>

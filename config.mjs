@@ -1,2 +1,1 @@
-// Set only after the private service has been provisioned.
-export const api = "";
+export const api = "https://cuc-schedule.cuc-private-schedule.workers.dev";

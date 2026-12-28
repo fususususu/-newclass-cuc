@@ -40,8 +40,8 @@ export async function open(box, s) {
   return JSON.parse(new TextDecoder().decode(plain));
 }
 export async function request(path, token, body, etag) {
-  const id = crypto.randomUUID(),
-    controller = new AbortController(),
+  let id = crypto.randomUUID();
+  const controller = new AbortController(),
     timer = setTimeout(() => controller.abort(), 9000);
   try {
     const r = await fetch(api + path, {
@@ -57,6 +57,7 @@ export async function request(path, token, body, etag) {
       },
       body,
     });
+    id = r.headers.get("X-Request-Id") || id;
     if (r.status === 304) return null;
     if (!r.ok) throw Error(String(r.status));
     return { box: await r.text(), etag: r.headers.get("etag") };

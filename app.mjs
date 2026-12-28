@@ -196,6 +196,7 @@ $("#clear").onclick = () => {
 };
 async function pull(code = state.code, restore = false) {
   if (!code) {
+    if (!dialog.open) return;
     feedback.textContent = "请先粘贴配对码。";
     return;
   }
@@ -260,12 +261,15 @@ $("#full").onclick = async () => {
 $("#pair").onclick = () => pull($("#code").value.trim());
 $("#recover").onclick = () => {
   const value = $("#code").value.trim();
-  const [key, , grant] = value.split(".");
-  if (!key || !grant) {
+  const parts = value.split(".");
+  if (
+    ![3, 4].includes(parts.length) ||
+    !parts.every((x) => /^[A-Za-z0-9+/]{43}=$/.test(x))
+  ) {
     feedback.textContent = "请在已保存的配对码末尾加英文句点和一次性凭证。";
     return;
   }
-  pull(key + "." + value.split(".").at(-1), true);
+  pull(parts[0] + "." + parts.at(-1), true);
 };
 $("#share").onclick = async () => {
   try {
@@ -280,15 +284,19 @@ $("#share").onclick = async () => {
 $("#publish").onclick = async () => {
   if (
     busy ||
-    !confirm("上传加密课表？备份不会自动删除。请自行保存配对码，丢失密钥无法解密。")
+    !confirm(
+      "上传加密课表？备份不会自动删除。请自行保存配对码，丢失密钥无法解密。",
+    )
   )
     return;
   busy = true;
+  $("#publish").disabled = true;
+  feedback.textContent = "正在加密并上传…";
   const g = generation;
   try {
     const code = state.code || $("#code").value.trim();
     const [k, read, write] = parse(code);
-    if (!write) throw Error();
+    if (!write) throw Error("readonly");
     const result = await request(
       "/publish",
       write,
@@ -298,9 +306,18 @@ $("#publish").onclick = async () => {
     save(state.rows, code, result.etag);
     $("#code").value = code;
     feedback.textContent = "已上传。请保管完整配对码，其他设备可用只读码。";
-  } catch {
-    feedback.textContent = "上传失败，请检查网络及写入权限。";
+  } catch (e) {
+    feedback.textContent =
+      {
+        429: "上传间隔为一分钟，请稍后再试。",
+        403: "写入权限无效。已绑定过的邀请码请改用原来的完整配对码。",
+        413: "加密后的课表超过上传限制，本机数据已保留。",
+        502: "云存储暂时不可用，请保留完整配对码，稍后再试。",
+        readonly: "只读码不能上传，请使用完整配对码。",
+        配对码无效: "请先生成配对码，或粘贴已保存的完整配对码。",
+      }[e.message] || "上传失败，请检查网络及写入权限。";
   } finally {
+    $("#publish").disabled = false;
     busy = false;
   }
 };
