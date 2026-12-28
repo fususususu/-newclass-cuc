@@ -47,7 +47,8 @@ class UpdateTransferTest {
         reply: (URL) -> Reply,
     ) = UpdateTransfer(pkg, folder.root, check, progress) { url ->
         assertEquals("https", url.protocol)
-        assertEquals("/https://github.com/fususususu/-newclass-cuc/releases/download/latest/newclass.apk", url.path)
+        val path = "/fususususu/-newclass-cuc/releases/download/v${pkg.name}/newclass.apk"
+        assertEquals(if (url.host == "github.com") path else "/https://github.com$path", url.path)
         reply(url).also { requests.add(it) }
     }
 
@@ -137,14 +138,14 @@ class UpdateTransferTest {
         assertFalse(spec.key == spec.copy(size = 20).key)
         assertFalse(spec.key == spec.copy(sha = "b".repeat(64)).key)
         assertEquals(spec.key, spec.copy(route = "").key)
-        assertThrows(IllegalArgumentException::class.java) { spec.copy(route = "github.com") }
+        assertThrows(IllegalArgumentException::class.java) { spec.copy(route = "unknown.invalid") }
     }
 
     @Test fun automaticSwitchResumesAnInterruptedStreamOnTheNextMirror() {
         val task = transfer(spec.copy(route = "")) {
             when (it.host) {
-                "v4.gh-proxy.org" -> Reply(it, 200, bytes.copyOf(5), length = 10)
-                "gh-proxy.org" -> Reply(it, 206, bytes.copyOfRange(5, 10), "bytes 5-9/10")
+                "github.com" -> Reply(it, 200, bytes.copyOf(5), length = 10)
+                "v4.gh-proxy.org" -> Reply(it, 206, bytes.copyOfRange(5, 10), "bytes 5-9/10")
                 else -> error("unnecessary mirror")
             }
         }
@@ -168,7 +169,7 @@ class UpdateTransferTest {
     @Test fun automaticMirrorsAreBoundedAndStrictlyOrdered() {
         val task = transfer(spec.copy(route = "")) { Reply(it, 503, byteArrayOf()) }
         assertThrows(IOException::class.java) { task.download() }
-        assertEquals(listOf("v4.gh-proxy.org", "gh-proxy.org", "v6.gh-proxy.org", "cdn.gh-proxy.org"), requests.map { it.url.host })
+        assertEquals(listOf("github.com", "v4.gh-proxy.org", "gh-proxy.org", "v6.gh-proxy.org", "cdn.gh-proxy.org"), requests.map { it.url.host })
     }
 
     @Test fun cancelledDownloadDoesNotAdvanceToAnotherMirrorAndCanResume() {

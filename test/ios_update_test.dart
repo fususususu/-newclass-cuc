@@ -11,10 +11,8 @@ import 'package:newclass/data/update_service.dart';
 import 'package:newclass/features/update/update_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _manifest =
-    '/https://github.com/fususususu/-newclass-cuc/releases/download/ios-unsigned/ios.json';
-const _history =
-    '/https://raw.githubusercontent.com/fususususu/-newclass-cuc/main/CHANGELOG.md';
+const _manifest = '/repos/fususususu/-newclass-cuc/releases';
+const _history = '/fususususu/-newclass-cuc/main/CHANGELOG.md';
 Map<String, dynamic> _asset(String name) => {
   'name': name,
   'size': 10 << 20,
@@ -26,11 +24,34 @@ Map<String, dynamic> _metadata({bool extended = true}) => {
   'publishedAt': '2026-12-15T04:00:00Z',
   'notes': '支持自习',
   'assets': [
-    if (extended) _asset('newclass-extended-unsigned.ipa'),
-    _asset('newclass-unsigned.ipa'),
+    if (extended) _asset('xiehe-extended-unsigned.ipa'),
+    _asset('xiehe-unsigned.ipa'),
   ],
 };
 
+String _release({bool extended = true}) => jsonEncode([
+  {
+    'tag_name': 'v1.0.32',
+    'published_at': '2026-12-15T04:00:00Z',
+    'draft': false,
+    'prerelease': false,
+    'body': '支持自习',
+    'assets': [
+      for (final name in [
+        'xiehe-unsigned.ipa',
+        if (extended) 'xiehe-extended-unsigned.ipa',
+      ])
+        {
+          'name': name,
+          'state': 'uploaded',
+          'size': 10 << 20,
+          'digest': 'sha256:${'a' * 64}',
+          'browser_download_url':
+              'https://github.com/fususususu/-newclass-cuc/releases/download/v1.0.32/$name',
+        },
+    ],
+  },
+]);
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('newclass/native');
@@ -75,7 +96,7 @@ void main() {
     requests.add(request.url);
     final value = request.url.path == _history
         ? '# Changelog\n\n前言\n## 1.5.0\n- 历史说明'
-        : jsonEncode(_metadata(extended: extended));
+        : _release(extended: extended);
     return http.Response.bytes(utf8.encode(value), 200);
   });
   final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
@@ -92,11 +113,11 @@ void main() {
     final info = IOSUpdateInfo.fromJson(_metadata());
     const current = InstalledVersion(31, '1.6.0');
     expect(info.availableFor(current), isTrue);
-    expect(info.assetFor(current)?.name, 'newclass-unsigned.ipa');
+    expect(info.assetFor(current)?.name, 'xiehe-unsigned.ipa');
     expect(info.extended?.sha256, 'a' * 64);
     expect(info.availableFor(const InstalledVersion(32, '1.5.0')), isFalse);
     expect(info.availableFor(const InstalledVersion(33, '1.5.0')), isFalse);
-    final standard = _asset('newclass-unsigned.ipa');
+    final standard = _asset('xiehe-unsigned.ipa');
     for (final invalid in [
       {'versionCode': '32'},
       {'publishedAt': 'bad'},
@@ -105,7 +126,7 @@ void main() {
         'assets': [_asset('newclass.apk')],
       },
       {
-        'assets': [_asset('newclass-extended-unsigned.ipa')],
+        'assets': [_asset('xiehe-extended-unsigned.ipa')],
       },
       {
         'assets': [standard, standard],
@@ -128,26 +149,23 @@ void main() {
     }
   });
 
-  test(
-    'iOS retries the same manifest across the four existing routes only',
-    () async {
-      final service = UpdateService(
-        client: MockClient((request) async {
-          requests.add(request.url);
-          expect(request.followRedirects, isFalse);
-          if (requests.length < 4) return http.Response('bad', 502);
-          return http.Response.bytes(utf8.encode(jsonEncode(_metadata())), 200);
-        }),
-      );
-      addTearDown(service.close);
-      expect((await service.fetchIOSLatest()).versionCode, 32);
-      expect(
-        requests.map((uri) => uri.host),
-        UpdateRoute.automatic.candidates.map((route) => route.host),
-      );
-      expect(requests.map((uri) => uri.path), everyElement(_manifest));
-    },
-  );
+  test('iOS retries transient GitHub failure only once', () async {
+    final service = UpdateService(
+      client: MockClient((request) async {
+        requests.add(request.url);
+        expect(request.followRedirects, isFalse);
+        if (requests.length < 2) return http.Response('bad', 502);
+        return http.Response.bytes(utf8.encode(_release()), 200);
+      }),
+    );
+    addTearDown(service.close);
+    expect((await service.fetchIOSLatest()).versionCode, 32);
+    expect(requests.map((uri) => uri.host), [
+      'api.github.com',
+      'api.github.com',
+    ]);
+    expect(requests.map((uri) => uri.path), everyElement(_manifest));
+  });
 
   testWidgets(
     'Bundle identity fails closed and Android endpoints cannot run on iOS',
@@ -185,14 +203,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('发现新版本'), findsOneWidget);
         expect(
-          find.textContaining('newclass-extended-unsigned.ipa'),
+          find.textContaining('xiehe-extended-unsigned.ipa'),
           findsOneWidget,
         );
         expect(find.textContaining('重新签名'), findsOneWidget);
         expect(find.text('下载更新'), findsNothing);
         expect(native.map((e) => e.method), ['appVersion']);
         expect(requests.single.path, _manifest);
-        expect(requests.single.host, 'cdn.gh-proxy.org');
+        expect(requests.single.host, 'api.github.com');
         canOpen = false;
         await tester.tap(find.text('打开发布页'));
         await tester.pumpAndSettle();
@@ -242,10 +260,11 @@ void main() {
           _manifest,
           _history,
         ]);
-        expect(
-          requests.map((uri) => uri.host),
-          everyElement('cdn.gh-proxy.org'),
-        );
+        expect(requests.map((uri) => uri.host), [
+          'api.github.com',
+          'api.github.com',
+          'raw.githubusercontent.com',
+        ]);
       }, client);
     },
     variant: ios,
@@ -259,7 +278,7 @@ void main() {
         final context = await mount(tester);
         final dialog = checkAutomaticUpdate(context);
         await tester.pumpAndSettle();
-        expect(find.textContaining('newclass-unsigned.ipa'), findsOneWidget);
+        expect(find.textContaining('xiehe-unsigned.ipa'), findsOneWidget);
         await tester.tap(find.text('跳过此版本'));
         await tester.pumpAndSettle();
         await dialog;

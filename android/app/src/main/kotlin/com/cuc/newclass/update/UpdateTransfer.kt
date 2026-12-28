@@ -13,6 +13,7 @@ internal data class UpdatePackage(
     init {
         require(code in 1..Int.MAX_VALUE && name.isNotBlank() && name.length <= 100)
         require(size in 4..1073741824L && sha.matches(Regex("[0-9a-f]{64}")))
+        require(name.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+")))
         require(route.isEmpty() || route in HOSTS)
     }
 
@@ -20,7 +21,7 @@ internal data class UpdatePackage(
     val key get() = "$code-$size-$sha"
 
     companion object {
-        val HOSTS = listOf("v4.gh-proxy.org", "gh-proxy.org", "v6.gh-proxy.org", "cdn.gh-proxy.org")
+        val HOSTS = listOf("github.com", "v4.gh-proxy.org", "gh-proxy.org", "v6.gh-proxy.org", "cdn.gh-proxy.org")
     }
 }
 
@@ -137,11 +138,12 @@ internal class UpdateTransfer(
         return true
     }
 
-    private fun request(host: String): Boolean {
+    private fun request(host: String, redirected: URL? = null): Boolean {
         check()
         val offset = part.length()
         val oldTag = validator.takeIf { it.isFile }?.readText()?.takeIf { strongTag(it) }
-        val url = URL("https://$host/https://github.com/fususususu/-newclass-cuc/releases/download/latest/newclass.apk?_t=${System.currentTimeMillis()}")
+        val source = "https://github.com/fususususu/-newclass-cuc/releases/download/v${spec.name}/newclass.apk"
+        val url = redirected ?: URL(if (host == "github.com") source else "https://$host/$source")
         val http = connect(url)
         connection = http
         try {
@@ -156,8 +158,15 @@ internal class UpdateTransfer(
             }
             check()
             val status = http.responseCode
+            if (host == "github.com" && redirected == null && status in listOf(301,302,303,307,308)) {
+                val next = URL(http.getHeaderField("Location") ?: throw IOException("缺少下载地址"))
+                if (next.protocol != "https" || next.host != "release-assets.githubusercontent.com" ||
+                    next.userInfo != null || next.port !in listOf(-1,443)) throw IOException("下载地址异常")
+                http.disconnect()
+                return request(host, next)
+            }
             if (status == 416) return false
-            if (status != 200 && status != 206) throw IOException("更新线路响应异常")
+            if (status != 200 && status != 206) throw IOException("HTTP $status ($host, ${http.getHeaderField("X-GitHub-Request-Id") ?: "-"})")
             val type = http.contentType?.substringBefore(';')?.trim()?.lowercase()
             if (type?.startsWith("text/") == true || type?.contains("json") == true ||
                 type?.contains("xml") == true || !http.contentEncoding.orEmpty().lowercase().let { it == "" || it == "identity" }) {

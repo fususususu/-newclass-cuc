@@ -3,8 +3,8 @@ part of 'update_service.dart';
 class IOSReleaseAsset {
   const IOSReleaseAsset._(this.name, this.size, this.sha256);
 
-  static const standardName = 'newclass-unsigned.ipa';
-  static const extendedName = 'newclass-extended-unsigned.ipa';
+  static const standardName = 'xiehe-unsigned.ipa';
+  static const extendedName = 'xiehe-extended-unsigned.ipa';
 
   final String name;
   final int size;
@@ -92,31 +92,25 @@ class IOSUpdateInfo {
 extension IOSUpdateService on UpdateService {
   Future<IOSUpdateInfo> fetchIOSLatest({
     UpdateRoute route = UpdateRoute.automatic,
-  }) => _fetch(
-    route,
-    (candidate) => Uri.https(
-      candidate.host,
-      '/https://github.com/$appGithubOwner/$appGithubRepo/releases/download/ios-unsigned/ios.json',
-    ),
-    (body) => IOSUpdateInfo.fromJson(jsonDecode(body) as Map<String, dynamic>),
+  }) async => IOSUpdateInfo.fromJson(
+    (await _releases(IOSReleaseAsset.standardName)).first,
   );
 
   Future<String> fetchIOSHistory({
     UpdateRoute route = UpdateRoute.automatic,
-  }) => _fetch(
-    route,
-    (candidate) => Uri.https(
-      candidate.host,
-      '/https://raw.githubusercontent.com/$appGithubOwner/$appGithubRepo/main/CHANGELOG.md',
-    ),
-    (body) {
-      final heading = RegExp(r'^## \d', multiLine: true).firstMatch(body);
-      return heading == null ? null : body.substring(heading.start).trim();
-    },
-  );
+  }) async {
+    final body = await _get(
+      Uri.https(
+        'raw.githubusercontent.com',
+        '/$appGithubOwner/$appGithubRepo/main/CHANGELOG.md',
+      ),
+    );
+    final heading = RegExp(r'^## [0-9]', multiLine: true).firstMatch(body);
+    if (heading == null) throw const UpdateException('更新历史格式无效');
+    return body.substring(heading.start).trim();
+  }
 
   static Future<bool> openRelease() async {
-    if (!UpdateService.updatesEnabled) return false;
     if (!AppVersion.isIOS) return false;
     try {
       return await UpdateService._channel.invokeMethod<bool>(

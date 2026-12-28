@@ -46,11 +46,7 @@ class UpdateSettings {
     UpdateService service,
     InstalledVersion current,
   ) async {
-    final info = await service.fetchLatest(
-      route: route,
-      minimumCode: current.code,
-      cached: cached,
-    );
+    final info = await service.fetchLatest(route: route, cached: cached);
     final latest = cached;
     if (latest != null && latest.versionCode > info.versionCode) return latest;
     await _prefs.setString('update.release', jsonEncode(info.toJson()));

@@ -18,7 +18,7 @@ Future<void> showIOSHistory(BuildContext context, UpdateRoute route) async {
               if (snapshot.hasError) {
                 return const SingleChildScrollView(
                   child: SelectableText(
-                    '暂时无法加载更新历史，可更换线路重试，或在浏览器中查看：\n\n'
+                    '暂时无法加载更新历史，可稍后重试，或在浏览器中查看：\n\n'
                     'https://github.com/$appGithubOwner/$appGithubRepo/blob/main/CHANGELOG.md',
                   ),
                 );
@@ -133,7 +133,7 @@ Future<void> showIOSUpdateDialog(
                   builder: (context) => AlertDialog(
                     title: const Text('无法打开发布页'),
                     content: const SelectableText(
-                      '请复制链接并在浏览器中打开：\n\nhttps://github.com/$appGithubOwner/$appGithubRepo/releases/tag/ios-unsigned',
+                      '请复制链接并在浏览器中打开：\n\nhttps://github.com/$appGithubOwner/$appGithubRepo/releases',
                     ),
                     actions: [
                       TextButton(

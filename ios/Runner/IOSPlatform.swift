@@ -69,7 +69,7 @@ final class IOSPlatform {
                 "code": Int(info["CFBundleVersion"] as? String ?? "") ?? 0,
                 "extended": extended] as [String: Any])
       case "openIOSRelease":
-        let url = URL(string: "https://github.com/fususususu/-newclass-cuc/releases/tag/ios-unsigned")!
+        let url = URL(string: "https://github.com/fususususu/-newclass-cuc/releases")!
         UIApplication.shared.open(url, options: [:]) { result($0) }
       default:
         if self.files.handle(call, result: result) || self.campus.handle(call, result: result)

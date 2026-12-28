@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_version.dart' show AppVersion;
-import '../../core/ui/project_link.dart';
+
 import '../../core/update/apk_installer.dart';
 import '../../core/update/update_settings.dart';
 import '../../data/update_service.dart';
@@ -70,12 +70,7 @@ UpdateInfo _taskInfo(UpdateDownload task, UpdateSettings settings) {
 Future<void> openUpdateCenter(BuildContext context) =>
     _open(context, history: false);
 
-/// Settings entry: when the fork has no configured update source yet, take the
-/// user straight to the 协和 GitHub updates page instead of showing an error.
-Future<void> openUpdateEntry(BuildContext context) {
-  if (UpdateService.updatesEnabled) return openUpdateCenter(context);
-  return openProjectLink(context, updates: true);
-}
+Future<void> openUpdateEntry(BuildContext context) => openUpdateCenter(context);
 
 Future<void> _open(BuildContext context, {required bool history}) async {
   if (updateDialogOpen) return;
@@ -144,6 +139,16 @@ Future<void> _open(BuildContext context, {required bool history}) async {
     if (history) {
       await showReleaseHistory(context, info);
     } else {
+      if (info.versionCode < current.code) {
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(
+              '当前版本 ${current.name} 高于 GitHub 正式版 ${info.versionName}，无需更新',
+            ),
+          ),
+        );
+        return;
+      }
       final newer = info.versionCode > current.code;
       await showUpdateDialog(
         context,
@@ -253,12 +258,13 @@ class _UpdatePreferencesState extends State<UpdatePreferences> {
                 subtitle: const Text('点按恢复提醒'),
                 onTap: () => settings.skip(null),
               ),
-            ListTile(
-              title: const Text('更新线路'),
-              subtitle: Text(settings.route.label),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => chooseUpdateRoute(context, settings),
-            ),
+            if (!AppVersion.isIOS)
+              ListTile(
+                title: const Text('安装包下载线路'),
+                subtitle: Text(settings.route.label),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => chooseUpdateRoute(context, settings),
+              ),
             ListTile(
               title: const Text('完整更新历史'),
               trailing: const Icon(Icons.history_rounded),

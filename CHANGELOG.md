@@ -2,6 +2,11 @@
 
 本文件记录协和学院适配版的变化。更早的协和版本可在 Git 提交历史中查看；合并前上游 newclass 的版本记录见 [upstream CHANGELOG](https://github.com/adnogpu/newclass/blob/main/CHANGELOG.md)。
 
+## 1.0.60
+
+- 启动时自动检查协和 GitHub 正式版，支持手动检查、关闭提醒和跳过指定版本。
+- Android 按版本下载并校验 APK，安装由用户确认。iOS 检查未签名 IPA，提供发布页入口，需自行签名安装。
+
 ## 1.0.59
 
 - 校园总览新增餐厅、校医院、心理咨询和协和图书馆指南，支持查营业时段、电话、预约步骤和索书号楼层。

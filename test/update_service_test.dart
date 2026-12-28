@@ -61,7 +61,7 @@ void main() {
     expect(info.sizeMb, closeTo(84, 0.01));
     expect(
       info.downloadUrl,
-      'https://v4.gh-proxy.org/https://github.com/fususususu/-newclass-cuc/releases/download/latest/newclass.apk',
+      'https://github.com/fususususu/-newclass-cuc/releases/download/v1.0.2/newclass.apk',
     );
     expect(UpdateRoute.cdn.asset(info.apk).host, 'cdn.gh-proxy.org');
   });
@@ -152,113 +152,96 @@ void main() {
     expect(info.forUpgradeFrom('1.0.13').notes, 'fallback notes');
   });
 
-  test('fetches version.json through gh-proxy first', () async {
-    final client = MockClient((request) async {
-      expect(request.url.host, 'v4.gh-proxy.org');
-      return http.Response(
-        jsonEncode(_payload()),
-        200,
-        headers: {'content-type': 'application/json'},
-      );
-    });
-    final service = UpdateService(client: client);
-    final info = await service.fetchLatest();
-    expect(info.versionCode, 12);
-    service.close();
-  });
-
-  const hosts = [
-    'v4.gh-proxy.org',
-    'gh-proxy.org',
-    'v6.gh-proxy.org',
-    'cdn.gh-proxy.org',
-  ];
-
-  test('metadata and package use exactly four routes in order', () async {
-    final calls = <String>[];
+  Map<String, dynamic> release(
+    int n, {
+    bool draft = false,
+    bool pre = false,
+    String? url,
+    String? digest,
+    int size = 84 * 1024 * 1024,
+  }) => {
+    'tag_name': 'v1.0.$n',
+    'published_at': '2026-12-15T04:00:00Z',
+    'draft': draft,
+    'prerelease': pre,
+    'body': 'changes $n',
+    'assets': [
+      {
+        'name': 'newclass.apk',
+        'state': 'uploaded',
+        'size': size,
+        'digest': digest ?? 'sha256:${'a' * 64}',
+        'browser_download_url':
+            url ??
+            'https://github.com/fususususu/-newclass-cuc/releases/download/v1.0.$n/newclass.apk',
+      },
+    ],
+  };
+  test('selects highest published Android release, retries 503 once and pins downloads', () async {
+    var calls = 0;
     final service = UpdateService(
       client: MockClient((request) async {
         expect(request.followRedirects, isFalse);
-        expect(request.url.scheme, 'https');
-        expect(
-          request.url.path,
-          '/https://github.com/fususususu/-newclass-cuc/releases/download/latest/version.json',
+        expect(request.url.host, 'api.github.com');
+        expect(request.url.path, '/repos/fususususu/-newclass-cuc/releases');
+        if (++calls == 1) return http.Response('', 503);
+        return http.Response(
+          jsonEncode([
+            release(15, draft: true),
+            release(14, pre: true),
+            release(10),
+            release(13),
+          ]),
+          200,
         );
-        calls.add(request.url.host);
-        return switch (calls.length) {
-          1 => http.Response('down', 502),
-          2 => http.Response('<html>', 200),
-          3 => http.Response(jsonEncode(_payload(code: 3)), 200),
-          _ => http.Response(jsonEncode(_payload(code: 13)), 200),
-        };
       }),
     );
     addTearDown(service.close);
-    expect((await service.fetchLatest(minimumCode: 12)).versionCode, 13);
-    expect(calls, hosts);
-    expect(
-      UpdateRoute.automatic.candidates.map((e) => e.asset('newclass.apk').host),
-      hosts,
-    );
+    final info = await service.fetchLatest(minimumCode: 12);
+    expect(info.versionCode, 13);
+    expect(info.fullHistory, contains('changes 10'));
+    expect(info.downloadUrl, endsWith('/v1.0.13/newclass.apk'));
+    expect(calls, 2);
   });
-
-  test(
-    'all routes fail closed, manual mode only attempts the selected host',
-    () async {
-      final calls = <String>[];
+  test('redirects, rate limits and permanent errors never switch metadata to mirrors', () async {
+    for (final status in [302, 400, 401, 403, 404, 429]) {
+      var calls = 0;
       final service = UpdateService(
-        client: MockClient((request) async {
-          calls.add(request.url.host);
-          return http.Response(
-            'redirect',
-            302,
-            headers: {'location': 'https://github.com'},
-          );
+        client: MockClient((req) async {
+          calls++;
+          return http.Response('', status);
         }),
       );
       addTearDown(service.close);
-      await expectLater(service.fetchLatest(), throwsA(isA<UpdateException>()));
-      expect(calls, hosts);
-      calls.clear();
       await expectLater(
         service.fetchLatest(route: UpdateRoute.ipv6),
         throwsA(isA<UpdateException>()),
       );
-      expect(calls, ['v6.gh-proxy.org']);
-    },
-  );
-
-  test(
-    'stale versions, mixed metadata and invalid sizes are rejected',
-    () async {
-      for (final value in [null, 0, -5, 4.3, 1 << 40]) {
-        expect(
-          () => UpdateInfo.fromJson({..._payload(), 'size': value}),
-          throwsA(isA<UpdateException>()),
-        );
-      }
-      final cached = UpdateInfo.fromJson(_payload());
-      var calls = 0;
+      expect(calls, 1);
+    }
+  });
+  test('reject stale, malformed, changed or foreign assets', () async {
+    final cached = UpdateInfo.fromJson(_payload(versionName: '1.0.12'));
+    for (final r in [
+      release(11),
+      release(12, size: 3456),
+      release(12, digest: 'sha256:${'b' * 64}'),
+      release(13, url: 'https://example.org/app.apk'),
+      release(13, digest: 'bad'),
+      release(13, size: -1),
+      release(13, size: 1 << 40),
+      release(13, pre: true),
+    ]) {
       final service = UpdateService(
-        client: MockClient((request) async {
-          calls++;
-          return http.Response(
-            jsonEncode(switch (calls) {
-              1 => _payload(code: 11),
-              2 => {..._payload(), 'size': 3456},
-              3 => {..._payload(), 'sha256': 'b' * 64},
-              _ => _payload(code: 14),
-            }),
-            200,
-          );
-        }),
+        client: MockClient((req) async => http.Response(jsonEncode([r]), 200)),
       );
       addTearDown(service.close);
-      expect((await service.fetchLatest(cached: cached)).versionCode, 14);
-      expect(calls, 4);
-    },
-  );
-
+      await expectLater(
+        service.fetchLatest(cached: cached),
+        throwsA(isA<UpdateException>()),
+      );
+    }
+  });
   test('full history survives cache and differential view', () {
     final info = UpdateInfo.fromJson({
       ..._payload(),
@@ -513,6 +496,8 @@ void main() {
         () => openUpdateCenter(tester.element(find.byType(Scaffold))),
         () => MockClient((_) async => throw http.ClientException('offline')),
       );
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 650));
       await tester.pumpAndSettle();
       expect(find.text('GitHub 更新'), findsOneWidget);
       await check;

@@ -38,6 +38,7 @@ class ReleaseHistoryEntry {
 
 enum UpdateRoute {
   automatic(''),
+  direct('github.com'),
   ipv4('v4.gh-proxy.org'),
   standard('gh-proxy.org'),
   ipv6('v6.gh-proxy.org'),
@@ -52,10 +53,12 @@ enum UpdateRoute {
   static UpdateRoute parse(String? host) =>
       values.firstWhere((route) => route.host == host, orElse: () => automatic);
 
-  Uri asset(String file) => Uri.https(
-    candidates.first.host,
-    '/https://github.com/$appGithubOwner/$appGithubRepo/releases/download/latest/$file',
-  );
+  Uri asset(String file, {String? version}) {
+    final path = version == null ? 'latest/download' : 'download/v$version';
+    final url = '$appGithubUpdatesUrl/$path/$file';
+    final server = candidates.first.host;
+    return server == 'github.com' ? Uri.parse(url) : Uri.https(server, '/$url');
+  }
 }
 
 class UpdateInfo {
@@ -81,7 +84,8 @@ class UpdateInfo {
 
   double get sizeMb => size <= 0 ? 0 : size / (1024 * 1024);
 
-  String get downloadUrl => UpdateRoute.automatic.asset(apk).toString();
+  String get downloadUrl =>
+      UpdateRoute.automatic.asset(apk, version: versionName).toString();
 
   Map<String, dynamic> toJson() => {
     'versionName': versionName,
@@ -223,26 +227,130 @@ class UpdateService {
   final http.Client _client;
   final Duration timeout;
 
+  // Only GitHub supplies release metadata. Download mirrors never supply hashes.
   Future<String> _read(Uri url, Future<void> abort) async {
-    final uri = url.replace(
-      queryParameters: {'_t': '${DateTime.now().millisecondsSinceEpoch}'},
-    );
-    final request = http.AbortableRequest('GET', uri, abortTrigger: abort)
+    final request = http.AbortableRequest('GET', url, abortTrigger: abort)
       ..followRedirects = false
       ..headers.addAll({
-        'Accept': url.path.endsWith('.md') ? 'text/plain' : 'application/json',
+        'Accept': url.host == 'api.github.com'
+            ? 'application/vnd.github+json'
+            : 'text/plain',
+        'User-Agent': 'xiehe-campus',
         'Cache-Control': 'no-cache',
       });
     final response = await _client.send(request);
+    final status = response.statusCode;
+    if (status != 200) {
+      await response.stream.listen(null).cancel();
+      final id = response.headers['x-github-request-id'] ?? 'unknown';
+      debugPrint('GitHub update HTTP $status request=$id');
+      if (status == 429 || status == 403) {
+        throw const UpdateException('GitHub 暂时限制访问，请稍后再试');
+      }
+      if (status >= 500 && status <= 599) {
+        throw http.ClientException('HTTP $status request=$id');
+      }
+      throw UpdateException('无法读取 GitHub 发布信息（HTTP $status）');
+    }
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in response.stream) {
-      if (response.statusCode != 200 ||
-          bytes.length + chunk.length > _maxMetadata) {
-        throw const UpdateException('更新信息异常');
+      if (bytes.length + chunk.length > _maxMetadata) {
+        throw const UpdateException('发布信息过大');
       }
       bytes.add(chunk);
     }
     return utf8.decode(bytes.takeBytes());
+  }
+
+  Future<String> _get(Uri uri) async {
+    for (var attempt = 0; ; attempt++) {
+      final abort = Completer<void>();
+      try {
+        return await _read(uri, abort.future).timeout(timeout);
+      } on UpdateException {
+        rethrow;
+      } on Exception catch (e) {
+        debugPrint('GitHub update attempt ${attempt + 1}: $e');
+        if (attempt >= 1 ||
+            (e is! TimeoutException && e is! http.ClientException)) {
+          throw const UpdateException('连接 GitHub 失败，请检查网络后重试');
+        }
+      } finally {
+        abort.complete();
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _releases(String requiredFile) async {
+    final raw = await _get(
+      Uri.https(
+        'api.github.com',
+        '/repos/$appGithubOwner/$appGithubRepo/releases',
+        {'per_page': '30'},
+      ),
+    );
+    const invalid = UpdateException('GitHub 发布信息不完整，暂不能更新');
+    final Object? data;
+    try {
+      data = jsonDecode(raw);
+    } on FormatException {
+      throw invalid;
+    }
+    if (data is! List) throw invalid;
+    final result = <Map<String, dynamic>>[];
+    for (final item in data.whereType<Map<String, dynamic>>()) {
+      if (item['draft'] != false || item['prerelease'] != false) continue;
+      final tag = item['tag_name'];
+      if (tag is! String || !RegExp(r'^v1\.0\.[1-9]\d{0,8}$').hasMatch(tag)) {
+        continue;
+      }
+      final assets = item['assets'];
+      if (assets is! List) continue;
+      final files = <Map<String, dynamic>>[];
+      for (final a in assets.whereType<Map<String, dynamic>>()) {
+        final name = a['name'];
+        if (name != requiredFile &&
+            !(requiredFile == IOSReleaseAsset.standardName &&
+                name == IOSReleaseAsset.extendedName)) {
+          continue;
+        }
+        if (a['state'] != 'uploaded' ||
+            a['browser_download_url'] !=
+                '$appGithubUpdatesUrl/download/$tag/$name') {
+          throw invalid;
+        }
+        final digest = a['digest'];
+        if (digest is! String ||
+            !RegExp(r'^sha256:[0-9a-fA-F]{64}$').hasMatch(digest) ||
+            a['size'] is! int ||
+            files.any((f) => f['name'] == name)) {
+          throw invalid;
+        }
+        files.add({
+          'name': name,
+          'size': a['size'],
+          'sha256': digest.substring(7),
+        });
+      }
+      if (!files.any((a) => a['name'] == requiredFile)) continue;
+      result.add({
+        'versionName': tag.substring(1),
+        'versionCode': int.parse(tag.split('.').last),
+        'publishedAt': item['published_at'],
+        'notes': item['body'] ?? '',
+        'assets': files,
+      });
+    }
+    result.sort(
+      (a, b) => (b['versionCode'] as int).compareTo(a['versionCode'] as int),
+    );
+    if (result.isEmpty) {
+      throw UpdateException(
+        requiredFile.endsWith('.ipa') ? '暂未发布 iOS 安装包' : '暂未发布 Android 安装包',
+      );
+    }
+    return result;
   }
 
   Future<UpdateInfo> fetchLatest({
@@ -251,58 +359,27 @@ class UpdateService {
     UpdateInfo? cached,
   }) async {
     if (AppVersion.isIOS) throw const UpdateException('iOS 不支持 Android 更新');
-    return _fetch(route, (candidate) => candidate.asset('version.json'), (
-      body,
-    ) {
-      final info = UpdateInfo.fromJson(
-        jsonDecode(body) as Map<String, dynamic>,
-      );
-      // A proxy may still serve the previous release after assets change.
-      if (info.versionCode < minimumCode ||
-          (cached != null &&
-              (info.versionCode < cached.versionCode ||
-                  (info.versionCode == cached.versionCode &&
-                      !info.samePackage(cached))))) {
-        return null;
-      }
-      return info;
+    final releases = await _releases('newclass.apk');
+    final latest = releases.first;
+    final info = UpdateInfo.fromJson({
+      ...latest,
+      ...latest['assets'].first as Map<String, dynamic>,
+      'apk': 'newclass.apk',
+      'history': releases,
     });
-  }
-
-  // 协和版 GitHub Releases 尚未建立，先保持禁用，避免把原版安装包当成本版；
-  // 发布源建好后移除守卫即可启用自动更新，URL 已指向协和仓库。
-  static const updatesEnabled = false;
-
-  Future<T> _fetch<T extends Object>(
-    UpdateRoute route,
-    Uri Function(UpdateRoute) url,
-    T? Function(String) parse,
-  ) async {
-    if (!updatesEnabled) {
-      throw const UpdateException('协和版更新源尚未配置');
+    if (info.versionCode < minimumCode ||
+        (cached != null &&
+            (info.versionCode < cached.versionCode ||
+                (info.versionCode == cached.versionCode &&
+                    !info.samePackage(cached))))) {
+      throw const UpdateException('发布版本已回退或安装包发生变化，请核对 GitHub 发布页');
     }
-    for (final candidate in route.candidates) {
-      final abort = Completer<void>();
-      try {
-        final body = await _read(url(candidate), abort.future).timeout(timeout);
-        final value = parse(body);
-        if (value != null) return value;
-      } on Object {
-        // A timed-out, malformed or unavailable mirror cannot be trusted.
-      } finally {
-        abort.complete();
-      }
-    }
-    throw UpdateException(
-      route == UpdateRoute.automatic
-          ? '四条线路均未获取到有效更新信息，请稍后重试'
-          : '${route.label} 未获取到有效更新信息，请更换线路',
-    );
+    return info;
   }
 
   Future<UpdateInfo?> check({UpdateRoute route = UpdateRoute.automatic}) async {
     final current = await currentVersion();
-    final latest = await fetchLatest(route: route, minimumCode: current.code);
+    final latest = await fetchLatest(route: route);
     if (!isNewer(latest.versionCode, current.code)) return null;
     return latest.forUpgradeFrom(current.name);
   }
