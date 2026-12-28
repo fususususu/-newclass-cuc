@@ -10,7 +10,6 @@ const digest = async (s) =>
       ),
     ),
   );
-const month = 30 * 86400;
 async function remote(url, init, id) {
   const r = await fetch(url, {
     ...init,
@@ -73,7 +72,6 @@ export default {
     const now = Math.floor(Date.now() / 1000);
     for (const sql of [
       "DELETE FROM grants WHERE expires<=?",
-      "DELETE FROM snapshots WHERE created<=?-2592000",
       "DELETE FROM audit WHERE at<=?-2592000",
     ])
       await env.DB.prepare(sql).bind(now).run();
@@ -111,9 +109,8 @@ export default {
       let snapshot;
       if (route === "GET /latest") {
         snapshot = await q(
-          "SELECT s.* FROM accounts a JOIN snapshots s ON a.id=s.owner WHERE a.reader=? AND s.created>? ORDER BY version DESC LIMIT 1",
+          "SELECT s.* FROM accounts a JOIN snapshots s ON a.id=s.owner WHERE a.reader=? ORDER BY version DESC LIMIT 1",
           hash,
-          now - month,
         ).first();
       } else if (route === "GET /restore") {
         const grant = await q(
@@ -123,9 +120,8 @@ export default {
         ).first();
         if (!grant) return send(403);
         snapshot = await q(
-          "SELECT * FROM snapshots WHERE version=? AND created>?",
+          "SELECT * FROM snapshots WHERE version=?",
           grant.version,
-          now - month,
         ).first();
         if (snapshot) await audit(snapshot.owner, "restore");
       } else if (req.method === "POST") {
@@ -186,9 +182,8 @@ export default {
             return send(403);
           }
           const snap = await q(
-            "SELECT version FROM snapshots WHERE owner=? AND created>? AND (? IS NULL OR version=?) ORDER BY version DESC LIMIT 1",
+            "SELECT version FROM snapshots WHERE owner=? AND (? IS NULL OR version=?) ORDER BY version DESC LIMIT 1",
             account.id,
-            now - month,
             data.version ?? null,
             data.version ?? null,
           ).first();

@@ -280,7 +280,7 @@ $("#share").onclick = async () => {
 $("#publish").onclick = async () => {
   if (
     busy ||
-    !confirm("上传加密课表并保留 30 天？请自行保存配对码，丢失密钥无法解密。")
+    !confirm("上传加密课表？备份不会自动删除。请自行保存配对码，丢失密钥无法解密。")
   )
     return;
   busy = true;

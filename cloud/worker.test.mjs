@@ -106,8 +106,8 @@ test("encrypted upload, role separation, replay, expiration and lockout", async 
   await Promise.all(tasks);
   assert.equal(emails, 1);
   db.exec("UPDATE snapshots SET created=1");
-  assert.equal((await call("latest", read)).status, 404);
+  assert.equal((await call("latest", read)).status, 200);
   await worker.scheduled({}, env);
-  assert.equal(db.prepare("SELECT count(*) n FROM snapshots").get().n, 0);
+  assert.equal(db.prepare("SELECT count(*) n FROM snapshots").get().n, 1);
   db.close();
 });
