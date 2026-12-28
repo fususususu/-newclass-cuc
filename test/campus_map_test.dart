@@ -73,6 +73,12 @@ void main() {
     expect(searchCampusPlaces('钟楼').single.name, '宝琛广场');
     expect(searchCampusPlaces('体科楼').single.name, '体育楼');
     expect(searchCampusPlaces('星雨剧场').single.name, '传播学院');
+    expect(searchCampusPlaces('荷苑').single.name, '荷苑');
+    expect(searchCampusPlaces('荷苑7号楼').single.name, '荷苑7号楼');
+    expect(searchCampusPlaces('协和公寓5号楼').single.name, '荷苑5号楼');
+    expect(searchCampusPlaces('星槎门').single.name, '星槎门');
+    expect(searchCampusPlaces('星楼门').single.name, '星槎门');
+    expect(searchCampusPlaces('建明76游泳馆').single.name, '建明76游泳馆');
   });
 
   test('带房间号只匹配完整的楼名或别名，不猜测未知教室', () {

@@ -424,7 +424,7 @@ class _MapViewState extends State<_MapView> {
     final point =
         rect.topLeft + Offset(place.x * rect.width, place.y * rect.height);
     // “协和全图”只调整视野，中心位置不表示具体建筑。
-    if(place.name!='协和学院')_anchor = point;
+    if (place.name != '协和学院') _anchor = point;
     final unit = rect.width / campusMapWidth;
     final zoom = switch (place.name) {
       '协和学院' =>
@@ -439,7 +439,7 @@ class _MapViewState extends State<_MapView> {
               size.height / (415 * hexiScale),
             ) /
             unit,
-      'A、B楼' || 'C楼' || '实验楼' || '协和学生公寓' => 1.94 / unit,
+      'A、B楼' || 'C楼' || '实验楼' || '荷苑' => 1.94 / unit,
       _ when place.hexi => 2.23 / unit,
       _ =>
         (place.level == 3

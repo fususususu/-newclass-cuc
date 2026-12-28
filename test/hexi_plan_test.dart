@@ -56,7 +56,7 @@ void main(){
    final failures=<String>[];
    for(final (index,entry) in [
      for(final r in HexiPlan.campusRoads)(r,HexiPlan.roadWidth/2),
-     (HexiPlan.boulevard,13.5),(HexiPlan.fieldWalk,3.0),
+     (HexiPlan.boulevard,13.5),(HexiPlan.fieldWalk,3.0),(HexiPlan.bridge,7.5),
      for(final r in HexiPlan.paths)(r,2.0),
    ].indexed){
      final points=sample(entry.$1).toList();
