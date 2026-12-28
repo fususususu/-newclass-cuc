@@ -1,4 +1,4 @@
-const name = "cuc-calendar-v2",
+const name = "cuc-calendar-v3",
   base = self.registration.scope;
 const urls = [
   "./",
@@ -17,7 +17,7 @@ self.oninstall = (e) =>
   e.waitUntil(caches.open(name).then((c) => c.addAll(urls)));
 self.onactivate = (e) =>
   e.waitUntil(
-    caches.delete("cuc-calendar-v1").then(() => self.clients.claim()),
+    caches.delete("cuc-calendar-v2").then(() => self.clients.claim()),
   );
 self.onfetch = (e) => {
   if (e.request.method !== "GET" || !urls.includes(e.request.url)) return;
