@@ -356,8 +356,14 @@ if (!localCampus) {
   $("#solo").textContent = "教务账号登录";
   $("#empty p").textContent = "在校园网电脑上登录教务，读取本学期课表。";
 }
-setupLogin((rows) => {
-  if (state.rows && !confirm("用本次教务课表替换本机数据？")) return;
+const windows = await import("./windows.mjs");
+if (!localCampus) windows.receive(pull);
+setupLogin((rows, pc) => {
+  if (!localCampus) return;
+  windows.attach(pc, (updated) => {
+    save(updated);
+    render();
+  });
   save(rows);
   focus = Date.parse((rows.find((r) => r.date >= iso(now())) || rows[0]).date);
   render();
