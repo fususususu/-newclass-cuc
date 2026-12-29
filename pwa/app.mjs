@@ -332,6 +332,30 @@ window.addEventListener("pageshow", (e) => {
 window.addEventListener("online", () => pull());
 render();
 pull();
+if (!localCampus) {
+  const { setupImport } = await import("./school.mjs");
+  setupImport((rows) => {
+    if (
+      state.rows &&
+      !confirm(
+        state.code
+          ? "替换本机课表并断开原先的云端配对？云端数据会保留。"
+          : "替换当前本机课表？",
+      )
+    )
+      return false;
+    save(rows);
+    focus = Date.parse(
+      (rows.find((r) => r.date >= iso(now())) || rows[0]).date,
+    );
+    render();
+    return true;
+  });
+} else {
+  $("#solo").onclick = () => $("#signIn").click();
+  $("#solo").textContent = "教务账号登录";
+  $("#empty p").textContent = "在校园网电脑上登录教务，读取本学期课表。";
+}
 setupLogin((rows) => {
   if (state.rows && !confirm("用本次教务课表替换本机数据？")) return;
   save(rows);

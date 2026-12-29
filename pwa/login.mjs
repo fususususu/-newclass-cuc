@@ -50,13 +50,25 @@ export function setupLogin(importLocal, connect) {
   if (!localCampus && !api) return;
   el("signIn").hidden = false;
   el("campusForm").hidden = !localCampus;
-  el("linkForm").hidden = localCampus;
+  el("methods").hidden = localCampus;
+  el("linkForm").hidden = true;
+  el("pairOption").onclick = () => {
+    dialog.close();
+    el("manage").click();
+    el("code").focus();
+  };
   el("signIn").onclick = async () => {
     dialog.showModal();
     if (localCampus) {
       refresh();
       return;
     }
+    el("methods").hidden = false;
+    el("linkForm").hidden = true;
+  };
+  el("androidOption").onclick = async () => {
+    el("methods").hidden = true;
+    el("linkForm").hidden = false;
     const id = ++session,
       k = secret(),
       expiry = Math.floor(Date.now() / 1000) + 120;
