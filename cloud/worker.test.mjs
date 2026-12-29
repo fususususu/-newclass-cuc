@@ -74,6 +74,28 @@ test("encrypted upload, role separation, replay, expiration and lockout", async 
   assert.equal((await call("publish", writer, { read, box })).status, 201);
   assert.equal((await call("publish", writer, { read, box })).status, 429);
   assert.equal((await call("latest", secret())).status, 404);
+  const linkKey = secret(),
+    linkToken = secret(),
+    expires = Math.floor(Date.now() / 1000) + 120;
+  const link = {
+    token: linkToken,
+    expires,
+    read,
+    box: await seal(key + "." + read, linkKey),
+  };
+  assert.equal((await call("pair", read, link)).status, 403);
+  assert.equal(
+    (await call("pair", writer, { ...link, expires: 1 })).status,
+    400,
+  );
+  assert.equal((await call("pair", writer, link)).status, 201);
+  assert.equal((await call("pair", writer, link)).status, 409);
+  assert.equal((await call("pair", secret())).status, 204);
+  assert.equal(
+    await open(await (await call("pair", linkToken)).text(), linkKey),
+    key + "." + read,
+  );
+  assert.equal((await call("pair", linkToken)).status, 204);
   const res = await call("latest", read);
   assert.deepEqual(await open(await res.text(), key), rows);
   await assert.rejects(open(box, secret()));

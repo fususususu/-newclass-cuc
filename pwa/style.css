@@ -210,3 +210,68 @@ header #sync {
     padding-inline: 12px;
   }
 }
+
+header #signIn {
+  margin-left: auto;
+  background: #b51030;
+  color: white;
+}
+header #sync {
+  margin-left: 0;
+}
+header button {
+  padding-inline: 9px;
+}
+#qr {
+  display: block;
+  max-width: 96%;
+  margin: auto;
+  border-radius: 12px;
+}
+#match {
+  display: block;
+  text-align: center;
+  font: bold 20px monospace;
+  letter-spacing: 4px;
+  padding: 10px;
+}
+#linkForm {
+  text-align: center;
+}
+#linkForm p {
+  text-align: left;
+}
+#campusForm label {
+  display: block;
+  font-size: 14px;
+  margin: 12px 0;
+}
+#captcha {
+  min-width: 90px;
+  border-radius: 0;
+  image-rendering: pixelated;
+}
+#submit {
+  width: 97%;
+  margin-top: 14px;
+}
+#authStatus {
+  color: #97132d;
+}
+button:disabled {
+  opacity: 0.5;
+}
+@media (max-width: 365px) {
+  header {
+    font-size: 14px;
+    gap: 4px;
+  }
+  header button {
+    font-size: 13px;
+    padding-inline: 6px;
+  }
+  header img {
+    width: 26px;
+    height: 26px;
+  }
+}

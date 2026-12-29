@@ -1,5 +1,6 @@
 import ICAL from "./ical.mjs";
-import { api } from "./config.mjs";
+import { setupLogin } from "./login.mjs";
+import { api, localCampus } from "./config.mjs";
 import { parse, seal, open, request, secret } from "./vault.mjs";
 const $ = (s) => document.querySelector(s),
   dialog = $("dialog"),
@@ -331,7 +332,14 @@ window.addEventListener("pageshow", (e) => {
 window.addEventListener("online", () => pull());
 render();
 pull();
-if ("serviceWorker" in navigator)
+setupLogin((rows) => {
+  if (state.rows && !confirm("用本次教务课表替换本机数据？")) return;
+  save(rows);
+  focus = Date.parse((rows.find((r) => r.date >= iso(now())) || rows[0]).date);
+  render();
+  status.textContent = "已从教务系统读取 · " + rows.length + " 次课";
+}, pull);
+if (!localCampus && "serviceWorker" in navigator)
   navigator.serviceWorker.register("./sw.js").catch(() => {
     status.textContent = "离线资源未就绪，请联网重试";
   });

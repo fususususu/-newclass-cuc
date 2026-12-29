@@ -1,0 +1,6 @@
+name = "cuc-schedule-50609538"
+pages_build_output_dir = "public"
+compatibility_date = "2026-09-01"
+[[services]]
+binding = "BACKEND"
+service = "cuc-schedule"

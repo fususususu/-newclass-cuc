@@ -73,6 +73,7 @@ export default {
     const now = Math.floor(Date.now() / 1000);
     for (const sql of [
       "DELETE FROM grants WHERE expires<=?",
+      "DELETE FROM links WHERE expires<=?",
       "DELETE FROM audit WHERE at<=?-2592000",
     ])
       await env.DB.prepare(sql).bind(now).run();
@@ -108,6 +109,14 @@ export default {
       const hash = await digest(auth),
         route = req.method + " " + new URL(req.url).pathname;
       let snapshot;
+      if (route === "GET /pair") {
+        const item = await q(
+          "DELETE FROM links WHERE token=? AND expires>? RETURNING payload",
+          hash,
+          now,
+        ).first();
+        return item ? send(200, item.payload) : send(204);
+      }
       if (route === "GET /latest") {
         snapshot = await q(
           "SELECT s.* FROM accounts a JOIN snapshots s ON a.id=s.owner WHERE a.reader=? ORDER BY version DESC LIMIT 1",
@@ -199,6 +208,34 @@ export default {
           await q("UPDATE accounts SET fails=0 WHERE id=?", account.id).run();
           await audit(account.id, "grant");
           return send(201, grant);
+        }
+        if (route === "POST /pair") {
+          const { read, token, box, expires } = data;
+          if (
+            !valid(read) ||
+            !valid(token) ||
+            !Number.isInteger(expires) ||
+            expires <= now ||
+            expires > now + 150 ||
+            typeof box !== "string" ||
+            !/^[A-Za-z0-9+/]{16}\.[A-Za-z0-9+/]{143}=$/.test(box)
+          )
+            return send(400);
+          const owner = await q(
+            "SELECT id FROM accounts WHERE writer=? AND reader=? AND EXISTS (SELECT 1 FROM snapshots WHERE owner=accounts.id)",
+            hash,
+            await digest(read),
+          ).first();
+          if (!owner) return send(403);
+          const link = await q(
+            "INSERT OR IGNORE INTO links(token,payload,expires) VALUES(?,?,?) RETURNING expires",
+            await digest(token),
+            box,
+            expires,
+          ).first();
+          if (!link) return send(409);
+          await audit(owner.id, "pair");
+          return send(201);
         }
         if (route !== "POST /publish") return send(404);
         const { read, box } = data;
