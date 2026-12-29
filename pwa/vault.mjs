@@ -39,8 +39,16 @@ export async function open(box, s) {
   );
   return JSON.parse(new TextDecoder().decode(plain));
 }
+function requestId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const buf = crypto.getRandomValues(new Uint8Array(16));
+  buf[6] = (buf[6] & 0x0f) | 0x40;
+  buf[8] = (buf[8] & 0x3f) | 0x80;
+  const hex = Array.from(buf, (n) => n.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 export async function request(path, token, body, etag) {
-  let id = crypto.randomUUID();
+  let id = requestId();
   const controller = new AbortController(),
     timer = setTimeout(() => controller.abort(), 9000);
   try {
@@ -59,6 +67,7 @@ export async function request(path, token, body, etag) {
     });
     id = r.headers.get("X-Request-Id") || id;
     if (r.status === 304) return null;
+    if (r.status === 204) return { box: "", etag: null };
     if (!r.ok) throw Error(String(r.status));
     return { box: await r.text(), etag: r.headers.get("etag") };
   } catch (e) {

@@ -156,6 +156,7 @@ export async function receive(pull) {
     );
     el("digits").textContent = pin;
     el("winMobile").hidden = false;
+    let fails = 0;
     async function poll() {
       if (!dialog.open) return;
       if (clock() >= +until) {
@@ -163,9 +164,13 @@ export async function receive(pull) {
         el("winMobile").hidden = true;
         return;
       }
-      msg.textContent = "等待电脑确认 · " + (+until - clock()) + " 秒";
+      msg.textContent =
+        (fails ? "网络波动，正在重试 · " : "等待电脑确认 · ") +
+        (+until - clock()) +
+        " 秒";
       try {
         const result = await request("/pair", token);
+        fails = 0;
         if (!dialog.open) return;
         if (!result?.box) {
           timer = setTimeout(poll, 3000);
@@ -176,8 +181,22 @@ export async function receive(pull) {
         if (!dialog.open) return;
         dialog.close();
         await pull(code);
-      } catch {
-        msg.textContent = "连接失败，请检查网络并重新扫码。";
+      } catch (e) {
+        if (!dialog.open) return;
+        const reason = e?.message || e?.name || "未知错误";
+        if (
+          ++fails <= 3 &&
+          clock() < +until &&
+          !/^\d{3}$/.test(reason) &&
+          reason !== "配对码无效"
+        ) {
+          msg.textContent =
+            "网络波动（" + reason + "），正在重试 · " + (+until - clock()) + " 秒";
+          timer = setTimeout(poll, 3000);
+          return;
+        }
+        msg.textContent =
+          "连接失败（" + reason + "），请检查网络并重新扫码。";
       }
     }
     poll();
