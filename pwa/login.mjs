@@ -149,7 +149,7 @@ export function setupLogin(importLocal, connect) {
     try {
       const data = await campus("/login", body);
       if (id === session) {
-        importLocal(data.rows);
+        importLocal(data.rows, data);
         dialog.close();
       }
     } catch (err) {

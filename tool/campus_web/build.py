@@ -4,7 +4,7 @@ root=Path(__file__).resolve().parents[2]
 output=root/'build'/'campus_web'
 output.mkdir(parents=True,exist_ok=True)
 assets={}
-for name in 'index.html style.css app.mjs vault.mjs qrcode.js ical.mjs manifest.webmanifest 180.png 192.png 512.png login.mjs'.split():
+for name in 'index.html style.css app.mjs vault.mjs qrcode.js ical.mjs manifest.webmanifest 180.png 192.png 512.png login.mjs windows.mjs'.split():
     assets[name]=base64.b64encode((root/'pwa'/name).read_bytes()).decode()
 assets['config.mjs']=base64.b64encode(b'export const api=""; export const localCampus=true;').decode()
 entry=output/'local.dart'

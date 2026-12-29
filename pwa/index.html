@@ -25,6 +25,27 @@
       <aside id="guide" hidden>
         用 Safari 点击「分享」→「添加到主屏幕」，再从桌面打开并导入课表。
       </aside>
+      <section id="pc" hidden>
+        <h3>Windows 自动同步</h3>
+        <p id="pcStatus" role="status"></p>
+        <div id="pcSetup">
+          <p>
+            启用后，每 15
+            分钟检查教务变化。只将加密课表上传到七牛，保留历史备份。请保持本页打开并连接校园网。
+          </p>
+          <input
+            id="invite"
+            type="password"
+            autocomplete="off"
+            placeholder="本机已有邀请码可留空"
+          /><button id="enable" class="red">开启自动同步</button>
+        </div>
+        <div id="pcRunning" hidden>
+          <button class="red" id="issue">授权其他设备</button
+          ><button id="checkNow">立即同步</button
+          ><button id="pause">暂停</button>
+        </div>
+      </section>
       <section>
         <div class="line">
           <h1 id="month"></h1>
@@ -83,6 +104,10 @@
           <button id="dismiss">关闭</button>
         </div>
         <div id="methods" hidden>
+          <p>
+            用 Windows
+            授权时，在电脑本地版登录后点「授权其他设备」，用手机相机扫描电脑上的二维码。
+          </p>
           <button class="method" id="schoolOption">
             <b>用本机登录学校教务</b
             ><span>在学校网页复制课表，返回粘贴 · 无需安卓</span>
@@ -194,6 +219,31 @@
           <button id="useTable" class="red">保存到本机</button>
         </section>
         <p>仅在本机解析，不会自动上传。学校调课后请重新导入。</p>
+      </dialog>
+      <dialog id="winDialog">
+        <div class="line">
+          <h2 id="winTitle">授权其他设备</h2>
+          <button id="winClose">关闭</button>
+        </div>
+        <div id="winDesktop" hidden>
+          <p>用本人手机相机扫码，输入手机显示的六位码。请勿转发二维码。</p>
+          <img id="winQr" alt="两分钟有效的设备授权二维码" />
+          <input
+            id="pin"
+            inputmode="numeric"
+            maxlength="6"
+            autocomplete="off"
+            placeholder="手机显示的六位码"
+          />
+          <button id="approve" class="red">确认只读授权</button>
+        </div>
+        <div id="winMobile" hidden>
+          <p>
+            请在生成二维码的电脑上输入下方数字。确认后，此浏览器可持续读取电脑同步的课表。
+          </p>
+          <strong id="digits"></strong>
+        </div>
+        <p id="winMsg" role="status"></p>
       </dialog>
     </main>
     <script src="./qrcode.js"></script>

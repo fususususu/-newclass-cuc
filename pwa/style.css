@@ -370,3 +370,43 @@ button:disabled {
 #notice {
   color: #9c2033;
 }
+#pc {
+  border-radius: 20px;
+  background: #fff;
+  padding: 16px;
+  margin-top: 12px;
+}
+#pc h3 {
+  margin: 0;
+}
+#pc button {
+  margin: 4px;
+  background: #f6e9e9;
+}
+#pc .red,
+#approve {
+  background: #b51030;
+}
+#pc input,
+#pin {
+  border: 1px solid #dfd0cd;
+}
+#winQr {
+  display: block;
+  max-width: 100%;
+  margin: 8px auto;
+}
+#digits {
+  display: block;
+  font-size: 36px;
+  text-align: center;
+  letter-spacing: 0.13em;
+  color: #b51030;
+}
+#approve {
+  width: 100%;
+  margin: 12px 0;
+}
+#winMsg {
+  color: #a51430;
+}

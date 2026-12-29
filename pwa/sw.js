@@ -1,4 +1,4 @@
-const name = "cuc-calendar-v5",
+const name = "cuc-calendar-v6",
   base = self.registration.scope;
 const urls = [
   "./",
@@ -6,6 +6,7 @@ const urls = [
   "style.css",
   "app.mjs",
   "login.mjs",
+  "windows.mjs",
   "school.mjs",
   "reader.js",
   "parser.js",
@@ -23,7 +24,7 @@ self.oninstall = (e) =>
 self.onactivate = (e) =>
   e.waitUntil(
     Promise.all(
-      ["v2", "v3", "v4"].map((v) => caches.delete("cuc-calendar-" + v)),
+      ["v2", "v3", "v4", "v5"].map((v) => caches.delete("cuc-calendar-" + v)),
     ).then(() => self.clients.claim()),
   );
 self.onfetch = (e) => {

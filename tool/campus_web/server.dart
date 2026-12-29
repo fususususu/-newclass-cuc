@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'sync.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -15,6 +18,7 @@ Future<void> serve(Map<String, String> assets) async {
   final sessions = <String, ({ScheduleApi api, String uid, DateTime until})>{};
   var last = DateTime.now();
   var active = false;
+  WindowsSync? desktop;
   final random = Random.secure();
   final tick = Timer.periodic(const Duration(seconds: 20), (timer) {
     final now = DateTime.now();
@@ -24,6 +28,7 @@ Future<void> serve(Map<String, String> assets) async {
       return true;
     });
     if (now.difference(last).inMinutes >= 30) {
+      desktop?.close();
       timer.cancel();
       http.close(force: true);
     }
@@ -79,7 +84,16 @@ Future<void> serve(Map<String, String> assets) async {
           request.headers.contentType?.mimeType != 'application/json' ||
           request.contentLength < 0 ||
           request.contentLength > 4096 ||
-          !['/captcha', '/login'].contains(path)) {
+          ![
+            '/captcha',
+            '/login',
+            '/enable',
+            '/pause',
+            '/sync',
+            '/qr',
+            '/confirm',
+            '/cancel',
+          ].contains(path)) {
         res.statusCode = 403;
         return;
       }
@@ -125,6 +139,24 @@ Future<void> serve(Map<String, String> assets) async {
         json(200, {'id': id, 'image': base64Encode(c.imageBytes)});
         return;
       }
+      if (path != '/login') {
+        final pc = desktop;
+        if (pc == null || input['session'] != pc.session) {
+          json(401, {'error': '请在这台电脑重新登录教务'});
+          return;
+        }
+        try {
+          json(200, await pc.handle(path, input));
+        } on FormatException catch (e) {
+          pc.message = e.message;
+          json(400, {'error': e.message});
+        } catch (e) {
+          stderr.writeln('sync ${e.runtimeType}');
+          pc.message = '同步未完成，请检查网络或重新登录';
+          json(502, {'error': '同步未完成，请检查网络或登录状态'});
+        }
+        return;
+      }
       final item = sessions.remove(input['id']);
       current = item?.api;
       if (item == null || DateTime.now().isAfter(item.until)) {
@@ -147,7 +179,20 @@ Future<void> serve(Map<String, String> assets) async {
         answer: code,
       );
       final data = await item.api.fetchSchedule();
-      json(200, {'rows': webRows(data, null)});
+      final pc = WindowsSync(item.api, account, webRows(data, null));
+      desktop?.close();
+      desktop = pc;
+      current = null;
+      try {
+        await pc.load();
+        if (pc.enabled) {
+          await pc.publish();
+          pc.next = DateTime.now().add(const Duration(minutes: 15));
+        }
+      } catch (_) {
+        pc.message = '自动同步未完成，请检查安全存储或网络';
+      }
+      json(200, {'rows': pc.rows, 'session': pc.session, ...pc.status()});
     } on PasswordRejectedException {
       json(401, {'error': '学号或密码错误，请重新输入'});
     } on CaptchaRejectedException {
