@@ -1,10 +1,12 @@
-const name = "cuc-calendar-v3",
+const name = "cuc-calendar-v4",
   base = self.registration.scope;
 const urls = [
   "./",
   "index.html",
   "style.css",
   "app.mjs",
+  "login.mjs",
+  "qrcode.js",
   "config.mjs",
   "ical.mjs",
   "vault.mjs",
@@ -17,7 +19,9 @@ self.oninstall = (e) =>
   e.waitUntil(caches.open(name).then((c) => c.addAll(urls)));
 self.onactivate = (e) =>
   e.waitUntil(
-    caches.delete("cuc-calendar-v2").then(() => self.clients.claim()),
+    Promise.all(
+      ["v2", "v3"].map((v) => caches.delete("cuc-calendar-" + v)),
+    ).then(() => self.clients.claim()),
   );
 self.onfetch = (e) => {
   if (e.request.method !== "GET" || !urls.includes(e.request.url)) return;

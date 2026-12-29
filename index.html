@@ -19,7 +19,8 @@
     <main>
       <header>
         <img src="./180.png" width="34" height="34" alt="" />协和课表
-        <button id="sync">刷新</button><button id="manage">我的数据</button>
+        <button id="signIn" hidden>教务登录</button
+        ><button id="sync">刷新</button><button id="manage">我的数据</button>
       </header>
       <aside id="guide" hidden>
         用 Safari 点击「分享」→「添加到主屏幕」，再从桌面打开并导入课表。
@@ -76,7 +77,60 @@
         <hr />
         <button id="clear">清除此设备的数据</button>
       </dialog>
+      <dialog id="auth">
+        <div class="line">
+          <h2>教务登录</h2>
+          <button id="dismiss">关闭</button>
+        </div>
+        <div id="linkForm" hidden>
+          <p>
+            在已同步课表的协和安卓 App 中，打开「设置 → 课表云备份 →
+            授权网页登录」。扫码后核对下方字符，确认让这个浏览器只读查看课表。
+          </p>
+          <img id="qr" alt="网页登录二维码" /><strong id="match"></strong>
+          <button id="copyChallenge">复制登录码</button>
+          <p>
+            请勿转发登录码。浏览器会保存只读权限，可在「我的数据」清除。使用账号密码请在校园网电脑打开协和本地网页版。
+          </p>
+        </div>
+        <form id="campusForm" hidden autocomplete="off">
+          <p>
+            仅在可信校园网使用。账号和密码经本机提交给校内教务系统（HTTP
+            明文），不发往云端。课表保存在当前浏览器。
+          </p>
+          <label
+            >学号<input
+              required
+              id="student"
+              inputmode="numeric"
+              pattern="[0-9]{5,20}"
+              maxlength="20"
+          /></label>
+          <label
+            >密码<input
+              required
+              id="pwd"
+              type="password"
+              maxlength="128"
+              autocomplete="off"
+          /></label>
+          <label
+            >验证码<input id="answer" required maxlength="8" autocomplete="off"
+          /></label>
+          <div class="line">
+            <img id="captcha" alt="图形验证码" /><button
+              type="button"
+              id="refreshCode"
+            >
+              刷新验证码
+            </button>
+          </div>
+          <button id="submit" class="red">登录并读取课表</button>
+        </form>
+        <p id="authStatus" role="status"></p>
+      </dialog>
     </main>
+    <script src="./qrcode.js"></script>
     <script type="module" src="./app.mjs"></script>
   </body>
 </html>
