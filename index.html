@@ -40,10 +40,10 @@
         <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
         <h2>把这学期装进口袋</h2>
         <p>
-          在协和 App 的课表菜单选择「导出学期日历」，再在这里打开 .ics
-          文件。导入后，断网也能查课。
+          用这台手机登录学校教务系统，复制课表后回来粘贴。保存后断网也能查课。
         </p>
-        <button class="red" id="start">导入学期课表</button>
+        <button class="red" id="solo">从学校教务导入</button
+        ><button id="start">导入 .ics 日历文件</button>
       </div>
       <dialog>
         <div class="line">
@@ -81,6 +81,18 @@
         <div class="line">
           <h2>教务登录</h2>
           <button id="dismiss">关闭</button>
+        </div>
+        <div id="methods" hidden>
+          <button class="method" id="schoolOption">
+            <b>用本机登录学校教务</b
+            ><span>在学校网页复制课表，返回粘贴 · 无需安卓</span>
+          </button>
+          <button class="method" id="androidOption">
+            <b>安卓 App 授权</b><span>扫码或复制登录码，之后自动读取备份</span>
+          </button>
+          <button class="method" id="pairOption">
+            <b>已有配对码</b><span>直接连接已备份的课表</span>
+          </button>
         </div>
         <div id="linkForm" hidden>
           <p>
@@ -128,6 +140,60 @@
           <button id="submit" class="red">登录并读取课表</button>
         </form>
         <p id="authStatus" role="status"></p>
+      </dialog>
+      <dialog id="school">
+        <div class="line">
+          <h2>从学校教务导入</h2>
+          <button id="exitSchool">关闭</button>
+        </div>
+        <h3>1　登录学校教务系统</h3>
+        <p>
+          连接可信校园网，选择一个入口。学校使用
+          HTTP，请只在学校原网页输入密码。
+        </p>
+        <div class="ports">
+          <a
+            href="http://10.134.240.60/default2.aspx"
+            target="_blank"
+            rel="noopener noreferrer"
+            >教务 1</a
+          ><a
+            href="http://10.134.240.68/default2.aspx"
+            target="_blank"
+            rel="noopener noreferrer"
+            >教务 2</a
+          ><a
+            href="http://10.134.240.248/default2.aspx"
+            target="_blank"
+            rel="noopener noreferrer"
+            >教务 3</a
+          >
+        </div>
+        <h3>2　复制个人课表</h3>
+        <p>
+          在「信息查询」中打开个人课表。长按并选中整张表，尽量包含学期标题和下方调课信息，复制后回到这里。
+        </p>
+        <label for="pasteTable">3　粘贴课表</label>
+        <textarea
+          id="pasteTable"
+          maxlength="100000"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="长按此处粘贴，保留课程名、节次和周次"
+        ></textarea>
+        <div id="weekLabel" hidden>
+          <label for="weekOne">第一周的星期一</label
+          ><input type="date" id="weekOne" />
+        </div>
+        <button class="red" id="analyze">预览课表</button>
+        <p id="notice" role="status"></p>
+        <section id="result" hidden>
+          <strong id="summary"></strong>
+          <p id="range"></p>
+          <ol id="preview"></ol>
+          <button id="useTable" class="red">保存到本机</button>
+        </section>
+        <p>仅在本机解析，不会自动上传。学校调课后请重新导入。</p>
       </dialog>
     </main>
     <script src="./qrcode.js"></script>
