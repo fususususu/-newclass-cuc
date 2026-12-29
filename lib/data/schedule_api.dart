@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:fast_gbk/fast_gbk.dart';
 
-import '../core/app_version.dart';
+import 'schedule_cli_version.dart' if (dart.library.ui) '../core/app_version.dart';
 import '../core/models/schedule_data.dart';
 import '../core/schedule/schedule_parser.dart';
 import '../core/schedule/zhengfang_records.dart';

@@ -2,6 +2,11 @@
 
 本文件记录协和学院适配版的变化。更早的协和版本可在 Git 提交历史中查看；合并前上游 newclass 的版本记录见 [upstream CHANGELOG](https://github.com/adnogpu/newclass/blob/main/CHANGELOG.md)。
 
+## 1.0.61
+
+- Android 新增按教务账号隔离的课表云备份，用户主动绑定后加密上传，支持暂停、手动备份和授权网页只读登录。
+- 网页新增安卓扫码确认，校园网电脑本地版可登录教务并读取课表。
+
 ## 1.0.60
 
 - 启动时自动检查协和 GitHub 正式版，支持手动检查、关闭提醒和跳过指定版本。

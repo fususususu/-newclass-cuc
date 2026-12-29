@@ -13,6 +13,7 @@ import '../../core/widgets/widget_data.dart';
 import '../../core/widgets/planner_bridge.dart';
 import '../../theme/appearance.dart';
 import '../backup/backup.dart';
+import '../cloud/cloud_page.dart';
 import '../launch/opening_settings.dart';
 import '../schedule/cat_profile.dart';
 import '../schedule/home_layout.dart';
@@ -196,6 +197,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsPanel(
         title: '数据与诊断',
         children: [
+          if (defaultTargetPlatform == TargetPlatform.android) ...[
+            _SettingsRow(
+              icon: Icons.cloud_upload_outlined,
+              label: '课表云备份',
+              value: '授权网页登录',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const CloudPage()),
+              ),
+            ),
+            separator,
+          ],
           _SettingsRow(
             icon: Icons.qr_code_rounded,
             label: '备份与恢复',

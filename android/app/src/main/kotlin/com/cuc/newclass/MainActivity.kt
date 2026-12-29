@@ -38,6 +38,7 @@ class MainActivity : FlutterActivity() {
         flutterEngine.plugins.add(WallpaperImages())
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         flutterEngine.plugins.add(com.cuc.newclass.backup.BackupBridge())
+        flutterEngine.plugins.add(com.cuc.newclass.backup.CloudQr())
         taskImages.attach(this, messenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "newclass/native")
             .setMethodCallHandler { call, result ->

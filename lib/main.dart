@@ -1,9 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'features/cloud/cloud_sync.dart';
 import 'core/storage/settings_store.dart';
 import 'core/widgets/widget_data.dart';
 import 'core/usage_tracker.dart';
@@ -24,6 +28,9 @@ Future<void> main() async {
   applyStoredPalette(prefs);
   Future<Widget> loadApp() async {
     await store.load();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      CloudSync.instance.attach(store);
+    }
     final scheduleService = ScheduleService(store: store, widgets: widgets);
     // 自定义背景图的解码不阻塞首帧。
     unawaited(loadAppBackground());
