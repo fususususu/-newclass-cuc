@@ -63,7 +63,8 @@
           <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
           <h2>把这学期装进口袋</h2>
           <p>
-            无需电脑或安卓。连接可信校园网，在学校原页登录，复制个人课表后回来粘贴。学校使用
+            用 Safari
+            保存一次「协和取课」书签。登录学校教务后点书签，自动识别课表。学校使用
             HTTP 明文传输。
           </p>
           <a
@@ -75,7 +76,7 @@
             hidden
             >登录学校教务</a
           >
-          <button id="solo">导入课表或切换入口</button
+          <button id="solo">首次设置取课书签</button
           ><button id="start">导入 .ics 日历文件</button>
         </div>
       </div>
@@ -167,12 +168,10 @@
         </div>
         <div id="methods" hidden>
           <p>
-            iPhone
-            可直接打开学校登录页，不用其他设备授权。登录后复制个人课表，返回这里导入。
+            iPhone 可用 Safari 书签取课，不需要安装 App、扩展或其他设备授权。
           </p>
           <button class="method" id="schoolOption">
-            <b>用本机登录学校教务</b
-            ><span>校园网登录 · 本机识别 · 手动更新</span>
+            <b>用本机登录学校教务</b><span>校园网登录 · 点书签取课</span>
           </button>
           <button class="method" id="androidOption">
             <b>安卓 App 授权</b><span>扫码或复制登录码，之后自动读取备份</span>
@@ -237,47 +236,89 @@
           <h2>从学校教务导入</h2>
           <button id="exitSchool">关闭</button>
         </div>
-        <h3>1　登录学校教务系统</h3>
-        <p>
-          连接可信校园网，选择一个入口。学校使用 HTTP
-          明文传输，请只在可信校园网的学校原网页输入密码。
-        </p>
-        <div class="ports">
-          <a
-            href="http://10.134.240.60/default2.aspx"
-            target="_blank"
-            rel="noopener noreferrer"
-            >登录教务</a
-          ><a
-            href="http://10.134.240.68/default2.aspx"
-            target="_blank"
-            rel="noopener noreferrer"
-            >备用 2</a
-          ><a
-            href="http://10.134.240.248/default2.aspx"
-            target="_blank"
-            rel="noopener noreferrer"
-            >备用 3</a
-          >
+        <div id="takeIntro">
+          <p>
+            用 iPhone 的 Safari 打开此页。不用安装 App
+            或扩展。首次设置后，每次登录成功点一次书签即可。
+          </p>
+          <details id="setupBookmark" open>
+            <summary>首次设置 · 协和取课</summary>
+            <ol>
+              <li>
+                点 Safari 的「分享 →
+                添加书签」，命名为「协和取课」，存入个人收藏。
+              </li>
+              <li>
+                点下方「复制书签代码」。打开 Safari
+                书签列表，长按刚保存的书签，选「编辑」。
+              </li>
+              <li>
+                把原网址全部替换成刚复制的代码，确认以
+                <code>javascript:</code> 开头，保存。只需设置一次。
+              </li>
+            </ol>
+            <button id="copyBookmark">复制书签代码</button>
+            <p id="copyStatus" role="status"></p>
+            <textarea
+              readonly
+              hidden
+              id="bookmarkCode"
+              aria-label="书签代码"
+            ></textarea>
+            <p>书签只在学校教务页运行。请勿把代码粘到登录框或搜索框。</p>
+          </details>
+          <h3>登录后点「协和取课」</h3>
+          <p>
+            学校使用 HTTP 明文传输。请连接可信校园网，只在学校原页输入密码。
+          </p>
+          <div class="ports">
+            <a
+              href="http://10.134.240.60/default2.aspx"
+              target="_blank"
+              rel="noopener noreferrer"
+              >登录教务</a
+            ><a
+              href="http://10.134.240.68/default2.aspx"
+              target="_blank"
+              rel="noopener noreferrer"
+              >备用 2</a
+            ><a
+              href="http://10.134.240.248/default2.aspx"
+              target="_blank"
+              rel="noopener noreferrer"
+              >备用 3</a
+            >
+          </div>
+          <p>
+            在学校原页输入学号、密码和验证码。登录后打开 Safari
+            书签，点「协和取课」。若未找到课表，先进入「信息查询 →
+            个人课表」再点书签。
+          </p>
+          <p>
+            课表文字会短暂出现在返回地址中，请勿分享该地址。建议一直使用同一
+            Safari 浏览器。
+          </p>
         </div>
-        <h3>2　复制个人课表</h3>
-        <p>
-          在「信息查询」中打开个人课表。长按并选中整张表，尽量包含学期标题和下方调课信息，复制后回到这里。
-        </p>
-        <label for="pasteTable">3　返回此页导入</label>
-        <button id="pasteNow">粘贴并识别课表</button>
-        <textarea
-          id="pasteTable"
-          maxlength="100000"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder="长按此处粘贴，保留课程名、节次和周次"
-        ></textarea>
+        <details id="manualTable">
+          <summary>备用方式 · 手动导入</summary>
+          <p>
+            在「信息查询」中打开个人课表。长按并选中整张表，尽量包含学期标题和下方调课信息，复制后回到这里。
+          </p>
+          <label for="pasteTable">返回此页导入</label>
+          <button id="pasteNow">粘贴并识别课表</button>
+          <textarea
+            id="pasteTable"
+            maxlength="100000"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="长按此处粘贴，保留课程名、节次和周次"
+          ></textarea>
+          <button class="red" id="analyze">预览课表</button>
+        </details>
         <div id="weekLabel" hidden>
           <label for="weekOne">第一周的星期一</label
           ><input type="date" id="weekOne" />
         </div>
-        <button class="red" id="analyze">预览课表</button>
         <p id="notice" role="status"></p>
         <section id="result" hidden>
           <strong id="summary"></strong>
@@ -285,7 +326,7 @@
           <ol id="preview"></ol>
           <button id="useTable" class="red">保存到本机</button>
         </section>
-        <p>仅在本机解析，不会自动上传。学校调课后请重新导入。</p>
+        <p>仅在本机解析，不会自动上传。学校调课后，可再次点书签更新。</p>
       </dialog>
       <dialog id="winDialog">
         <div class="line">
