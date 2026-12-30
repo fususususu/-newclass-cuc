@@ -64,8 +64,8 @@
           <h2>把这学期装进口袋</h2>
           <p>
             用 Safari
-            保存一次「协和取课」书签。登录学校教务后点书签，自动识别课表。学校使用
-            HTTP 明文传输。
+            登录学校教务，保存个人课表的网页归档，再回到这里导入。学校使用 HTTP
+            明文传输。
           </p>
           <a
             id="directSchool"
@@ -76,7 +76,7 @@
             hidden
             >登录学校教务</a
           >
-          <button id="solo">首次设置取课书签</button
+          <button id="solo">导入网页归档 / 书签</button
           ><button id="start">导入 .ics 日历文件</button>
         </div>
       </div>
@@ -168,10 +168,11 @@
         </div>
         <div id="methods" hidden>
           <p>
-            iPhone 可用 Safari 书签取课，不需要安装 App、扩展或其他设备授权。
+            iPhone 可直接导入 Safari 网页归档，不用安装
+            App、设置书签或授权其他设备。
           </p>
           <button class="method" id="schoolOption">
-            <b>用本机登录学校教务</b><span>校园网登录 · 点书签取课</span>
+            <b>用本机登录学校教务</b><span>校园网登录 · 网页归档或书签</span>
           </button>
           <button class="method" id="androidOption">
             <b>安卓 App 授权</b><span>扫码或复制登录码，之后自动读取备份</span>
@@ -237,12 +238,52 @@
           <button id="exitSchool">关闭</button>
         </div>
         <div id="takeIntro">
-          <p>
-            用 iPhone 的 Safari 打开此页。不用安装 App
-            或扩展。首次设置后，每次登录成功点一次书签即可。
-          </p>
-          <details id="setupBookmark" open>
-            <summary>首次设置 · 协和取课</summary>
+          <section id="archiveGuide">
+            <h3>用 Safari 导入 · 无需书签</h3>
+            <ol>
+              <li>
+                连接可信校园网，在学校原页登录，打开「信息查询 →
+                个人课表」。学校使用 HTTP 明文传输。
+              </li>
+            </ol>
+            <div class="ports">
+              <a
+                href="http://10.134.240.60/default2.aspx"
+                target="_blank"
+                rel="noopener noreferrer"
+                >登录教务</a
+              ><a
+                href="http://10.134.240.68/default2.aspx"
+                target="_blank"
+                rel="noopener noreferrer"
+                >备用 2</a
+              ><a
+                href="http://10.134.240.248/default2.aspx"
+                target="_blank"
+                rel="noopener noreferrer"
+                >备用 3</a
+              >
+            </div>
+            <ol start="2">
+              <li>
+                等整张课表显示，点 Safari「分享 → 选项 → 网页归档 →
+                完成」，再点「存储到文件」。
+              </li>
+              <li>
+                切回此页，选择刚保存的
+                <b>.webarchive</b> 文件。核对课程和第一周日期后保存。
+              </li>
+            </ol>
+            <button id="pickArchive" class="red">选择网页归档</button>
+            <input type="file" id="archiveFile" hidden />
+            <p>
+              文件仅在本机读取，最大 8 MB。请勿选择
+              PDF、截图或登录页。归档可能含个人信息，请勿转发。
+            </p>
+            <p role="status" id="archiveStatus"></p>
+          </section>
+          <details id="setupBookmark">
+            <summary>也可用 Safari 书签取课</summary>
             <ol>
               <li>
                 点 Safari 的「分享 →
@@ -266,38 +307,10 @@
               aria-label="书签代码"
             ></textarea>
             <p>书签只在学校教务页运行。请勿把代码粘到登录框或搜索框。</p>
+            <p>
+              登录后点「协和取课」书签。如未找到课表，先进入个人课表页再点书签。请勿分享带课表的返回地址。
+            </p>
           </details>
-          <h3>登录后点「协和取课」</h3>
-          <p>
-            学校使用 HTTP 明文传输。请连接可信校园网，只在学校原页输入密码。
-          </p>
-          <div class="ports">
-            <a
-              href="http://10.134.240.60/default2.aspx"
-              target="_blank"
-              rel="noopener noreferrer"
-              >登录教务</a
-            ><a
-              href="http://10.134.240.68/default2.aspx"
-              target="_blank"
-              rel="noopener noreferrer"
-              >备用 2</a
-            ><a
-              href="http://10.134.240.248/default2.aspx"
-              target="_blank"
-              rel="noopener noreferrer"
-              >备用 3</a
-            >
-          </div>
-          <p>
-            在学校原页输入学号、密码和验证码。登录后打开 Safari
-            书签，点「协和取课」。若未找到课表，先进入「信息查询 →
-            个人课表」再点书签。
-          </p>
-          <p>
-            课表文字会短暂出现在返回地址中，请勿分享该地址。建议一直使用同一
-            Safari 浏览器。
-          </p>
         </div>
         <details id="manualTable">
           <summary>备用方式 · 手动导入</summary>
@@ -326,7 +339,7 @@
           <ol id="preview"></ol>
           <button id="useTable" class="red">保存到本机</button>
         </section>
-        <p>仅在本机解析，不会自动上传。学校调课后，可再次点书签更新。</p>
+        <p>仅在本机解析，不会自动上传。学校调课后，请重新导入。</p>
       </dialog>
       <dialog id="winDialog">
         <div class="line">

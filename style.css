@@ -664,3 +664,34 @@ progress {
 #school #notice:not(:empty) {
   margin: 14px 0;
 }
+
+#archiveGuide {
+  background: white;
+  border-radius: 18px;
+  padding: 14px;
+  margin-top: 10px;
+}
+#school #archiveGuide h3 {
+  margin: 0;
+  font-size: 16px;
+}
+#archiveGuide ol {
+  font-size: 14px;
+  padding-left: 22px;
+  margin: 10px 0;
+}
+#archiveGuide li + li {
+  margin-top: 8px;
+}
+#school #archiveGuide p {
+  font-size: 12px;
+  margin-bottom: 0;
+}
+#school #archiveStatus:not(:empty) {
+  font-size: 14px;
+  color: var(--accent);
+  font-weight: 600;
+}
+#school #pickArchive {
+  margin: 4px 0 0;
+}

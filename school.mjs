@@ -1,4 +1,44 @@
 import { takeSchedule } from "./bookmark.mjs";
+// Keep archived markup inert. Only timetable text goes into the existing parser.
+function tableText(html) {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const doc = template.content;
+  if (doc.querySelector('input[type="password"]')) return "";
+  for (const item of doc.querySelectorAll(
+    "script,style,iframe,input,textarea,select,button,[hidden]",
+  ))
+    item.remove();
+  const grid = doc.querySelector("table#Table1,table#table1");
+  if (!grid || !/星期|周[一二三四五六日天]/.test(grid.textContent)) return "";
+  const term = doc.textContent.match(
+    /\d{4}\s*[-—]\s*\d{4}\s*学年\s*第\s*[一二12]\s*学期/,
+  );
+  const tables = [
+    grid,
+    ...Array.from(doc.querySelectorAll("table")).filter(
+      (t) =>
+        !t.contains(grid) &&
+        /原上课/.test(t.textContent) &&
+        /现上课/.test(t.textContent),
+    ),
+  ];
+  for (const t of tables)
+    for (const br of t.querySelectorAll("br")) br.replaceWith("\n");
+  const text = [
+    term?.[0] || "",
+    ...tables.map((t) =>
+      Array.from(t.rows, (r) =>
+        Array.from(r.cells, (c) =>
+          c.textContent.trim().replace(/\n\s*/g, "\n"),
+        ).join("\t"),
+      ).join("\n"),
+    ),
+  ].join("\n");
+  return text.length <= 100000 && !/密码|验证码|__VIEWSTATE/.test(text)
+    ? text
+    : "";
+}
 const el = (id) => document.getElementById(id);
 export function setupImport(save) {
   const modal = el("school"),
@@ -8,7 +48,10 @@ export function setupImport(save) {
     result = el("result"),
     preview = el("preview");
   let job, deadline, rows;
+  const archiveStatus = el("archiveStatus"),
+    fileInput = el("archiveFile");
   function reset() {
+    archiveStatus.textContent = "";
     clearTimeout(deadline);
     job?.terminate();
     job = null;
@@ -18,6 +61,56 @@ export function setupImport(save) {
     result.hidden = true;
     el("analyze").disabled = false;
   }
+  el("pickArchive").onclick = () => fileInput.click();
+  fileInput.onchange = () => {
+    const file = fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    input.oninput();
+    input.value = "";
+    manual.open = false;
+    setup.open = false;
+    if (file.size > 8 * 1024 * 1024 || !file.size) {
+      archiveStatus.textContent = "请选择不超过 8 MB 的非空网页归档。";
+      return;
+    }
+    if (!/\.webarchive$/i.test(file.name)) {
+      archiveStatus.textContent =
+        "请选择 .webarchive 文件。请在 Safari 分享的「选项」里选择「网页归档」。";
+      return;
+    }
+    archiveStatus.textContent = "正在本机读取归档…";
+    const fail = (reason) => {
+      reset();
+      archiveStatus.textContent = reason;
+    };
+    try {
+      const worker = (job = new Worker("./archive-worker.js"));
+      deadline = setTimeout(
+        () => fail("读取超时，请重新保存个人课表网页归档。"),
+        10000,
+      );
+      worker.onerror = () => {
+        if (job === worker) fail("归档读取失败，请联网刷新后重试。");
+      };
+      worker.onmessage = ({ data }) => {
+        if (job !== worker || !modal.open) return;
+        if (data.error) return fail(data.error);
+        try {
+          const text = tableText(data.html);
+          if (!text) return fail("未识别到课表。请打开个人课表后重新保存。");
+          input.value = text;
+          intro.hidden = true;
+          start();
+        } catch {
+          fail("课表格式不受支持，请确认归档来自个人课表页。");
+        }
+      };
+      worker.postMessage(file);
+    } catch {
+      fail("无法启动本机归档读取，请联网刷新后重试。");
+    }
+  };
   function start() {
     reset();
     if (!input.value.trim()) {
@@ -110,7 +203,7 @@ export function setupImport(save) {
   el("directSchool").hidden = false;
   el("directSchool").onclick = show;
   function openEntry() {
-    if (location.hash === "#school" && !modal.open) show();
+    if (["#school", "#archive"].includes(location.hash) && !modal.open) show();
     if (!location.hash.startsWith("#take=")) return;
     const payload = location.hash.slice(6);
     history.replaceState(null, "", location.pathname + location.search);
@@ -143,7 +236,7 @@ export function setupImport(save) {
   el("exitSchool").onclick = () => modal.close();
   modal.onclose = () => {
     if (modal.open) return;
-    if (location.hash === "#school")
+    if (["#school", "#archive"].includes(location.hash))
       history.replaceState(null, "", location.pathname + location.search);
     reset();
     intro.hidden = false;
