@@ -410,3 +410,216 @@ button:disabled {
 #winMsg {
   color: #a51430;
 }
+
+body {
+  --accent: #b51030;
+  --soft: #f9e7e6;
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+body[data-theme="青松"] {
+  --accent: #136452;
+  --soft: #daeee7;
+  background: #f2f8f5;
+}
+body[data-theme="靛蓝"] {
+  --accent: #394e9b;
+  --soft: #e5e9fa;
+  background: #f4f5fa;
+}
+header {
+  flex-wrap: wrap;
+}
+header #signIn,
+nav [aria-pressed="true"],
+.red,
+#panel .active {
+  background: var(--accent);
+  color: white;
+}
+article time {
+  border-color: var(--accent);
+}
+article div {
+  flex: 1;
+  min-width: 0;
+}
+#tabs {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 620px);
+  background: #fffcfa;
+  display: flex;
+  gap: 3px;
+  padding: 9px 10px calc(10px + env(safe-area-inset-bottom));
+  box-shadow: 0 -6px 25px #40222b0c;
+  border-top: 1px solid #392c3214;
+  z-index: 2;
+}
+#tabs button {
+  flex: 1;
+  background: transparent;
+  color: #71656c;
+  padding: 5px 1px;
+  font-size: 15px;
+}
+#tabs [aria-pressed="true"],
+#panel .tint,
+.small,
+#pasteNow {
+  background: var(--soft);
+  color: var(--accent);
+}
+#pasteNow {
+  margin: 0 0 10px;
+}
+#panel {
+  overflow-wrap: anywhere;
+}
+#panel h2 {
+  margin: 26px 0 14px;
+}
+#panel h2:first-child {
+  margin-top: 0;
+}
+#panel a {
+  color: var(--accent);
+  font-size: 14px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0;
+}
+.actions a {
+  background: white;
+  border-radius: 14px;
+  text-decoration: none;
+  padding: 11px 13px;
+}
+.weekRow,
+.plan {
+  width: 100%;
+  text-align: left;
+  display: block;
+  margin: 9px 0;
+  padding: 14px 16px;
+}
+.weekRow span,
+.weekRow strong,
+.plan span {
+  display: block;
+  margin-top: 5px;
+  color: #675c60;
+  font-weight: 400;
+}
+.weekRow b,
+.weekRow strong,
+#entryError,
+#removeEntry {
+  color: var(--accent);
+}
+.plan {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.small {
+  padding: 6px 9px;
+  font-size: 13px;
+}
+progress {
+  max-width: 30%;
+  height: 9px;
+  margin-left: auto;
+  accent-color: var(--accent);
+}
+#entry label {
+  display: block;
+  margin: 8px 0;
+  font-size: 14px;
+  min-width: 0;
+}
+#entry .line label {
+  flex: 1;
+}
+#entry input {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  margin: 4px 0;
+  appearance: none;
+}
+#entry [hidden],
+[hidden] {
+  display: none !important;
+}
+.mapView {
+  height: min(45vh, 400px);
+  overflow: auto;
+  border-radius: 16px;
+  background: #edf0e9;
+  overscroll-behavior: contain;
+}
+.sheet {
+  position: relative;
+  aspect-ratio: 1280/1800;
+}
+.sheet img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+.sheet i {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+  border: 3px solid #c71235;
+  box-shadow: 0 0 0 4px #ffffffbd;
+  border-radius: 50%;
+}
+@media (max-width: 390px) {
+  header {
+    gap: 4px;
+    font-size: 14px;
+  }
+  header button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  header img {
+    width: 27px;
+    height: 27px;
+  }
+}
+#directSchool {
+  display: block;
+  text-decoration: none;
+  border-radius: 14px;
+  font-weight: 600;
+  margin: 10px auto;
+  background: var(--accent);
+}
+#empty #solo {
+  background: var(--soft);
+  color: var(--accent);
+}
+#empty button {
+  margin: 4px;
+}
+#agenda .tint {
+  color: var(--accent);
+  background: var(--soft);
+}
+#panel .weekRow span {
+  white-space: pre-line;
+}
+#panel .active {
+  background: var(--accent);
+  color: white;
+}

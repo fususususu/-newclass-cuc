@@ -1,3 +1,4 @@
+import { setupTools } from "./tools.mjs";
 import ICAL from "./ical.mjs";
 import { setupLogin } from "./login.mjs";
 import { api, localCampus } from "./config.mjs";
@@ -34,7 +35,22 @@ const node = (tag, value) => {
   n.textContent = value;
   return n;
 };
+const tools = setupTools({
+  read: () => ({ state, focus, today: now() }),
+  move(t) {
+    focus = t;
+    render();
+  },
+  store(rows, t) {
+    if (state.code || localCampus) throw Error("请先使用独立本机课表。");
+    save(rows);
+    focus = t;
+    render();
+  },
+  localCampus,
+});
 function render() {
+  tools.draw();
   const d = new Date(focus),
     monday = focus - ((d.getUTCDay() + 6) % 7) * day;
   $("#month").textContent =
@@ -85,6 +101,7 @@ function render() {
       node("p", [c.room, c.period].filter(Boolean).join(" · ")),
     );
     el.append(node("time", c.time.replace("-", "\n") || "全天"), body);
+    tools.editable(el, c);
     list.append(el);
   }
   status.textContent =
@@ -181,6 +198,7 @@ $("input[type=file]").onchange = async (e) => {
         (rows.find((r) => r.date >= iso(now())) || rows[0]).date,
       );
     render();
+    tools.home();
     dialog.close();
   } catch {
     (dialog.open ? feedback : status).textContent =
@@ -188,7 +206,8 @@ $("input[type=file]").onchange = async (e) => {
   }
 };
 $("#clear").onclick = () => {
-  if (confirm("清除本机课表和配对信息？")) {
+  if (confirm("清除本机课表、学习计划、个性设置和配对信息？")) {
+    tools.clear();
     localStorage.removeItem("cucSchedule");
     generation++;
     state = {};
@@ -225,6 +244,7 @@ async function pull(code = state.code, restore = false) {
       )
         return;
       save(rows, restore ? "" : code, result.etag);
+      if (restore || dialog.open) tools.home();
       dialog.close();
     }
     if (g === generation || result)
@@ -311,9 +331,16 @@ $("#publish").onclick = async () => {
       write,
       JSON.stringify({
         read,
-        box: await seal(state.rows.map(
-          ({ date, time, name, room, period }) => ({ date, time, name, room, period })
-        ), k),
+        box: await seal(
+          state.rows.map(({ date, time, name, room, period }) => ({
+            date,
+            time,
+            name,
+            room,
+            period,
+          })),
+          k,
+        ),
         studentId: studentId || undefined,
       }),
     );
@@ -364,6 +391,7 @@ if (!localCampus) {
       (rows.find((r) => r.date >= iso(now())) || rows[0]).date,
     );
     render();
+    tools.home();
     return true;
   });
 } else {

@@ -46,26 +46,47 @@
           ><button id="pause">暂停</button>
         </div>
       </section>
-      <section>
-        <div class="line">
-          <h1 id="month"></h1>
-          <button id="prev" aria-label="上一周">‹</button
-          ><button id="today">今天</button
-          ><button id="next" aria-label="下一周">›</button>
+      <div id="dayView">
+        <section>
+          <div class="line">
+            <h1 id="month"></h1>
+            <button id="prev" aria-label="上一周">‹</button
+            ><button id="today">今天</button
+            ><button id="next" aria-label="下一周">›</button>
+          </div>
+          <nav></nav>
+        </section>
+        <p id="status" role="status"></p>
+        <div id="list"></div>
+        <div id="agenda"></div>
+        <div id="empty">
+          <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
+          <h2>把这学期装进口袋</h2>
+          <p>
+            无需电脑或安卓。连接可信校园网，在学校原页登录，复制个人课表后回来粘贴。学校使用
+            HTTP 明文传输。
+          </p>
+          <a
+            id="directSchool"
+            class="red"
+            href="http://10.134.240.60/default2.aspx"
+            target="_blank"
+            rel="noopener noreferrer"
+            hidden
+            >登录学校教务</a
+          >
+          <button id="solo">导入课表或切换入口</button
+          ><button id="start">导入 .ics 日历文件</button>
         </div>
-        <nav></nav>
-      </section>
-      <p id="status" role="status"></p>
-      <div id="list"></div>
-      <div id="empty">
-        <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
-        <h2>把这学期装进口袋</h2>
-        <p>
-          用这台手机登录学校教务系统，复制课表后回来粘贴。保存后断网也能查课。
-        </p>
-        <button class="red" id="solo">从学校教务导入</button
-        ><button id="start">导入 .ics 日历文件</button>
       </div>
+      <section id="panel" hidden></section>
+      <footer id="tabs" aria-label="功能导航">
+        <button data-page="day" aria-pressed="true">课表</button>
+        <button data-page="week">本周</button>
+        <button data-page="study">学习</button>
+        <button data-page="campus">校园</button>
+        <button data-page="prefs">设置</button>
+      </footer>
       <dialog>
         <div class="line">
           <h2>我的数据</h2>
@@ -89,11 +110,17 @@
             placeholder="邀请码、配对码或恢复码"
             autocomplete="off"
           /><button id="init">生成配对码</button><button id="pair">连接</button
-          ><label id="backupLabel" hidden>备份学号（选填）
-            <input id="backupStudent" inputmode="numeric" maxlength="20" autocomplete="off"
-              placeholder="仅填学号，请勿填写密码" />
-            学号会明文显示在云端目录。留空沿用上次目录，首次留空归入待补学号。
-          </label><button class="red" id="publish">上传当前课表</button
+          ><label id="backupLabel" hidden
+            >备份学号（选填）
+            <input
+              id="backupStudent"
+              inputmode="numeric"
+              maxlength="20"
+              autocomplete="off"
+              placeholder="仅填学号，请勿填写密码"
+            />
+            学号会明文显示在云端目录。留空沿用上次目录，首次留空归入待补学号。 </label
+          ><button class="red" id="publish">上传当前课表</button
           ><button id="full">复制完整配对码</button
           ><button id="share">复制只读码</button
           ><button id="recover">用恢复凭证取回备份</button>
@@ -102,6 +129,37 @@
         <hr />
         <button id="clear">清除此设备的数据</button>
       </dialog>
+      <dialog id="editor">
+        <form id="entry">
+          <div class="line">
+            <h2 id="entryTitle"></h2>
+            <button type="button" id="cancelEntry">取消</button>
+          </div>
+          <label
+            >名称<input
+              id="entryName"
+              required
+              maxlength="110"
+              autocomplete="off"
+          /></label>
+          <label
+            >日期<input
+              id="entryDate"
+              type="date"
+              required
+              min="2000-01-01"
+              max="2100-12-31"
+          /></label>
+          <div class="line">
+            <label>时间<input id="entryTime" type="time" /></label>
+            <label id="endLabel">结束<input id="entryEnd" type="time" /></label>
+          </div>
+          <label>地点或备注<input id="entryRoom" maxlength="110" /></label>
+          <p id="entryError" role="status"></p>
+          <button class="red">保存</button
+          ><button id="removeEntry" type="button">删除</button>
+        </form>
+      </dialog>
       <dialog id="auth">
         <div class="line">
           <h2>教务登录</h2>
@@ -109,12 +167,12 @@
         </div>
         <div id="methods" hidden>
           <p>
-            用 Windows
-            授权时，在电脑本地版登录后点「授权其他设备」，用手机相机扫描电脑上的二维码。
+            iPhone
+            可直接打开学校登录页，不用其他设备授权。登录后复制个人课表，返回这里导入。
           </p>
           <button class="method" id="schoolOption">
             <b>用本机登录学校教务</b
-            ><span>在学校网页复制课表，返回粘贴 · 无需安卓</span>
+            ><span>校园网登录 · 本机识别 · 手动更新</span>
           </button>
           <button class="method" id="androidOption">
             <b>安卓 App 授权</b><span>扫码或复制登录码，之后自动读取备份</span>
@@ -122,6 +180,10 @@
           <button class="method" id="pairOption">
             <b>已有配对码</b><span>直接连接已备份的课表</span>
           </button>
+          <p>
+            如需自动读取备份，也可用手机相机扫描 Windows
+            端「授权其他设备」的二维码。
+          </p>
         </div>
         <div id="linkForm" hidden>
           <p>
@@ -177,32 +239,33 @@
         </div>
         <h3>1　登录学校教务系统</h3>
         <p>
-          连接可信校园网，选择一个入口。学校使用
-          HTTP，请只在学校原网页输入密码。
+          连接可信校园网，选择一个入口。学校使用 HTTP
+          明文传输，请只在可信校园网的学校原网页输入密码。
         </p>
         <div class="ports">
           <a
             href="http://10.134.240.60/default2.aspx"
             target="_blank"
             rel="noopener noreferrer"
-            >教务 1</a
+            >登录教务</a
           ><a
             href="http://10.134.240.68/default2.aspx"
             target="_blank"
             rel="noopener noreferrer"
-            >教务 2</a
+            >备用 2</a
           ><a
             href="http://10.134.240.248/default2.aspx"
             target="_blank"
             rel="noopener noreferrer"
-            >教务 3</a
+            >备用 3</a
           >
         </div>
         <h3>2　复制个人课表</h3>
         <p>
           在「信息查询」中打开个人课表。长按并选中整张表，尽量包含学期标题和下方调课信息，复制后回到这里。
         </p>
-        <label for="pasteTable">3　粘贴课表</label>
+        <label for="pasteTable">3　返回此页导入</label>
+        <button id="pasteNow">粘贴并识别课表</button>
         <textarea
           id="pasteTable"
           maxlength="100000"
