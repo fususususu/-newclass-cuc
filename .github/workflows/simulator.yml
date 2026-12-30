@@ -2,12 +2,12 @@ name: iPhone Simulator - Shortcuts compatibility
 on:
   push:
     branches: ["test/ios-shortcut-sign-20261230"]
-    paths: [".github/workflows/simulator.yml", "simulator.py", "probe-ui.swift"]
+    paths: [".github/workflows/simulator.yml", "simulator.py", "runshortcut.py"]
 permissions:
   contents: read
 jobs:
   phone:
-    timeout-minutes: 12
+    timeout-minutes: 16
     strategy:
       fail-fast: false
       matrix:
@@ -22,7 +22,8 @@ jobs:
           sw_vers
           xcodebuild -version
           command -v xcodegen || true
-          python3 -u simulator.py
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install cameroncooke/axe/axe
+          python3 -u runshortcut.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
