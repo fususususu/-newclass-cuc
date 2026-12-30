@@ -1,0 +1,34 @@
+name: Check synthetic iPhone session test
+on:
+  push:
+    branches: ["test/ios-shortcut-sign-20261230"]
+    paths: ["probe-fixture.json", ".github/workflows/verify-probe.yml"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    timeout-minutes: 5
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check input and signed artifact identities
+        run: |
+          python3 - <<'PY'
+          import base64, json, pathlib, hashlib, plistlib
+          data=json.load(open("probe-fixture.json"))
+          for name, key, expected in [
+              ("unsigned","input","e313ab44bef9caa3722850ff6e213bd3b321f4fe6be5e39ddfbe07b7ca1d2111"),
+              ("signed","signed","eb13c854305f0b9d01ad846c76ff191569d6df10a27282b4318989c16ce43ded")]:
+              raw=base64.b64decode(data[key])
+              assert hashlib.sha256(raw).hexdigest()==expected
+              pathlib.Path(name).mkdir()
+              pathlib.Path(name+"/probe.shortcut").write_bytes(raw)
+          a=plistlib.load(open("unsigned/probe.shortcut","rb"))["WFWorkflowActions"]
+          assert [x["WFWorkflowActionIdentifier"] for x in a]==["is.workflow.actions.downloadurl"]*4+["is.workflow.actions.showresult"]
+          assert [x["WFWorkflowActionParameters"]["WFURL"] for x in a[:4]]==["https://xiehe-session-check-50609538.pages.dev/"+x for x in ["begin","picture","submit","result"]]
+          print("PASS: four simulated HTTP steps and show result")
+          PY
+      - name: Check Apple signature, system trust and all actions against source
+        run: python3 verify.py
