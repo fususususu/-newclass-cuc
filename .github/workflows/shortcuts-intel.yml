@@ -1,0 +1,32 @@
+name: Intel iPhone Simulator - Shortcuts test
+on:
+  push:
+    branches: ["test/ios-shortcut-sign-20261230"]
+    paths: [".github/workflows/shortcuts-intel.yml"]
+permissions:
+  contents: read
+jobs:
+  phone:
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Boot iPhone and check signed test shortcut handling
+        run: |
+          sw_vers
+          xcodebuild -version
+          command -v xcodegen || true
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install cameroncooke/axe/axe
+          python3 -u runshortcut.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-${{ matrix.os }}
+          path: evidence/
+          retention-days: 5
