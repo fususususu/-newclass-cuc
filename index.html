@@ -31,7 +31,7 @@
         <div id="pcSetup">
           <p>
             启用后，每 15
-            分钟检查教务变化。只将加密课表上传到七牛，保留历史备份。请保持本页打开并连接校园网。
+            分钟检查教务变化。上传加密课表到七牛，学号明文用于备份目录，不上传教务密码，保留历史备份。请保持本页打开并连接校园网。
           </p>
           <input
             id="invite"
@@ -89,7 +89,11 @@
             placeholder="邀请码、配对码或恢复码"
             autocomplete="off"
           /><button id="init">生成配对码</button><button id="pair">连接</button
-          ><button class="red" id="publish">上传当前课表</button
+          ><label id="backupLabel" hidden>备份学号（选填）
+            <input id="backupStudent" inputmode="numeric" maxlength="20" autocomplete="off"
+              placeholder="仅填学号，请勿填写密码" />
+            学号会明文显示在云端目录。留空沿用上次目录，首次留空归入待补学号。
+          </label><button class="red" id="publish">上传当前课表</button
           ><button id="full">复制完整配对码</button
           ><button id="share">复制只读码</button
           ><button id="recover">用恢复凭证取回备份</button>

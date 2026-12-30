@@ -60,6 +60,7 @@ function render() {
   $("#full").hidden = $("#share").hidden = !state.code?.split(".")[2];
   $("#publish").hidden =
     !state.rows || (!!state.code && !state.code.split(".")[2]);
+  $("#backupLabel").hidden = $("#publish").hidden;
   if (!state.rows) return;
   const courses = state.rows.filter((r) => r.date === iso(focus));
   if (!courses.length) {
@@ -107,6 +108,7 @@ function save(rows, code = "", etag = "") {
     )
   )
     throw Error();
+  if (state.code !== code || !code) $("#backupStudent").value = "";
   const data = { rows, code, etag };
   localStorage.setItem("cucSchedule", JSON.stringify(data));
   state = data;
@@ -190,6 +192,7 @@ $("#clear").onclick = () => {
     localStorage.removeItem("cucSchedule");
     generation++;
     state = {};
+    $("#backupStudent").value = "";
     status.textContent = "";
     render();
     dialog.close();
@@ -283,6 +286,11 @@ $("#share").onclick = async () => {
   }
 };
 $("#publish").onclick = async () => {
+  const studentId = $("#backupStudent").value.trim();
+  if (studentId && !/^[0-9]{5,20}$/.test(studentId)) {
+    feedback.textContent = "学号须为 5 至 20 位数字。";
+    return;
+  }
   if (
     busy ||
     !confirm(
@@ -301,10 +309,17 @@ $("#publish").onclick = async () => {
     const result = await request(
       "/publish",
       write,
-      JSON.stringify({ read, box: await seal(state.rows, k) }),
+      JSON.stringify({
+        read,
+        box: await seal(state.rows.map(
+          ({ date, time, name, room, period }) => ({ date, time, name, room, period })
+        ), k),
+        studentId: studentId || undefined,
+      }),
     );
     if (g !== generation) return;
     save(state.rows, code, result.etag);
+    $("#backupStudent").value = "";
     $("#code").value = code;
     feedback.textContent = "已上传。请保管完整配对码，其他设备可用只读码。";
   } catch (e) {
