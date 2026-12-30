@@ -1,37 +1,29 @@
-name: Test Apple Shortcut signing
+name: Validate Shortcuty signed shortcut
 on:
   push:
     branches: ["test/ios-shortcut-sign-20261230"]
-    paths: ["shortcut.txt", "build_shortcut.py", ".github/workflows/shortcut-sign.yml"]
+    paths: ["shortcut.txt", "build_shortcut.py", "sign.py", "verify.py", ".github/workflows/shortcut-sign.yml"]
 permissions:
   contents: read
 jobs:
   sign:
     timeout-minutes: 6
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-26]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build and validate
+      - name: Build
         run: |
-          sw_vers
           python3 build_shortcut.py
           plutil -lint unsigned/*.shortcut
-          shortcuts sign --help
-      - name: Sign for anyone using Apple Shortcuts
-        run: |
-          mkdir -p signed
-          shortcuts sign --mode anyone --input "unsigned/协和取课.shortcut" --output "signed/协和取课.shortcut"
-          test -s "signed/协和取课.shortcut"
-          ! cmp -s "unsigned/协和取课.shortcut" "signed/协和取课.shortcut"
+      - name: Request Shortcuty signature
+        run: python3 sign.py
+      - name: Verify signed package and compare all actions
+        run: python3 verify.py
       - uses: actions/upload-artifact@v4
         with:
-          name: signed-shortcut-${{ matrix.os }}
+          name: verified-shortcut
           path: signed/*.shortcut
           if-no-files-found: error
           retention-days: 7
