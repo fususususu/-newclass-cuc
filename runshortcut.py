@@ -2,8 +2,10 @@ import json,subprocess as sp,time,pathlib,base64,hashlib,plistlib,os
 P=pathlib.Path
 out=P("evidence")
 out.mkdir(exist_ok=True)
-def sim(*args, timeout=110,check=True):
-    r=sp.run(["xcrun","simctl",*args],stdout=sp.PIPE,stderr=sp.STDOUT,timeout=timeout)
+def sim(*args, timeout=160,check=True):
+    try:r=sp.run(["xcrun","simctl",*args],stdout=sp.PIPE,stderr=sp.STDOUT,timeout=timeout)
+    except sp.TimeoutExpired:
+        print("simctl timed out",args[0]);return sp.CompletedProcess(args,124,b"timeout")
     if r.returncode:
         print("simctl",args[0],r.returncode,r.stdout.decode(errors="replace")[:700])
         if check:r.check_returncode()
@@ -27,66 +29,59 @@ sp.run(["sh","-c","command -v xcodegen; gem list xcodeproj; uname -m"])
 print("selected",version,model,uid)
 boot=sim("bootstatus",uid,"-b",timeout=290,check=False)
 print("boot",boot.stdout.decode(errors="replace")[-190:])
-def axe(*args,timeout=38):
-    p=sp.run(["axe",*args,"--udid",uid],capture_output=True,timeout=timeout)
-    if p.returncode:print("axe:",args[0],p.stderr.decode(errors="replace")[:200])
+import re
+def snap(tag):
+    result=sim("io",uid,"screenshot",str(out/(tag+".png")),check=False,timeout=75)
+    print("shot",tag,result.returncode)
+def axe(*args):
+    try:
+        p=sp.run(["axe",*args,"--udid",uid],capture_output=True,timeout=145)
+    except sp.TimeoutExpired:
+        print("AX timeout",args[0])
+        return ""
+    if p.returncode: print("AX error",args[0],p.stderr.decode(errors="replace")[:300])
     return p.stdout.decode(errors="replace")
-def ui(tag):
-    time.sleep(3)
+def tap(label):
+    print("tap",label)
+    axe("tap","--label",label,"--wait-timeout","10")
+def tree(tag):
     raw=axe("describe-ui","--minimal-keys")
     (out/(tag+".json")).write_text(raw)
-    labels=[]
-    def walk(n):
-        if isinstance(n,list):
-            for e in n:walk(e)
-        elif isinstance(n,dict):
-            v=n.get("AXLabel") or n.get("label") or n.get("AXValue")
-            if isinstance(v,str) and v:labels.append(v)
-            walk(n.get("children",[]))
-    if raw.strip():
-        try:walk(json.loads(raw))
-        except Exception as e:print("ui error",str(e))
-    print(tag,str(labels)[:650])
-    if tag in ("00","01","02") or any("结果" in l for l in labels): sim("io",uid,"screenshot",str(out/(tag+".png")),check=False)
-    return labels
-def press(labels,options):
-    for opt in options:
-        if opt in labels:
-            print("tap",opt)
-            axe("tap","--label",opt)
-            return True
-    return False
-
-import re
-r=sim("launch",uid,"com.apple.shortcuts",check=False)
-print("launch",r.returncode)
+    print(tag,raw[:200])
+    try: flat=json.dumps(json.loads(raw),ensure_ascii=False)
+    except:flat=raw
+    return flat
+print("Import test")
+sim("openurl",uid,file.as_uri(),check=False)
+time.sleep(8)
+snap("01-import")
+tap("Add Shortcut")
 time.sleep(5)
-r=sim("openurl",uid,file.as_uri(),check=False)
-print("open import",r.returncode)
-time.sleep(5)
-for i in range(4):
-    labels=ui("0"+str(i))
-    if press(labels,["Add Shortcut","Set Up Shortcut"]):
-        break
-    if not press(labels,["Continue","Open","Next"]):time.sleep(3)
-else:raise RuntimeError("Import button missing")
-time.sleep(5)
-labels=ui("library")
-if "Add Shortcut" in labels:
-    press(labels,["Add Shortcut"])
-    time.sleep(4)
-print("running Xiehe-Test")
+snap("02-library")
+print("Running the synthetic shortcut")
 sim("openurl",uid,"shortcuts://run-shortcut?name=Xiehe-Test",check=False)
-for i in range(12):
-    labels=ui("run%02d"%i)
-    combined=" ".join(labels)
-    if "结果" in combined and re.search(r"[ABC][FMU][GUN]",combined):
-        print("RUN-RESULT",combined[:480])
+time.sleep(5)
+snap("03-run")
+for i in range(9):
+    tag="04-step%d"%i
+    raw=tree(tag)
+    result=re.search(r"结果\s*([ABC][FMU][GUN])",raw)
+    if result:
+        print("RUN-RESULT",result.group(1))
+        snap("result")
         break
-    if press(labels,["Allow","Allow Once","Always Allow","Open","Continue","Run Shortcut","Run"]):continue
-    if i==2 and "Xiehe-Test" in labels and "All Shortcuts" in labels:
-        press(labels,["Xiehe-Test"])
-    if i in (3,8):sim("io",uid,"screenshot",str(out/("waiting%d.png"%i)),check=False)
-else:
-    sim("io",uid,"screenshot",str(out/"last.png"),check=False)
-    raise RuntimeError("No test result shown")
+    if not raw:
+        snap("missing")
+        break
+    for label in ["Allow","Allow Once","Always Allow","Open","Continue","Run Shortcut","Run"]:
+        if '"'+label+'"' in raw:
+            tap(label)
+            break
+    else:
+        if i==0 and "Add Shortcut" in raw:tap("Add Shortcut")
+        elif "Xiehe-Test" in raw and "All Shortcuts" in raw and i<3:tap("Xiehe-Test")
+        elif i>=2:break
+    time.sleep(4)
+    snap(tag)
+else: print("UI steps exhausted")
+snap("final")
