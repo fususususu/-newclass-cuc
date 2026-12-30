@@ -1,0 +1,31 @@
+name: iPhone Simulator - Shortcuts compatibility
+on:
+  push:
+    branches: ["test/ios-shortcut-sign-20261230"]
+    paths: [".github/workflows/simulator.yml", "simulator.py", "probe-ui.swift"]
+permissions:
+  contents: read
+jobs:
+  phone:
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Boot iPhone and check signed test shortcut handling
+        run: |
+          sw_vers
+          xcodebuild -version
+          command -v xcodegen || true
+          python3 -u simulator.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-${{ matrix.os }}
+          path: evidence/
+          retention-days: 5
