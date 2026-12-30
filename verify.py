@@ -35,6 +35,15 @@ with tempfile.TemporaryDirectory() as d:
     expected = plistlib.loads(unsigned.read_bytes())
     differences = [k for k in set(actual)|set(expected) if actual.get(k)!=expected.get(k)]
     print("Changed keys:", differences)
+    for key in differences:
+        if key!="WFWorkflowActions": print("metadata",key,str(actual.get(key))[:250])
+    print("Actions match",actual["WFWorkflowActions"] == expected["WFWorkflowActions"])
+    for a in actual["WFWorkflowActions"]:
+        print("action",a["WFWorkflowActionIdentifier"])
+        for k,v in a["WFWorkflowActionParameters"].items():
+            if k=="WFJavaScript":
+                print("source matches",v==expected["WFWorkflowActions"][0]["WFWorkflowActionParameters"]["WFJavaScript"])
+            else: print("param",k,str(v)[:230])
     assert set(differences) <= {"WFWorkflowClientVersion","WFWorkflowMinimumClientVersion","WFWorkflowMinimumClientVersionString","WFWorkflowClientRelease"}
     assert actual["WFWorkflowActions"] == expected["WFWorkflowActions"]
     print("PASS: complete actions, script, input types and output linkage match")
