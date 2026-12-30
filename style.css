@@ -695,3 +695,16 @@ progress {
 #school #pickArchive {
   margin: 4px 0 0;
 }
+#shortcutEntry {
+  display: block;
+  background: var(--soft);
+  color: var(--accent);
+  padding: 12px 16px;
+  text-decoration: none;
+  border-radius: 16px;
+}
+#shortcutEntry span {
+  display: block;
+  font-size: 13px;
+  margin-top: 2px;
+}

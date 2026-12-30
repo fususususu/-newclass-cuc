@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>协和取课 · iPhone 快捷指令</title>
+    <link rel="stylesheet" href="./style.css" />
+    <style>
+      main {
+        max-width: 520px;
+        padding-bottom: 20px;
+      }
+      body {
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+      header a {
+        margin-left: auto;
+      }
+      a {
+        color: var(--accent);
+        font-size: 14px;
+        text-decoration: none;
+      }
+      h1 {
+        margin: 16px 0 4px;
+        font-size: 27px;
+      }
+      p {
+        margin: 6px 0 12px;
+      }
+      section,
+      details {
+        border-radius: 20px;
+        padding: 16px;
+        background: white;
+        margin-top: 14px;
+      }
+      h2 {
+        margin: 0 0 8px;
+        font-size: 18px;
+      }
+      .action {
+        margin-top: 14px;
+        padding-left: 14px;
+        border-left: 3px solid var(--accent);
+      }
+      .action p {
+        margin-top: 4px;
+      }
+      button {
+        margin: 4px 0;
+        background: var(--soft);
+        color: var(--accent);
+      }
+      #copy {
+        width: 100%;
+      }
+      #hint {
+        color: var(--accent);
+        margin: 4px 0;
+      }
+      summary {
+        font-weight: 600;
+        cursor: pointer;
+      }
+      textarea {
+        width: 100%;
+        height: 185px;
+        border: 1px solid #dfd0cd;
+        border-radius: 12px;
+        padding: 10px;
+        overflow-wrap: anywhere;
+        font: 13px/1.5 monospace;
+      }
+      .ports {
+        margin: 10px 0;
+      }
+      .ports a:first-child {
+        background: var(--accent);
+        color: white;
+      }
+      small {
+        display: block;
+        font-size: 12px;
+        color: #766a6b;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="./180.png" width="34" height="34" alt="" />协和课表<a
+          href="./"
+          >返回课表</a
+        >
+      </header>
+      <h1>协和取课</h1>
+      <p>
+        首次设置后，在 Safari 登录教务，点「分享 →
+        协和取课」，核对课表并保存。无需书签或导出文件。
+      </p>
+      <section>
+        <h2>首次设置 · 只加两个动作</h2>
+        <p>
+          在 iPhone 设置中找到「快捷指令 →
+          高级」，打开「允许运行脚本」。在快捷指令 App 点
+          ＋，命名为「协和取课」。
+        </p>
+        <p>
+          打开指令的「详细信息」，开启「在共享表单中显示」，接收类型只选「Safari
+          浏览器网页」。
+        </p>
+        <div class="action">
+          <b>1　在网页上运行 JavaScript</b>
+          <p>
+            搜索并添加这个动作，输入选「快捷指令输入」。删掉默认示例，粘贴下方按钮复制的完整脚本。
+          </p>
+        </div>
+        <button id="copy" class="red" disabled>复制取课脚本</button>
+        <p id="hint" role="status"></p>
+        <details id="source">
+          <summary>查看脚本或手动复制</summary>
+          <textarea
+            id="code"
+            readonly
+            spellcheck="false"
+            aria-label="取课脚本"
+          ></textarea>
+        </details>
+        <div class="action">
+          <b>2　打开 URL</b>
+          <p>
+            再添加「打开 URL」动作。地址选择上一步的「JavaScript
+            结果」变量，保留自动填入的变量即可。点「完成」。
+          </p>
+        </div>
+      </section>
+      <section>
+        <h2>开始取课</h2>
+        <p>
+          连接可信校园网，只在学校原页输入学号、密码和验证码。教务系统使用 HTTP
+          明文传输。
+        </p>
+        <div class="ports">
+          <a href="http://10.134.240.60/default2.aspx" rel="noreferrer"
+            >登录教务</a
+          ><a href="http://10.134.240.68/default2.aspx" rel="noreferrer"
+            >备用 2</a
+          ><a href="http://10.134.240.248/default2.aspx" rel="noreferrer"
+            >备用 3</a
+          >
+        </div>
+        <p>
+          登录成功后，点 Safari 的「分享 →
+          协和取课」。首次按系统提示允许访问当前教务网页。若首页读取超时，先打开「信息查询
+          → 个人课表」，等表格显示后再分享。
+        </p>
+        <small
+          >脚本只在三个学校入口取课，不读取密码或 Cookie
+          值。返回地址短暂包含课表，请勿转发。保存前请核对第一周周一和课程次数。</small
+        >
+      </section>
+      <details>
+        <summary>怎样让同学免去手动配置？</summary>
+        <p>
+          首次实测成功后，在快捷指令 App
+          里长按「协和取课」，点「共享」，选择拷贝 iCloud
+          链接。分享指令本身，不要分享学校页面或导入地址。接收者仍需允许脚本在
+          Safari 运行。
+        </p>
+      </details>
+      <p>
+        <a
+          href="https://support.apple.com/zh-cn/guide/shortcuts/apdb71a01d93/ios"
+          rel="noreferrer"
+          >Apple 操作说明 ↗</a
+        >
+      </p>
+    </main>
+    <script>
+      const copy = document.getElementById("copy"),
+        code = document.getElementById("code"),
+        hint = document.getElementById("hint");
+      fetch("./shortcut.txt", { cache: "no-cache" })
+        .then((r) => {
+          if (!r.ok) throw Error();
+          return r.text();
+        })
+        .then((t) => {
+          if (
+            !t.startsWith("async function readTimetable()") ||
+            !t.includes("completion(result.url)")
+          )
+            throw Error();
+          code.value = t;
+          copy.disabled = false;
+        })
+        .catch(() => {
+          hint.textContent = "脚本加载失败，请联网刷新页面。";
+        });
+      copy.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(code.value);
+          hint.textContent = "已复制。请粘贴到第一个动作的脚本框。";
+        } catch {
+          document.getElementById("source").open = true;
+          code.focus();
+          code.select();
+          hint.textContent = "请长按代码，选择全选并复制。";
+        }
+      };
+    </script>
+  </body>
+</html>

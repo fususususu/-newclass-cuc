@@ -225,7 +225,7 @@ export function setupImport(save) {
       manual.open = false;
       start();
     } catch {
-      msg.textContent = "取课数据无效，请重新打开学校个人课表并点书签。";
+      msg.textContent = "取课数据无效，请从学校课表页重新取课。";
     }
   }
   window.addEventListener("hashchange", openEntry);
