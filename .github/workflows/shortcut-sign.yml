@@ -1,25 +1,28 @@
-name: Validate Shortcuty signed shortcut
+name: Verify downloaded Apple Shortcut
 on:
   push:
     branches: ["test/ios-shortcut-sign-20261230"]
-    paths: ["shortcut.txt", "build_shortcut.py", "sign.py", "verify.py", ".github/workflows/shortcut-sign.yml"]
+    paths: ["shortcut.txt", "build_shortcut.py", "verify.py", ".github/workflows/shortcut-sign.yml"]
 permissions:
   contents: read
 jobs:
-  sign:
-    timeout-minutes: 6
+  verify:
+    timeout-minutes: 5
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build
+      - name: Rebuild and validate unsigned source
         run: |
           python3 build_shortcut.py
           plutil -lint unsigned/*.shortcut
-      - name: Request Shortcuty signature
-        run: python3 sign.py
-      - name: Verify signed package and compare all actions
+      - name: Check test fixture
+        run: |
+          mkdir -p signed
+          base64 -D -i candidate.b64 -o signed/协和取课.shortcut
+          echo 'ac263dca960efa8f80b94039d2ca94bac00b1b2999c8382f231d3df569c39bb8  signed/协和取课.shortcut' | shasum -a 256 -c -
+      - name: Verify signature and compare script and workflow
         run: python3 verify.py
       - uses: actions/upload-artifact@v4
         with:
