@@ -56,6 +56,15 @@
         background: var(--soft);
         color: var(--accent);
       }
+      #install {
+        display:block;
+        font-size:16px;
+        font-weight:650;
+        border-radius:14px;
+        margin:12px 0;
+        padding:14px 8px;
+        text-align:center;
+      }
       #copy {
         width: 100%;
       }
@@ -99,12 +108,41 @@
         >
       </header>
       <h1>协和取课</h1>
-      <p>
-        首次设置后，在 Safari 登录教务，点「分享 →
-        协和取课」，核对课表并保存。无需书签或导出文件。
-      </p>
+      <p>在 Safari 登录学校教务后，点「分享 → 协和取课」，核对课表并保存。无需复制脚本或导出文件。</p>
       <section>
-        <h2>首次设置 · 只加两个动作</h2>
+        <h2>首次使用</h2>
+        <a class="red" id="install" href="./协和取课.shortcut" download="协和取课.shortcut">下载「协和取课」快捷指令</a>
+        <p>用 iPhone Safari 下载后，点下载列表里的「协和取课.shortcut」，在快捷指令 App 确认添加。</p>
+        <p>首次运行前，前往「设置 → App → 快捷指令 → 高级」，开启「允许运行脚本」。</p>
+        <small>已签名文件 · 24 KB · 仅两个动作。可在添加前检查脚本与打开的网址。</small>
+      </section>
+      <section>
+        <h2>开始取课</h2>
+        <p>
+          连接可信校园网，只在学校原页输入学号、密码和验证码。教务系统使用 HTTP
+          明文传输。
+        </p>
+        <div class="ports">
+          <a href="http://10.134.240.60/default2.aspx" rel="noreferrer"
+            >登录教务</a
+          ><a href="http://10.134.240.68/default2.aspx" rel="noreferrer"
+            >备用 2</a
+          ><a href="http://10.134.240.248/default2.aspx" rel="noreferrer"
+            >备用 3</a
+          >
+        </div>
+        <p>
+          登录成功后，点 Safari 的「分享 →
+          协和取课」。首次按系统提示允许访问当前教务网页。若首页读取超时，先打开「信息查询
+          → 个人课表」，等表格显示后再分享。
+        </p>
+        <small
+          >脚本只在三个学校入口取课，不读取密码或 Cookie
+          值。返回地址短暂包含课表，请勿转发。保存前请核对第一周周一和课程次数。</small
+        >
+      </section>
+      <details id="manual">
+        <summary>无法导入？查看手动设置方法</summary>
         <p>
           在 iPhone 设置中找到「快捷指令 →
           高级」，打开「允许运行脚本」。在快捷指令 App 点
@@ -138,41 +176,8 @@
             结果」变量，保留自动填入的变量即可。点「完成」。
           </p>
         </div>
-      </section>
-      <section>
-        <h2>开始取课</h2>
-        <p>
-          连接可信校园网，只在学校原页输入学号、密码和验证码。教务系统使用 HTTP
-          明文传输。
-        </p>
-        <div class="ports">
-          <a href="http://10.134.240.60/default2.aspx" rel="noreferrer"
-            >登录教务</a
-          ><a href="http://10.134.240.68/default2.aspx" rel="noreferrer"
-            >备用 2</a
-          ><a href="http://10.134.240.248/default2.aspx" rel="noreferrer"
-            >备用 3</a
-          >
-        </div>
-        <p>
-          登录成功后，点 Safari 的「分享 →
-          协和取课」。首次按系统提示允许访问当前教务网页。若首页读取超时，先打开「信息查询
-          → 个人课表」，等表格显示后再分享。
-        </p>
-        <small
-          >脚本只在三个学校入口取课，不读取密码或 Cookie
-          值。返回地址短暂包含课表，请勿转发。保存前请核对第一周周一和课程次数。</small
-        >
-      </section>
-      <details>
-        <summary>怎样让同学免去手动配置？</summary>
-        <p>
-          首次实测成功后，在快捷指令 App
-          里长按「协和取课」，点「共享」，选择拷贝 iCloud
-          链接。分享指令本身，不要分享学校页面或导入地址。接收者仍需允许脚本在
-          Safari 运行。
-        </p>
-      </details>
+            </details>
+      <details><summary>如何分享给同学？</summary><p>直接分享本设置页即可。也可在 iPhone 验证后，通过快捷指令 App 共享 iCloud 链接。请勿分享带有个人课表的临时地址。</p></details>
       <p>
         <a
           href="https://support.apple.com/zh-cn/guide/shortcuts/apdb71a01d93/ios"
