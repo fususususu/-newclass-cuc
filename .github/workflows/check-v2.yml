@@ -2,7 +2,7 @@ name: Check V2 result variable and signature
 on:
   push:
     branches: ["test/ios-shortcut-sign-20261230"]
-    paths: ["probe-v2.json", ".github/workflows/verify-probe.yml"]
+    paths: ["probe-v2.json", ".github/workflows/check-v2.yml"]
 permissions:
   contents: read
 jobs:
