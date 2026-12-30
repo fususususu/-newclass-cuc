@@ -118,12 +118,12 @@ export function setupImport(save) {
       input.focus();
       return;
     }
-    msg.textContent = "正在本机识别…";
+    msg.textContent = "正在加载课表识别工具…";
     el("analyze").disabled = true;
     const fail = () => {
       reset();
       intro.hidden = false;
-      msg.textContent = "识别未完成，请重新打开页面并粘贴完整课表。";
+      msg.textContent = "加载或识别未完成，请检查网络后重试。当前课表未更改。";
     };
     try {
       job = new Worker("./reader.js");
@@ -131,9 +131,16 @@ export function setupImport(save) {
       fail();
       return;
     }
-    deadline = setTimeout(fail, 7000);
+    deadline = setTimeout(fail, 45000);
     job.onerror = fail;
-    job.onmessage = ({ data }) => {
+    job.onmessage = ({ data, target }) => {
+      if (job !== target) return;
+      if (data.ready) {
+        clearTimeout(deadline);
+        deadline = setTimeout(fail, 7000);
+        msg.textContent = "正在本机识别…";
+        return;
+      }
       reset();
       if (data.error) {
         intro.hidden = false;
@@ -171,7 +178,7 @@ export function setupImport(save) {
       el("weekLabel").hidden = false;
       modal.scrollTop = modal.scrollHeight;
     };
-    job.postMessage({ text: input.value, start: date.value });
+    job.postMessage({ text: input.value, start: date.value, reportReady: true });
   }
   const setup = el("setupBookmark"),
     intro = el("takeIntro"),
