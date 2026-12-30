@@ -17,6 +17,14 @@ def run(*args, data=None):
 
 with tempfile.TemporaryDirectory() as d:
     tmp = Path(d)
+    # macOS must build the chain to a system root, not trust a supplied anchor.
+    assert len(chain)==3
+    for idx, cert in enumerate(chain[:2]):
+        (tmp / f"{idx}.cer").write_bytes(cert)
+    run("security", "verify-cert", "-c", str(tmp/"0.cer"), "-c", str(tmp/"1.cer"), "-p", "basic", "-L")
+    issuer = run("openssl","x509","-inform","der","-issuer","-noout",data=leaf)
+    assert b"Apple System Integration CA 4" in issuer
+    print("PASS: macOS system trust and Apple System Integration issuer")
     pem = run("openssl","x509","-inform","der","-pubkey","-noout",data=leaf)
     der = run("openssl","ec","-pubin","-outform","DER",data=pem)
     assert der[-65] == 4
@@ -35,16 +43,13 @@ with tempfile.TemporaryDirectory() as d:
     expected = plistlib.loads(unsigned.read_bytes())
     differences = [k for k in set(actual)|set(expected) if actual.get(k)!=expected.get(k)]
     print("Changed keys:", differences)
+    normalized = {"WFWorkflowImportQuestions": [], "WFQuickActionSurfaces": [],
+                  "WFWorkflowHasOutputFallback": False, "WFWorkflowOutputContentItemClasses": [],
+                  "WFWorkflowHasShortcutInputVariables": False, "WFWorkflowMinimumClientVersion": 0,
+                  "WFWorkflowName": None, "WFWorkflowClientVersion": "5037.0.17"}
     for key in differences:
-        if key!="WFWorkflowActions": print("metadata",key,str(actual.get(key))[:250])
-    print("Actions match",actual["WFWorkflowActions"] == expected["WFWorkflowActions"])
-    for a in actual["WFWorkflowActions"]:
-        print("action",a["WFWorkflowActionIdentifier"])
-        for k,v in a["WFWorkflowActionParameters"].items():
-            if k=="WFJavaScript":
-                print("source matches",v==expected["WFWorkflowActions"][0]["WFWorkflowActionParameters"]["WFJavaScript"])
-            else: print("param",k,str(v)[:230])
-    assert set(differences) <= {"WFWorkflowClientVersion","WFWorkflowMinimumClientVersion","WFWorkflowMinimumClientVersionString","WFWorkflowClientRelease"}
+        assert key in normalized and actual.get(key) == normalized[key], key
+    assert list(payload.iterdir()) == [wf]
     assert actual["WFWorkflowActions"] == expected["WFWorkflowActions"]
     print("PASS: complete actions, script, input types and output linkage match")
     print("Signed SHA256", hashlib.sha256(archive).hexdigest())
