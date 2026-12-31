@@ -557,14 +557,43 @@ progress {
 [hidden] {
   display: none !important;
 }
+.campusFrame { position: relative; }
+.mapStatus {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #4d5a50;
+}
+.mapControls button { padding-inline: 9px; }
+.mapControls button[aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
+}
 .mapView {
+  position: relative;
+  display: flex;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  overflow-anchor: none;
+  scrollbar-width: none;
   height: min(45vh, 400px);
   overflow: auto;
   border-radius: 16px;
   background: #edf0e9;
   overscroll-behavior: contain;
 }
+.mapView:active { cursor: grabbing; }
+.mapView::-webkit-scrollbar { display: none; }
 .sheet {
+  flex: none;
+  margin: auto;
+  pointer-events: none;
   position: relative;
   aspect-ratio: 1280/1800;
 }

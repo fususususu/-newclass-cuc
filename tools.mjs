@@ -276,6 +276,7 @@ export function setupTools({ read, move, store, localCampus }) {
       panel.append(group(el("b", name), meter, el("span", n + " 次")));
     }
   }
+  let stopMap;
   function campus() {
     panel.append(el("h2", "校园服务"));
     const links = group();
@@ -300,20 +301,103 @@ export function setupTools({ read, move, store, localCampus }) {
     const pin = el("i"),
       img = el("img"),
       caption = el("p");
-    img.src = "./campus.png";
+    const frame = el("div", null, "campusFrame"),
+      status = el("div", "正在加载校园地图…", "mapStatus"),
+      controls = group();
+    frame.append(view, status);
+    status.setAttribute("role", "status");
+    view.tabIndex = 0;
+    view.setAttribute("aria-label", "校园地图，可用方向键移动，加减键缩放");
     img.alt = "旗山主校区与河西校区示意图";
+    img.draggable = false;
     sheet.append(img, pin);
     view.append(sheet);
-    let zoom = 1,
-      place = places[0];
+    let zoom = 1, place = places[0], ready = false, full = false;
+    const fit = () => Math.min(view.clientWidth / 1280, view.clientHeight / 1800);
+    const clamp = (n, max) => Math.max(0, Math.min(max, n));
+    function position(x, y) {
+      const w = 1280 * zoom, h = 1800 * zoom;
+      sheet.style.width = w + "px";
+      sheet.style.height = h + "px";
+      view.scrollLeft = clamp(x, w - view.clientWidth);
+      view.scrollTop = clamp(y, h - view.clientHeight);
+      for (const b of controls.children)
+        b.setAttribute("aria-pressed", String(b.dataset.level === (full ? "all" : String(zoom))));
+    }
     function locate(p) {
       place = p;
+      full = false;
+      zoom = Math.max(1, zoom);
       caption.textContent = p[0] + (p[4] ? " · " + p[4] : "");
-      sheet.style.width = 1280 * zoom + "px";
       pin.style.left = p[1] * 100 + "%";
       pin.style.top = p[2] * 100 + "%";
-      view.scrollLeft = p[1] * 1280 * zoom - view.clientWidth / 2;
-      view.scrollTop = p[2] * 1800 * zoom - view.clientHeight / 2;
+      position(p[1] * 1280 * zoom - view.clientWidth / 2,
+               p[2] * 1800 * zoom - view.clientHeight / 2);
+    }
+    function scaleTo(level, x = view.clientWidth / 2, y = view.clientHeight / 2, dx = 0, dy = 0) {
+      const old = zoom, next = Math.max(fit(), Math.min(2.5, level));
+      const sx = (view.scrollLeft + x - sheet.offsetLeft) / old;
+      const sy = (view.scrollTop + y - sheet.offsetTop) / old;
+      full = next === fit();
+      zoom = next;
+      position(sx * zoom - x - dx, sy * zoom - y - dy);
+    }
+    for (const [name, level] of [["全图", "all"], ["0.5×", .5], ["1×", 1], ["1.5×", 1.5]]) {
+      const b = button(name, () => scaleTo(level === "all" ? fit() : level));
+      b.dataset.level = level;
+      controls.append(b);
+    }
+    controls.append(button("回到标记", () => locate(place)));
+    controls.classList.add("mapControls");
+    const points = new Map();
+    function gesture() {
+      const [a,b=a] = points.values();
+      return [(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(a.x-b.x,a.y-b.y)];
+    }
+    view.onpointerdown = (e) => {
+      if (!ready || e.button !== 0 || points.size >= 2) return;
+      view.setPointerCapture(e.pointerId);
+      points.set(e.pointerId, e);
+    };
+    view.onpointermove = (e) => {
+      if (!points.has(e.pointerId)) return;
+      const [x,y,d] = gesture();
+      points.set(e.pointerId,e);
+      const [nx,ny,nd] = gesture();
+      if (d > 0 && nd > 0) {
+        const rect = view.getBoundingClientRect();
+        scaleTo(zoom * nd / d, x - rect.left, y - rect.top, nx - x, ny - y);
+      } else {
+        view.scrollBy(x - nx, y - ny);
+      }
+    };
+    view.onpointerup = view.onpointercancel = view.onlostpointercapture =
+      (e) => points.delete(e.pointerId);
+    view.onkeydown = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (["+", "=", "-"].includes(e.key)) {
+        e.preventDefault();
+        scaleTo(zoom * (e.key === "-" ? .8 : 1.25));
+      }
+    };
+    function loadMap(retry = false) {
+      ready = false;
+      sheet.style.visibility = "hidden";
+      status.hidden = false;
+      status.textContent = "正在加载校园地图…";
+      img.onerror = () => {
+        status.textContent = "地图加载失败，请检查网络。";
+        status.append(button("重新加载", () => loadMap(true)));
+      };
+      img.onload = async () => {
+        try { await img.decode?.(); } catch {
+          if (!img.naturalWidth) return img.onerror();
+        }
+        ready = true;
+        sheet.style.visibility = "visible";
+        status.hidden = true;
+      };
+      img.src = retry ? "./campus.png?retry=" + Date.now() : "./campus.png";
     }
     search.placeholder = "搜楼名、校门、校医院或餐厅";
     search.setAttribute("aria-label", "校园地点搜索");
@@ -341,21 +425,20 @@ export function setupTools({ read, move, store, localCampus }) {
       search,
       matches,
       caption,
-      view,
-      group(
-        ...[0.5, 1, 1.5].map((z) =>
-          button(z + "×", () => {
-            zoom = z;
-            locate(place);
-          }),
-        ),
-      ),
-      el("p", "可拖动查看，仅供校内示意，不用于导航。"),
+      frame,
+      controls,
+      el("p", "拖动查看，双指缩放。校园示意图，仅供参考。"),
       credit,
       el("h2", "餐厅与营业时间"),
       el("p", "来自学生手册，临时调整以现场为准。"),
     );
     locate(place);
+    loadMap();
+    const observer = new ResizeObserver(() => {
+      if (full && view.clientWidth && view.clientHeight) scaleTo(fit());
+    });
+    observer.observe(view);
+    stopMap = () => observer.disconnect();
     for (const [key, building, floor, name, hours] of dining) {
       const p = places.find((x) => x[0] === key);
       const b = button(
@@ -439,6 +522,8 @@ export function setupTools({ read, move, store, localCampus }) {
         );
       return;
     }
+    stopMap?.();
+    stopMap = null;
     panel.replaceChildren();
     if (page === "week") week(rows, focus);
     if (page === "study") study(rows, today);
