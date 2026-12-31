@@ -384,16 +384,6 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     note: '田径场南侧，学府南路与溪源江之间，楼座请核对现场',
   ),
   const CampusPlace.hexi(
-    '实训中心',
-    837,
-    415,
-    _study,
-    level: 3,
-    aliases: ['河西实训中心'],
-    area: true,
-    note: '旧手绘图中的实训中心区，具体楼座待核实',
-  ),
-  const CampusPlace.hexi(
     '实验幼儿园',
     759,
     121,
@@ -634,6 +624,16 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     _study,
     aliases: ['音乐学院', '音乐学院楼'],
     level: 2,
+  ),
+  const CampusPlace(
+    '实训中心',
+    720,
+    1390,
+    _study,
+    aliases: ['协和实训中心', '协和学院实训中心', '实训楼', '实训中心楼'],
+    level: 2,
+    area: true,
+    note: '立诚楼南侧、音乐楼西侧；具体楼座以现场为准',
   ),
   const CampusPlace(
     '美术楼',

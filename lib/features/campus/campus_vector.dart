@@ -139,6 +139,74 @@ class CampusVector extends CustomPainter {
       422,
       1102,
     ];
+    // 校园范围边界把旗山主校区和河西校区包在同一个轮廓里；
+    // 河西段绕过星波湖、和熙园与协和田径场，桥和两岸道路都在范围内。
+    const campusBoundary = <double>[
+      342,
+      1015,
+      433,
+      872,
+      469,
+      739,
+      478,
+      410,
+      515,
+      304,
+      582,
+      272,
+      626,
+      307,
+      1029,
+      1078,
+      1252,
+      1503,
+      839,
+      1631,
+      693,
+      1645,
+      655,
+      1604,
+      683,
+      1490,
+      680,
+      1600,
+      660,
+      1650,
+      600,
+      1700,
+      480,
+      1720,
+      300,
+      1730,
+      160,
+      1710,
+      80,
+      1680,
+      35,
+      1620,
+      35,
+      1500,
+      80,
+      1400,
+      200,
+      1335,
+      300,
+      1325,
+      400,
+      1320,
+      480,
+      1320,
+      540,
+      1325,
+      580,
+      1310,
+      600,
+      1295,
+      516,
+      1218,
+      422,
+      1102,
+    ];
     land(campus, park);
     land([583, 446, 669, 584, 671, 671, 568, 610], grove);
     land([
@@ -190,22 +258,12 @@ class CampusVector extends CustomPainter {
     }
     campusPath.close();
 
-    // 校园范围边界单独画成细虚线，不再是环路白路；旁边的白路才是道路。
-    for (final metric in campusPath.computeMetrics()) {
-      double distance = 0;
-      while (distance < metric.length) {
-        final end = math.min(distance + 10, metric.length);
-        canvas.drawPath(
-          metric.extractPath(distance, end),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.6
-            ..strokeCap = StrokeCap.round
-            ..color = const Color(0xff718d79),
-        );
-        distance = end + 7;
-      }
+    final boundaryPath = Path()
+      ..moveTo(campusBoundary[0], campusBoundary[1]);
+    for (int i = 2; i < campusBoundary.length; i += 2) {
+      boundaryPath.lineTo(campusBoundary[i], campusBoundary[i + 1]);
     }
+    boundaryPath.close();
 
     // 主干路端点伸到校园边界，由边界裁切；边界本身不参与道路绘制。
     final roads = <(List<double>, double)>[
@@ -367,6 +425,22 @@ class CampusVector extends CustomPainter {
     }
 
     HexiPlan.draw(canvas, k * hexiScale);
+    // 边界画在河西图层之后，避免被河西底图盖住；细虚线不是道路。
+    for (final metric in boundaryPath.computeMetrics()) {
+      double distance = 0;
+      while (distance < metric.length) {
+        final end = math.min(distance + 10, metric.length);
+        canvas.drawPath(
+          metric.extractPath(distance, end),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.6
+            ..strokeCap = StrokeCap.round
+            ..color = const Color(0xff718d79),
+        );
+        distance = end + 7;
+      }
+    }
     for (final place in campusPlaces) {
       if (place.hexi) continue;
       final p = Offset(place.x * campusMapWidth, place.y * campusMapHeight);
