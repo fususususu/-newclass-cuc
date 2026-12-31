@@ -627,6 +627,7 @@ class CampusVector extends CustomPainter {
       for (final name in [
         '协和田径场',
         '星渚广场',
+        '实验幼儿园',
         '创新创业园',
         '协和图书馆',
         '星波湖',
@@ -702,9 +703,9 @@ class CampusVector extends CustomPainter {
           ),
         ),
       )..layout();
-      final track = place.name == '协和田径场';
-      final lift = track && level > 1
-          ? (-96.0 * localScale - 8).clamp(-size.height * .39, -26.0)
+      final field = place.name.contains('田径场');
+      final lift = field
+          ? 0.0
           : focus
           ? (place.hexi ? -23.0 : -28.0)
           : markers == null

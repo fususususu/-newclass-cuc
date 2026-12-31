@@ -8,13 +8,13 @@
   <a href="https://github.com/fususususu/-newclass-cuc/releases/latest/download/newclass.apk"><strong>下载 Android 安装包</strong></a>　·　
   <a href="https://github.com/fususususu/-newclass-cuc/releases/latest">全部平台下载</a>　·　
   <a href="https://fususususu.github.io/-newclass-cuc/">网页版</a>　·　
-  <a href="https://github.com/fususususu/-newclass-cuc/releases/tag/v1.0.67">1.0.67 发布说明</a>　·　
+  <a href="https://github.com/fususususu/-newclass-cuc/releases/tag/v1.0.68">1.0.68 发布说明</a>　·　
   <a href="CHANGELOG.md">更新记录</a>
 </p>
 
 协和由学生独立开发，基于 [newclass](https://github.com/adnogpu/newclass) 适配协和学院。支持 Android、iPhone、Windows 和网页版：查课表、核对考试、看通知、找校园服务、查看校园地图，并在自己的设备之间同步课表。**本项目为非官方应用。**
 
-## 最新版本：1.0.67
+## 最新版本：1.0.68
 
 | 平台 | 获取方式 | 主要功能 |
 | --- | --- | --- |
@@ -25,6 +25,7 @@
 
 **近期更新**（完整见 [CHANGELOG](CHANGELOG.md)）
 
+- **1.0.68**：按学生手册图上星渚广场/幼儿园/协和田径场/星槎桥的相对位置细修——实验幼儿园改到**星渚广场东侧、星槎桥南侧、协和田径场西北侧**（1.0.67 仍错放在星渚广场北侧/星槎桥北侧）；大田径场名称标签改到场地内，不再遮住幼儿园；地点数 195 不变。
 - **1.0.67**：按《福建师范大学协和学院2026年学生手册》第 3 页校园图再校正：实验幼儿园在河西星渚广场东侧、协和田径场西北侧（1.0.66 误移到主校区，已改回）；西区田径场按图保持正南北、无西侧看台，删除误加的“西田看台”，地点数改为 195；实训中心仍在河西创新创业园；四端同步并刷新网页缓存。
 - **1.0.66**：更正 1.0.65 的实训中心位置——实训中心回到河西创新创业园；西区田径场摆正，地点标记不再盖住跑道；实验幼儿园位置后在 1.0.67 按学生手册再更正。
 - **1.0.65**：校正校园地图——实训中心移回主校区立诚楼南侧，河西保留创新创业园；校园范围边界改为同一轮廓包住主校区与河西；四端地图同步并重新生成网页版地图资源。

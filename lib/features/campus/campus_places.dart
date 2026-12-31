@@ -395,8 +395,8 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
   ),
   const CampusPlace.hexi(
     '实验幼儿园',
-    795,
-    85,
+    790,
+    180,
     _service,
     level: 2,
     aliases: ['幼儿园', '实验幼儿园旗山园区', '福建师范大学实验幼儿园旗山园区', '协和学院正大门对面幼儿园'],
