@@ -8,24 +8,25 @@
   <a href="https://github.com/fususususu/-newclass-cuc/releases/latest/download/newclass.apk"><strong>下载 Android 安装包</strong></a>　·　
   <a href="https://github.com/fususususu/-newclass-cuc/releases/latest">全部平台下载</a>　·　
   <a href="https://fususususu.github.io/-newclass-cuc/">网页版</a>　·　
-  <a href="https://github.com/fususususu/-newclass-cuc/releases/tag/v1.0.66">1.0.66 发布说明</a>　·　
+  <a href="https://github.com/fususususu/-newclass-cuc/releases/tag/v1.0.67">1.0.67 发布说明</a>　·　
   <a href="CHANGELOG.md">更新记录</a>
 </p>
 
 协和由学生独立开发，基于 [newclass](https://github.com/adnogpu/newclass) 适配协和学院。支持 Android、iPhone、Windows 和网页版：查课表、核对考试、看通知、找校园服务、查看校园地图，并在自己的设备之间同步课表。**本项目为非官方应用。**
 
-## 最新版本：1.0.66
+## 最新版本：1.0.67
 
 | 平台 | 获取方式 | 主要功能 |
 | --- | --- | --- |
-| Android 8.0+ | [newclass.apk](https://github.com/fususususu/-newclass-cuc/releases/latest/download/newclass.apk) | 教务同步、应用内更新、课表云备份、校园地图 196 个地点标记、桌面组件、星门开屏 |
+| Android 8.0+ | [newclass.apk](https://github.com/fususususu/-newclass-cuc/releases/latest/download/newclass.apk) | 教务同步、应用内更新、课表云备份、校园地图 195 个地点标记、桌面组件、星门开屏 |
 | iPhone | [xiehe-unsigned.ipa](https://github.com/fususususu/-newclass-cuc/releases/latest/download/xiehe-unsigned.ipa) | 未签名标准版，需要自行签名安装；应用内只检查版本并打开发布页。也可以使用网页版或苹果快捷指令取课 |
 | Windows x64 | [发布页](https://github.com/fususususu/-newclass-cuc/releases/latest) 中的 `Xiehe-Windows-x64-<版本>.zip` | 解压后运行 `Xiehe.exe`；教务同步与手机扫码授权、自动云备份、课表图片/日历导出、待办附件、好友课表、壁纸、设置文件备份 |
-| 网页版 / PWA | [fususususu.github.io/-newclass-cuc](https://fususususu.github.io/-newclass-cuc/) | 免安装，可添加到主屏幕；离线课表与地图、书签/网页归档导入、苹果快捷指令取课、校园地图 196 个地点标记 |
+| 网页版 / PWA | [fususususu.github.io/-newclass-cuc](https://fususususu.github.io/-newclass-cuc/) | 免安装，可添加到主屏幕；离线课表与地图、书签/网页归档导入、苹果快捷指令取课、校园地图 195 个地点标记 |
 
 **近期更新**（完整见 [CHANGELOG](CHANGELOG.md)）
 
-- **1.0.66**：更正 1.0.65 的两处地图问题——实验幼儿园移到主校区立诚楼南侧、音乐楼西侧（原手绘图实训中心位置），实训中心回到河西创新创业园；西区田径场摆正，地点标记不再盖住跑道；四端同步并刷新网页缓存。
+- **1.0.67**：按《福建师范大学协和学院2026年学生手册》第 3 页校园图再校正：实验幼儿园在河西星渚广场东侧、协和田径场西北侧（1.0.66 误移到主校区，已改回）；西区田径场按图保持正南北、无西侧看台，删除误加的“西田看台”，地点数改为 195；实训中心仍在河西创新创业园；四端同步并刷新网页缓存。
+- **1.0.66**：更正 1.0.65 的实训中心位置——实训中心回到河西创新创业园；西区田径场摆正，地点标记不再盖住跑道；实验幼儿园位置后在 1.0.67 按学生手册再更正。
 - **1.0.65**：校正校园地图——实训中心移回主校区立诚楼南侧，河西保留创新创业园；校园范围边界改为同一轮廓包住主校区与河西；四端地图同步并重新生成网页版地图资源。
 - **1.0.64**：Android、iPhone、Windows 和网页版校园地图均支持 196 个地点。点击圆点定位，点击数字选择附近地点，可隐藏标记查看底图。
 - **1.0.63**：Windows 自动备份按学号和北京时间归档；升级后首次同步补传一次，后续课表没有变化时不重复上传。网页可选填备份学号。
@@ -59,7 +60,7 @@
 
 ## 校园地图与生活指南
 
-校园地图覆盖旗山主校区与河西（协和学院）校区，四个平台都支持 196 个地点：支持地点搜索、别名查找、收藏、课程教室定位，以及 1.0.64 新增的地点标记。点击圆点定位，点击密集处的数字选择附近地点，也可以隐藏标记查看底图。地图数据已按校方资料校正荷苑 1-7、星槎门、建明76游泳馆等名称，并修正星槎桥/立诚楼片区、实验幼儿园与实训中心位置、西区田径场和校园范围边界（含河西）；地图仍是离线示意图，**不用于导航或测距**，坐标、数据来源和维护约定见 [docs/campus-map.md](docs/campus-map.md)。
+校园地图覆盖旗山主校区与河西（协和学院）校区，四个平台都支持 195 个地点：支持地点搜索、别名查找、收藏、课程教室定位，以及 1.0.64 新增的地点标记。点击圆点定位，点击密集处的数字选择附近地点，也可以隐藏标记查看底图。地图数据已按校方资料校正荷苑 1-7、星槎门、建明76游泳馆等名称，并按《2026年学生手册》第 3 页校园图修正星槎桥/立诚楼片区、实验幼儿园（河西星渚广场东侧）、实训中心（河西创新创业园）、西区田径场和校园范围边界（含河西）；地图仍是离线示意图，**不用于导航或测距**，坐标、数据来源和维护约定见 [docs/campus-map.md](docs/campus-map.md)。
 
 “校园 → 总览”提供校园生活指南：可以直接选服务，也可以先在地图上找到楼栋，再看楼内的餐厅或办事信息。
 

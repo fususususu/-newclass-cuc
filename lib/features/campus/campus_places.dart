@@ -394,6 +394,15 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     note: '协和学院大学生创新创业园G栋，协和田径场南侧；具体楼座以现场为准',
   ),
   const CampusPlace.hexi(
+    '实验幼儿园',
+    795,
+    85,
+    _service,
+    level: 2,
+    aliases: ['幼儿园', '实验幼儿园旗山园区', '福建师范大学实验幼儿园旗山园区', '协和学院正大门对面幼儿园'],
+    note: '星渚广场东侧、协和田径场西北侧（协和学院校内，正大门对面）',
+  ),
+  const CampusPlace.hexi(
     '星槎桥',
     852,
     136,
@@ -627,15 +636,6 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     level: 2,
   ),
   const CampusPlace(
-    '实验幼儿园',
-    720,
-    1390,
-    _service,
-    aliases: ['幼儿园', '实验幼儿园旗山园区', '福建师范大学实验幼儿园旗山园区', '协和学院正大门对面幼儿园'],
-    level: 2,
-    note: '立诚楼南侧、音乐楼西侧，协和学院正大门对面（溪源江畔）',
-  ),
-  const CampusPlace(
     '美术楼',
     900,
     1381,
@@ -836,15 +836,6 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     1451,
     _sport,
     aliases: ['南田', '南区操场', '南操场'],
-  ),
-  const CampusPlace(
-    '西田看台',
-    404,
-    978,
-    _service,
-    aliases: ['西区看台', '西田器材室'],
-    level: 3,
-    note: '西区田径场西侧看台与体育配套用房',
   ),
   const CampusPlace(
     '室外游泳池',

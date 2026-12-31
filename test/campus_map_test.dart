@@ -17,7 +17,7 @@ void main() {
   final viewer = find.byType(InteractiveViewer);
 
   test('不同缩放下每个地点仅出现一次且分组保持可点击间距', () {
-    expect(campusPlaces, hasLength(196));
+    expect(campusPlaces, hasLength(195));
     for (final scale in [1.0, 2.5, 8.0, 16.0]) {
       final groups = campusGroups(mapBounds(const Size(390, 600)), scale);
       expect(groups.values.expand((g) => g), unorderedEquals(campusPlaces));
@@ -123,7 +123,7 @@ void main() {
     expect(searchCampusPlaces('创业园').single.name, '创新创业园');
     expect(searchCampusPlaces('创业园').single.hexi, isTrue);
     expect(searchCampusPlaces('实验幼儿园').single.name, '实验幼儿园');
-    expect(searchCampusPlaces('实验幼儿园').single.hexi, isFalse);
+    expect(searchCampusPlaces('实验幼儿园').single.hexi, isTrue);
     expect(
       searchCampusPlaces('协和学院正大门对面幼儿园').single.name,
       '实验幼儿园',
