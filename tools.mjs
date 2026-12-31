@@ -575,7 +575,7 @@ export function setupTools({ read, move, store, localCampus }) {
         ),
       ),
       el("h2", "本机数据"),
-      el("p", "协和课表 · 网页版 1.0.66"),
+      el("p", "协和课表 · 网页版 1.0.67"),
       el(
         "p",
         "作业、考试、倒计时和主题只保存在本浏览器。清除本机数据会一并删除。",

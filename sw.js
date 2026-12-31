@@ -1,4 +1,4 @@
-const name = "cuc-calendar-v21",
+const name = "cuc-calendar-v22",
   base = self.registration.scope;
 const urls = [
   "./",
