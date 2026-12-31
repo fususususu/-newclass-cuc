@@ -28,7 +28,7 @@ void main(){
    final field=at('协和田径场'),road=at('学府南路'),river=at('溪源江');
    expect(field.dx,greaterThan(road.dx));
    expect(field.dx,lessThan(river.dx));
-   expect(field.dy,greaterThan(at('实验幼儿园').dy));
+   expect(field.dy,greaterThan(at('星渚广场').dy));
    expect(field.dy+HexiPlan.trackLength/2,lessThan(at('创新创业园').dy));
    expect(at('协和田径场看台').dx,lessThan(field.dx));
    expect(at('协和田径场看台').dx,greaterThan(road.dx));

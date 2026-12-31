@@ -27,7 +27,12 @@ Color mapColor(PlaceType type) => switch (type) {
 // Group in screen pixels so the touch area stays constant while zooming.
 Map<Offset, List<CampusPlace>> campusGroups(Rect area, double zoom) {
   final groups = <Offset, List<CampusPlace>>{};
-  for (final place in campusPlaces) {
+  // 大田径场放在最后分组，让数字标记落在看台/球场一侧，不压住跑道。
+  final ordered = [
+    ...campusPlaces.where((p) => !p.name.contains('田径场')),
+    ...campusPlaces.where((p) => p.name.contains('田径场')),
+  ];
+  for (final place in ordered) {
     final point = mapPoint(area, place);
     var best = point;
     var limit = 32 * 32 / (zoom * zoom);
@@ -476,11 +481,7 @@ class CampusVector extends CustomPainter {
           );
         case PlaceType.sport:
           if (place.name.contains('田径场')) {
-            final trackAngle = place.name == '西区田径场'
-                ? .18
-                : place.name == '南区田径场'
-                ? -.24
-                : 0.0;
+            final trackAngle = place.name == '南区田径场' ? -.24 : 0.0;
             const w = 66.0, h = 110.0;
             canvas.save();
             canvas.translate(p.dx, p.dy);

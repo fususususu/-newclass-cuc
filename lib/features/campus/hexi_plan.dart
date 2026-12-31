@@ -320,15 +320,6 @@ abstract final class HexiPlan {
         );
       }
     }
-    tile(_at('实验幼儿园'), const Size(66, 57), -.52, hall, radius: 19);
-    tile(
-      _at('实验幼儿园'),
-      const Size(32, 24),
-      -.52,
-      0xffc2ddc9,
-      radius: 8,
-      shadow: false,
-    );
     for (final building in villas) {
       tile(building, const Size(33, 15), blockAngle, 0xffb9b4d4);
     }
