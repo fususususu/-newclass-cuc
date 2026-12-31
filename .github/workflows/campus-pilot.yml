@@ -1,0 +1,45 @@
+name: Verify campus shortcut pilot
+on:
+  push:
+    branches: ["test/ios-shortcut-sign-20261230"]
+    paths: ["campus-pilot.json", ".github/workflows/campus-pilot.yml"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    timeout-minutes: 5
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check original, normalized and signed artifacts
+        run: |
+          python3 - <<'PY'
+          import base64, json, pathlib, hashlib, plistlib
+          data=json.load(open("campus-pilot.json"))
+          d={}
+          for key,expected in [
+              ("original","8d2a067d196fc5073d238467ef0c7f80dca11069e0d99b69cd21d17ce9a485d7"),
+              ("unsigned","7fcb02ca689426b48efe833594a3737357d07fd7027785c0938544e2fd9ac852"),
+              ("signed","5e605f78d9392a3680c2a79011dd8399b6637e50d20ec6aa8d575d946d5d4804")]:
+              raw=base64.b64decode(data[key])
+              assert hashlib.sha256(raw).hexdigest()==expected
+              pathlib.Path(key).mkdir()
+              pathlib.Path(key+"/pilot.shortcut").write_bytes(raw)
+              if key!="signed":d[key]=plistlib.loads(raw)
+          actions=d["original"]["WFWorkflowActions"]
+          assert len(actions)==61
+          groups={}
+          for a in actions:
+              p=a["WFWorkflowActionParameters"]
+              if a["WFWorkflowActionIdentifier"]=="is.workflow.actions.conditional":
+                  if p["WFControlFlowMode"]==0:groups[p["GroupingIdentifier"]]=p["WFInput"]
+                  else:
+                      assert p["WFControlFlowMode"]==2
+                      p["WFInput"]=groups.pop(p["GroupingIdentifier"])
+          assert not groups and d["original"]==d["unsigned"]
+          print("PASS: only inherited matching conditional inputs at End If")
+          PY
+      - name: Validate with Apple archive tools and compare complete workflow
+        run: python3 verify.py
