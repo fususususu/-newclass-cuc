@@ -1,0 +1,48 @@
+name: Verify campus shortcut V2 with manual refresh
+on:
+  push:
+    branches: ["test/ios-shortcut-sign-20261230"]
+    paths: ["campus-refresh.json", ".github/workflows/campus-refresh.yml"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    timeout-minutes: 5
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check original, normalized and signed artifacts
+        run: |
+          python3 - <<'PY'
+          import base64, json, pathlib, hashlib, plistlib
+          data=json.load(open("campus-refresh.json"))
+          d={}
+          for key,expected in [
+              ("original","15ae39261d018cbbd2219257785d5c5982c5b13684896988b59e0dc15c3b3398"),
+              ("unsigned","3ac1aef0ea5695f3746814ff5f0c9878983045a650139e257033ad329a6bc5df"),
+              ("signed","23f1208c39b94ed485dc76d7a991c193a58a534c69c9d1679cef9b964beab798")]:
+              raw=base64.b64decode(data[key])
+              assert hashlib.sha256(raw).hexdigest()==expected
+              pathlib.Path(key).mkdir()
+              pathlib.Path(key+"/pilot.shortcut").write_bytes(raw)
+              if key!="signed":d[key]=plistlib.loads(raw)
+          actions=d["original"]["WFWorkflowActions"]
+          assert len(actions)==110
+          groups={}
+          for a in actions:
+              p=a["WFWorkflowActionParameters"]
+              if a["WFWorkflowActionIdentifier"]=="is.workflow.actions.conditional":
+                  if p["WFControlFlowMode"]==0:groups[p["GroupingIdentifier"]]=p["WFInput"]
+                  elif p["WFControlFlowMode"]==1:
+                      assert "WFInput" not in p
+                      p["WFInput"]=groups[p["GroupingIdentifier"]]
+                  else:
+                      assert p["WFControlFlowMode"]==2
+                      assert p["WFInput"]==groups.pop(p["GroupingIdentifier"])
+          assert not groups and d["original"]==d["unsigned"]
+          print("PASS: only inherited matching conditional inputs at Else")
+          PY
+      - name: Validate with Apple archive tools and compare complete workflow
+        run: python3 verify.py
