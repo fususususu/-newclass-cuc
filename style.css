@@ -760,3 +760,39 @@ progress {
 }
 #campusTransfer p { font-size: 14px; }
 #campusTransfer summary { padding: 4px 0; }
+
+.mapMarker {
+  pointer-events: auto;
+  position: absolute;
+  transform: translate(-50%, -90%);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  border-radius: 50%;
+  background: transparent;
+  padding: 0;
+  touch-action: none;
+}
+.mapMarker span {
+  display: grid;
+  place-items: center;
+  width: 11px;
+  height: 11px;
+  border: 2px solid white;
+  border-radius: 50%;
+  color: white;
+  background: #14655e;
+  box-shadow: 0 1px 4px #13292466;
+  font: bold 12px/1 system-ui;
+  pointer-events: none;
+}
+.mapMarker[aria-haspopup] span { width: 24px; height: 24px; }
+.mapMarker[aria-current] span { background: var(--accent); }
+.mapMarker:hover span, .mapMarker:focus-visible span { outline: 3px solid #ffffffcc; }
+.mapChooser { max-height: 65vh; overflow: auto; padding: 18px; }
+#panel .mapChooser h2 { font-size: 18px; margin: 6px 62px 20px 0; }
+.mapChooser .mapClose { position: absolute; right: 12px; top: 10px; }
+.mapChooser .mapChoice { width: 100%; margin: 3px 0; text-align: left; min-height: 44px; }
+.mapChoice[aria-current] { color: var(--accent); background: var(--soft); }

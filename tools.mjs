@@ -293,7 +293,7 @@ export function setupTools({ read, move, store, localCampus }) {
       a.rel = "noopener noreferrer";
       links.append(a);
     }
-    panel.append(links, el("h2", "校园地图"));
+    panel.append(links);
     const search = el("input"),
       matches = group(),
       view = el("div", null, "mapView"),
@@ -313,6 +313,74 @@ export function setupTools({ read, move, store, localCampus }) {
     sheet.append(img, pin);
     view.append(sheet);
     let zoom = 1, place = places[0], ready = false, full = false;
+    const markers = el("div", null, "mapMarkers"),
+      chooser = el("dialog", null, "mapChooser"),
+      toggle = button("隐藏标记", () => {
+        markers.hidden = !markers.hidden;
+        toggle.textContent = markers.hidden ? "显示标记" : "隐藏标记";
+        toggle.setAttribute("aria-pressed", String(!markers.hidden));
+      });
+    toggle.setAttribute("aria-pressed", "true");
+    caption.setAttribute("aria-live", "polite");
+    chooser.setAttribute("aria-label", "选择附近地点");
+    sheet.append(markers);
+    let lastZoom, lastPlace, moved = false, origin;
+    function selectMarker(p) {
+      if (chooser.open) chooser.close();
+      locate(p);
+      view.focus({preventScroll: true});
+      caption.scrollIntoView({block: "nearest"});
+    }
+    function openMarker(group) {
+      if (group.length === 1) return selectMarker(group[0]);
+      chooser.replaceChildren(
+        el("h2", "附近的 " + group.length + " 个地点"),
+        button("关闭", () => chooser.close(), "mapClose"),
+      );
+      for (const p of group) {
+        const item = button(p[0], () => selectMarker(p), "mapChoice");
+        item.dataset.place = p[0];
+        if (p === place) item.setAttribute("aria-current", "true");
+        chooser.append(item);
+      }
+      chooser.showModal();
+      chooser.scrollTop = 0;
+    }
+    function drawMarkers() {
+      if (lastZoom === zoom && lastPlace === place) return;
+      lastZoom = zoom;
+      lastPlace = place;
+      // Anchor each group at an actual location, keeping nearby hit areas apart.
+      const groups = [];
+      for (const p of places) {
+        let nearest, distance = 32;
+        for (const g of groups) {
+          const d = Math.hypot((g[0][1] - p[1]) * 1280, (g[0][2] - p[2]) * 1800) * zoom;
+          if (d < distance) { nearest = g; distance = d; }
+        }
+        if (nearest) nearest.push(p);
+        else groups.push([p]);
+      }
+      const fragment = document.createDocumentFragment();
+      for (const g of groups) {
+        const anchor = g[0], multiple = g.length > 1;
+        const marker = button("", (event) => {
+          if (moved && event.detail) return;
+          openMarker(g);
+        }, "mapMarker");
+        const names = g.map(p => p[0]);
+        marker.dataset.places = JSON.stringify(names);
+        marker.title = names.join("、");
+        marker.setAttribute("aria-label", multiple ? "附近 " + g.length + " 个地点：" + marker.title : "定位" + anchor[0]);
+        if (multiple) marker.setAttribute("aria-haspopup", "dialog");
+        if (g.includes(place)) marker.setAttribute("aria-current", "true");
+        marker.style.left = anchor[1] * 100 + "%";
+        marker.style.top = anchor[2] * 100 + "%";
+        marker.append(el("span", multiple ? g.length : ""));
+        fragment.append(marker);
+      }
+      markers.replaceChildren(fragment);
+    }
     const fit = () => Math.min(view.clientWidth / 1280, view.clientHeight / 1800);
     const clamp = (n, max) => Math.max(0, Math.min(max, n));
     function position(x, y) {
@@ -321,6 +389,7 @@ export function setupTools({ read, move, store, localCampus }) {
       sheet.style.height = h + "px";
       view.scrollLeft = clamp(x, w - view.clientWidth);
       view.scrollTop = clamp(y, h - view.clientHeight);
+      drawMarkers();
       for (const b of controls.children)
         b.setAttribute("aria-pressed", String(b.dataset.level === (full ? "all" : String(zoom))));
     }
@@ -356,11 +425,19 @@ export function setupTools({ read, move, store, localCampus }) {
     }
     view.onpointerdown = (e) => {
       if (!ready || e.button !== 0 || points.size >= 2) return;
-      view.setPointerCapture(e.pointerId);
+      if (!points.size) {
+        moved = false;
+        origin = e;
+      } else moved = true;
+      (e.target.closest(".mapMarker") || view).setPointerCapture(e.pointerId);
       points.set(e.pointerId, e);
+      if (points.size === 2) {
+        for (const id of points.keys()) view.setPointerCapture(id);
+      }
     };
     view.onpointermove = (e) => {
       if (!points.has(e.pointerId)) return;
+      if (Math.hypot(e.x - origin.x, e.y - origin.y) > 5) moved = true;
       const [x,y,d] = gesture();
       points.set(e.pointerId,e);
       const [nx,ny,nd] = gesture();
@@ -371,8 +448,10 @@ export function setupTools({ read, move, store, localCampus }) {
         view.scrollBy(x - nx, y - ny);
       }
     };
-    view.onpointerup = view.onpointercancel = view.onlostpointercapture =
-      (e) => points.delete(e.pointerId);
+    view.onpointerup = view.onpointercancel = (e) => points.delete(e.pointerId);
+    view.onlostpointercapture = (e) => {
+      if (!view.hasPointerCapture(e.pointerId)) points.delete(e.pointerId);
+    };
     view.onkeydown = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (["+", "=", "-"].includes(e.key)) {
@@ -422,12 +501,14 @@ export function setupTools({ read, move, store, localCampus }) {
     credit.target = "_blank";
     credit.rel = "noopener noreferrer";
     panel.append(
+      group(el("h2", "校园地图"), toggle),
+      chooser,
       search,
       matches,
       caption,
       frame,
       controls,
-      el("p", "拖动查看，双指缩放。校园示意图，仅供参考。"),
+      el("p", "点圆点定位，点数字选附近地点。可拖动、双指缩放。"),
       credit,
       el("h2", "餐厅与营业时间"),
       el("p", "来自学生手册，临时调整以现场为准。"),
