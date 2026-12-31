@@ -1,0 +1,33 @@
+name: Verify campus shortcut V3 with homepage fallback
+on:
+  push:
+    branches: ["test/ios-shortcut-sign-20261230"]
+    paths: ["campus-home-v3.json", ".github/workflows/campus-home-v3.yml"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    timeout-minutes: 5
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check source and signed artifacts
+        run: |
+          python3 - <<'PY'
+          import base64, json, pathlib, hashlib, plistlib
+          data=json.load(open("campus-home-v3.json"))
+          d={}
+          for key,expected in [
+              ("unsigned","4f428a035f2d3d9b4c12be5b207eec536ab3be7e0a37e06d302fbefb6fddf7ba"),
+              ("signed","5a06a92dac8cbd9d0e1bd5910c3e08ffd55145c3edda349ef83dc29a6447da9b")]:
+              raw=base64.b64decode(data[key])
+              assert hashlib.sha256(raw).hexdigest()==expected
+              pathlib.Path(key).mkdir()
+              pathlib.Path(key+"/pilot.shortcut").write_bytes(raw)
+              if key!="signed":d[key]=plistlib.loads(raw)
+          assert len(d["unsigned"]["WFWorkflowActions"])==142
+          PY
+      - name: Validate with Apple archive tools and compare complete workflow
+        run: python3 verify.py
