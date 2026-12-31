@@ -28,6 +28,12 @@ async function remote(url, init, id) {
   }
   return r;
 }
+function backupPath(folder, account, seconds) {
+  const stamp = new Date((seconds + 8 * 3600) * 1000)
+    .toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-");
+  return `backups/${folder}/${stamp}_课表_${account}.bin`;
+}
+
 async function object(env, key, id, body) {
   const region = env.REGION;
   if (
@@ -45,7 +51,7 @@ async function object(env, key, id, body) {
     retries: 0,
   });
   const req = await client.sign(
-    "https://s3." + region + ".qiniucs.com/" + env.BUCKET + "/" + key,
+    "https://s3." + region + ".qiniucs.com/" + env.BUCKET + "/" + key.split("/").map(encodeURIComponent).join("/"),
     { method: body ? "PUT" : "GET", body },
   );
   return remote(req, {}, id);
@@ -147,6 +153,34 @@ export default {
         } catch {
           return send(400);
         }
+        if (route === "POST /admin/archive") {
+          const { owner, folder, version } = data;
+          if (typeof owner !== "string" || typeof folder !== "string" ||
+              !/^(?:[0-9]{5,20}|测试-网页|测试-接口|测试-桌面|个人-待补学号)$/.test(folder))
+            return send(400);
+          // One historical version per call. Never delete the source or change the reader.
+          const row = await q(
+            "SELECT s.*, a.rowid AS number FROM snapshots s JOIN accounts a ON s.owner=a.id WHERE s.owner=? AND s.payload LIKE ? ORDER BY version LIMIT 1",
+            owner, "backups/" + owner + "/%",
+          ).first();
+          if (!row) return send(204);
+          const target = backupPath(folder, row.number, row.created);
+          if (version === undefined)
+            return send(200, JSON.stringify({ version: row.version, target }));
+          if (version !== row.version) return send(409);
+          const original = await (await object(env, row.payload, id)).text();
+          if (!original) return send(502);
+          await object(env, target, id, original);
+          const copy = await (await object(env, target, id)).text();
+          if (original !== copy) return send(502);
+          const moved = await q(
+            "UPDATE snapshots SET payload=? WHERE version=? AND owner=? AND payload=? RETURNING version",
+            target, row.version, owner, row.payload,
+          ).first();
+          if (!moved) return send(409);
+          await audit(owner, "archive");
+          return send(200, JSON.stringify({ version, target }));
+        }
         if (route === "POST /admin/enroll") {
           if (data.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email))
             return send(400);
@@ -238,7 +272,10 @@ export default {
           return send(201);
         }
         if (route !== "POST /publish") return send(404);
-        const { read, box } = data;
+        const { read, box, studentId } = data;
+        if (studentId !== undefined &&
+            (typeof studentId !== "string" || !/^[0-9]{5,20}$/.test(studentId)))
+          return send(400);
         if (
           !valid(read) ||
           typeof box !== "string" ||
@@ -247,12 +284,19 @@ export default {
           return send(400);
         const reader = await digest(read);
         const owner = await q(
-          "SELECT id FROM accounts WHERE writer=? AND (reader IS NULL OR reader=?)",
+          "SELECT id, rowid AS number FROM accounts WHERE writer=? AND (reader IS NULL OR reader=?)",
           hash,
           reader,
         ).first();
         if (!owner) return send(403);
-        const key = "backups/" + owner.id + "/" + now + "-" + id + ".bin";
+        // Old clients omit the label. Keep using the last known folder for this writer.
+        const prior = await q(
+          "SELECT payload FROM snapshots WHERE owner=? ORDER BY version DESC LIMIT 1",
+          owner.id,
+        ).first();
+        const previous = prior?.payload.match(/^backups\/([0-9]{5,20}|测试-网页|测试-接口|测试-桌面|个人-待补学号)\//)?.[1];
+        const folder = studentId || previous || "待补学号-" + owner.number;
+        const key = backupPath(folder, owner.number, now);
         const lock = await q(
           "UPDATE accounts SET reader=?, last_upload=? WHERE id=? AND (reader IS NULL OR reader=?) AND last_upload<=? RETURNING id",
           reader,

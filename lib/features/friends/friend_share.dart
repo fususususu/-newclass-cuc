@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import '../desktop/files.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -34,6 +38,12 @@ enum FriendSource {
 }
 
 Future<String?> pickFriend(BuildContext context) async {
+  if (Platform.isWindows) {
+    final f = await selectLocal(['json']);
+    if (f == null) return null;
+    if (await f.length() > 262144) throw const FormatException('文件过大');
+    return f.readAsString();
+  }
   final source = await showModalBottomSheet<FriendSource>(
     sheetAnimationStyle: AnimationStyle.noAnimation,
     context: context,
@@ -102,9 +112,11 @@ class _FriendSharePageState extends State<FriendSharePage> {
         });
         if (_png == null) _message = '课表超出二维码容量，请导出完整课表文件，或减少分享字段';
       } else {
-        final saved = await _channel.invokeMethod<bool>(method, {
-          'bytes': utf8.encode(document),
-        });
+        final saved = Platform.isWindows
+            ? await saveDesktop('好友课表.json', utf8.encode(document))
+            : await _channel.invokeMethod<bool>(method, {
+                'bytes': utf8.encode(document),
+              });
         if (saved == true) _message = '好友课表文件已保存';
       }
     } catch (e) {
@@ -162,11 +174,12 @@ class _FriendSharePageState extends State<FriendSharePage> {
                         spacing: 10,
                         runSpacing: 8,
                         children: [
-                          FilledButton.icon(
-                            onPressed: _working ? null : () => _export('qr'),
-                            icon: const Icon(Icons.qr_code_rounded),
-                            label: const Text('生成二维码'),
-                          ),
+                          if (!Platform.isWindows)
+                            FilledButton.icon(
+                              onPressed: _working ? null : () => _export('qr'),
+                              icon: const Icon(Icons.qr_code_rounded),
+                              label: const Text('生成二维码'),
+                            ),
                           OutlinedButton.icon(
                             onPressed: _working
                                 ? null

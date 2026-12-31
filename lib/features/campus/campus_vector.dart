@@ -24,15 +24,40 @@ Color mapColor(PlaceType type) => switch (type) {
   PlaceType.landscape => const Color(0xff116b85),
 };
 
+// Group in screen pixels so the touch area stays constant while zooming.
+Map<Offset, List<CampusPlace>> campusGroups(Rect area, double zoom) {
+  final groups = <Offset, List<CampusPlace>>{};
+  for (final place in campusPlaces) {
+    final point = mapPoint(area, place);
+    var best = point;
+    var limit = 32 * 32 / (zoom * zoom);
+    for (final anchor in groups.keys) {
+      final distance = (anchor - point).distanceSquared;
+      if (distance < limit) {
+        best = anchor;
+        limit = distance;
+      }
+    }
+    (groups[best] ??= []).add(place);
+  }
+  return groups;
+}
+
 /// 校园示意图采用场地相对方位与独立矢量符号，不作道路导航或测距使用。
 /// 分级绘制，缩小时隐藏密集栋号，放大后用固定屏幕字号重绘。
 class CampusVector extends CustomPainter {
-  CampusVector(this.controller, this.selected, this.hits, this.fontFamily)
-    : super(repaint: controller);
+  CampusVector(
+    this.controller,
+    this.selected,
+    this.hits,
+    this.fontFamily, {
+    this.markers,
+  }) : super(repaint: controller);
   final TransformationController controller;
   final CampusPlace? selected;
   final String? fontFamily;
   final Map<CampusPlace, Rect> hits;
+  final Map<Offset, List<CampusPlace>>? markers;
   static final _hexiCode = RegExp(r'^河西[A-D]\d楼$');
 
   @override
@@ -453,12 +478,70 @@ class CampusVector extends CustomPainter {
       }
     }
     canvas.restore();
+    final dots = markers;
+    if (dots != null) {
+      dots
+        ..clear()
+        ..addAll(campusGroups(area, zoom));
+    }
     _labels(canvas, size, area, zoom, level);
+    if (dots == null) return;
+    final viewport = (Offset.zero & size).inflate(16);
+    final paint = Paint();
+    for (final entry in dots.entries) {
+      final center = entry.key;
+      if (!viewport.contains(
+        MatrixUtils.transformPoint(controller.value, center),
+      )) {
+        continue;
+      }
+      final count = entry.value.length;
+      final radius = count > 1 ? 12.0 : 5.0;
+      canvas.drawCircle(
+        center,
+        (radius + 2) / zoom,
+        paint..color = Colors.white,
+      );
+      canvas.drawCircle(
+        center,
+        radius / zoom,
+        paint
+          ..color = entry.value.contains(selected)
+              ? const Color(0xffba1538)
+              : const Color(0xff14655e),
+      );
+      if (count > 1) {
+        final number = TextPainter(
+          textDirection: TextDirection.ltr,
+          text: TextSpan(
+            text: '$count',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 12 / zoom,
+            ),
+          ),
+        )..layout();
+        number.paint(
+          canvas,
+          center - Offset(number.width / 2, number.height / 2),
+        );
+        number.dispose();
+      }
+    }
   }
 
   void _labels(Canvas canvas, Size size, Rect area, double zoom, int level) {
     hits.clear();
     final occupied = <Rect>[];
+    markers?.forEach((center, group) {
+      occupied.add(
+        Rect.fromCircle(
+          center: center,
+          radius: (group.length > 1 ? 14 : 7) / zoom,
+        ),
+      );
+    });
     final chosen = selected;
     final localScale = area.width * zoom * hexiScale / campusMapWidth;
     final individual = localScale >= .7;
@@ -549,7 +632,9 @@ class CampusVector extends CustomPainter {
           ? (-96.0 * localScale - 8).clamp(-size.height * .39, -26.0)
           : focus
           ? (place.hexi ? -23.0 : -28.0)
-          : 0.0;
+          : markers == null
+          ? 0.0
+          : -25.0;
       final center = anchor + Offset(0, lift / zoom);
       final box = Rect.fromCenter(
         center: center,
@@ -589,5 +674,6 @@ class CampusVector extends CustomPainter {
       old.controller != controller ||
       old.selected != selected ||
       old.hits != hits ||
+      old.markers != markers ||
       old.fontFamily != fontFamily;
 }

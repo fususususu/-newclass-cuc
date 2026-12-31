@@ -132,5 +132,29 @@ test("encrypted upload, role separation, replay, expiration and lockout", async 
   assert.equal((await call("latest", read)).status, 200);
   await worker.scheduled({}, env);
   assert.equal(db.prepare("SELECT count(*) n FROM snapshots").get().n, 1);
+  const archive = { owner, folder: "00123456" };
+  const legacy = "backups/" + owner + "/old.bin";
+  const base = "https://s3.cn-east-1.qiniucs.com/test-bucket/";
+  objects.set(base + legacy, box);
+  db.prepare("UPDATE snapshots SET payload=?").run(legacy);
+  assert.equal((await call("admin/archive", writer, archive)).status, 403);
+  const plan = await (await call("admin/archive", admin, archive)).json();
+  assert.equal(plan.target, "backups/00123456/1970-01-01_08-00-01_课表_1.bin");
+  assert.equal((await call("admin/archive", admin, {...archive, version: 2})).status, 409);
+  assert.equal((await call("admin/archive", admin, {...archive, version: 1})).status, 200);
+  assert.equal((await call("admin/archive", admin, archive)).status, 204);
+  assert.equal(objects.get(base + legacy), box);
+  assert.equal(await (await call("latest", read)).text(), box);
+  for (const studentId of ["../bad", "1234", 12345, "1".repeat(21), null])
+    assert.equal((await call("publish", writer, {read, box, studentId})).status, 400);
+  for (const [studentId, expected] of [[undefined, "00123456"], ["202612345", "202612345"], [undefined, "202612345"]]) {
+    db.exec("UPDATE accounts SET last_upload=0");
+    assert.equal((await call("publish", writer, {read, box, studentId})).status, 201);
+    const path = db.prepare("SELECT payload FROM snapshots ORDER BY version DESC LIMIT 1").get().payload;
+    assert.ok(path.startsWith("backups/" + expected + "/"));
+    assert.match(path, /^backups\/(00123456|202612345)\/\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_课表_1.bin$/);
+    if (studentId) assert.ok(path.startsWith("backups/" + studentId + "/"));
+    assert.equal(await (await call("latest", read)).text(), box);
+  }
   db.close();
 });

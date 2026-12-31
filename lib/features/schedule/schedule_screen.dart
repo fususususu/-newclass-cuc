@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable,defaultTargetPlatform,TargetPlatform;
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -134,6 +134,9 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     widget.visibility?.addListener(_onVisibilityChanged);
     WidgetsBinding.instance.addObserver(this);
     _scheduleTick(_previous);
+    if(defaultTargetPlatform==TargetPlatform.windows&&_store.isConfigured&&_store.schedule==null){
+     WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&_visible)_sync();});
+    }
   }
 
   void _onVisibilityChanged() {

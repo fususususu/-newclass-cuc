@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import '../features/desktop/files.dart' as desktop;
+
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -6,6 +10,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+Future<T?> _wallpaper<T>(String action, [Object? arg]) => Platform.isWindows
+    ? desktop.wallpaper<T>(action, arg)
+    : _channel.invokeMethod<T>(action, arg);
 const appBackgroundKey = 'app_background_v1';
 const _channel = MethodChannel('newclass/wallpaper');
 final _fileName = RegExp(r'^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}\.jpg$');
@@ -122,7 +129,7 @@ class BackgroundPhoto {
   );
 
   static Future<BackgroundPhoto?> pick() async {
-    final bytes = await _channel.invokeMethod<Uint8List>('pick');
+    final bytes = await _wallpaper<Uint8List>('pick');
     return bytes == null ? null : decode(bytes);
   }
 
@@ -249,7 +256,7 @@ Future<void> loadAppBackground() async {
       style = BackgroundStyle.fromJson(json);
       final name = json['image'];
       if (name is String && _fileName.hasMatch(name)) {
-        final bytes = await _channel.invokeMethod<Uint8List>('read', name);
+        final bytes = await _wallpaper<Uint8List>('read', name);
         if (bytes != null) {
           photo = await BackgroundPhoto.decode(bytes, name: name);
         }
@@ -269,7 +276,7 @@ Future<bool> saveAppBackground(BackgroundSettings draft) async {
   final photo = draft.photo;
   var name = photo?.name;
   if (photo != null && name == null) {
-    name = await _channel.invokeMethod<String>('store', photo._bytes);
+    name = await _wallpaper<String>('store', photo._bytes);
     if (name == null || !_fileName.hasMatch(name)) throw StateError('无法保存图片');
   }
   try {
@@ -285,7 +292,7 @@ Future<bool> saveAppBackground(BackgroundSettings draft) async {
     // SharedPreferences updates its cache before the platform write completes.
     await prefs.reload();
     if (name != null && photo?.name == null) {
-      await _channel.invokeMethod<void>('delete', name);
+      await _wallpaper<void>('delete', name);
     }
     rethrow;
   }
@@ -297,7 +304,7 @@ Future<bool> saveAppBackground(BackgroundSettings draft) async {
   );
   if (old != null && old != name) {
     try {
-      await _channel.invokeMethod<void>('delete', old);
+      await _wallpaper<void>('delete', old);
     } on PlatformException {
       return false;
     }

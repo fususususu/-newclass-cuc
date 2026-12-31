@@ -1,3 +1,4 @@
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -22,6 +23,12 @@ Future<bool> openAttachmentExternally(CachedAttachment cached) async {
   try {
     final cacheDir = await getTemporaryDirectory();
     final safeName = cached.ref.name.replaceAll(RegExp(r'[/\\]'), '_');
+    if(Platform.isWindows){
+      final ext=safeName.split('.').last.toLowerCase();
+      if(!{'pdf','doc','docx','xls','xlsx','ppt','pptx','txt','jpg','png'}.contains(ext))return false;
+      final dir=await cacheDir.createTemp('cuc-');
+      return await launchUrl((await cached.file.copy('${dir.path}/attachment.$ext')).uri);
+    }
     final target = File('${cacheDir.path}/$safeName');
     await cached.file.copy(target.path);
     final ok = await _native.invokeMethod<bool>('openFile', {

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#faf7f3">
+  <title>校园网直登取课 · 协和课表</title>
+  <link rel="stylesheet" href="./style.css">
+  <style>
+    body {padding-bottom:env(safe-area-inset-bottom)}
+    main {max-width:520px}
+    header {margin-bottom:20px}
+    header a {margin-left:auto}
+    a {color:var(--accent);text-decoration:none;font-weight:600}
+    h1 {font-size:27px;line-height:1.25;margin:0 0 8px}
+    h2 {font-size:17px;margin:0}
+    p {margin:6px 0 12px;color:#65575b;font-size:15px}
+    aside {color:#71352a;line-height:1.6}
+    section {background:white;border-radius:20px;padding:17px;margin:14px 0}
+    .step {display:flex;align-items:center;gap:10px}
+    .step span {background:var(--soft);color:var(--accent);font-weight:700;border-radius:50%;width:28px;line-height:28px;text-align:center}
+    section a.campusLink {margin:13px 0 0}
+    details {border-top:1px solid #eadfdb;padding:13px 0}
+    summary {font-weight:600;cursor:pointer}
+    details p {margin:9px 0 0}
+    footer.directHelp {display:block;position:static;background:none;box-shadow:none;padding:12px 0 20px;border:none}
+    a:focus-visible {outline:3px solid #673147;outline-offset:3px}
+  </style>
+</head>
+<body>
+<main>
+  <header><img src="./180.png" width="34" height="34" alt="">协和课表<a href="./">返回课表</a></header>
+  <h1>校园网直登取课</h1>
+  <p>用 iPhone 快捷指令取回本学期课表。已添加 V3 的同学可直接运行。iPhone 真机兼容性待验证。</p>
+  <aside><strong>请连接可信校园网</strong><br>学校使用 HTTP 明文传输，输入的密码可能可见。仅在快捷指令内输入学号和密码，网页只填写验证码。请勿录屏或分享临时网址。</aside>
+  <section>
+    <div class="step"><span>1</span><h2>首次使用，添加指令</h2></div>
+    <p>用 Safari 下载，在下载列表里打开文件，点「添加快捷指令」。保留默认名称 Xiehe-Campus-V3。</p>
+    <a id="downloadCampus" href="./Xiehe-Campus-V3.shortcut" download="Xiehe-Campus-V3.shortcut" class="campusLink">下载已签名的 V3 指令</a>
+  </section>
+  <section>
+    <div class="step"><span>2</span><h2>登录并更新课表</h2></div>
+    <p>输入学号和密码，在验证码页看图填写，允许返回快捷指令。看不清可换图 4 次。取课前请确保浏览器也能访问互联网。</p>
+    <a id="runCampus" class="campusLink primary" href="shortcuts://run-shortcut?name=Xiehe-Campus-V3">运行直登取课</a>
+    <p>若未打开，请到「快捷指令」App 手动点刚添加的指令。</p>
+  </section>
+  <section>
+    <div class="step"><span>3</span><h2>核对后保存</h2></div>
+    <p>核对第一周周一、课程和调课记录。保存会替换此浏览器的课表，并断开原有配对。关闭预览可保留旧课表。</p>
+    <details><summary>主屏幕版没看到新课表？</summary>
+      <p>在 Safari 预览底部展开「在主屏幕版查看课表」，复制课表文本。在主屏幕版点「教务登录 → 用本机登录学校教务 → 粘贴从 Safari 复制的课表」，核对日期并保存。</p>
+    </details>
+    <details><summary>登录或取课失败？</summary>
+      <p>01、02 请检查校园网和本地网络权限。04 表示密码含不支持的字符，V3 只支持英文、数字和半角符号，不含空格。07A 为验证码错误，07B 为账号或密码错误。请勿连续尝试。</p>
+      <p>09–12 请检查验证码图片或回跳，建议用 Safari 打开。06A、06B、06AH、06BH 表示会话失效或访问受限。06C、08、08L 表示无法读取完整课表。反馈时仅提供步骤和错误编号。</p>
+    </details>
+    <a href="./shortcut.html" class="campusLink">改用 Safari 分享取课　›</a>
+  </section>
+</main>
+</body>
+</html>

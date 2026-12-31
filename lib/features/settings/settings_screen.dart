@@ -1,3 +1,6 @@
+import '../desktop/desktop_cloud.dart';
+import '../desktop/settings_files.dart';
+
 import 'package:flutter/foundation.dart'
     show ValueListenable, defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/services.dart';
@@ -94,6 +97,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     const separator = Divider(indent: 66, endIndent: 16);
     // 按区块懒构建：此前 ListView(children:) 数十行设置项
     // 一次全量 build+layout，预热/首切设置页整页卡一帧。
+    final win = defaultTargetPlatform == TargetPlatform.windows;
     final sections = <Widget>[
       const PageHeader(title: '设置'),
       const SizedBox(height: 20),
@@ -197,6 +201,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsPanel(
         title: '数据与诊断',
         children: [
+          if (win) ...[
+            _SettingsRow(
+              icon: Icons.settings_backup_restore_rounded,
+              label: '个人设置备份',
+              value: '导出与恢复',
+              onTap: () => desktopSettings(context, store),
+            ),
+            separator,
+            _SettingsRow(
+              icon: Icons.devices_rounded,
+              label: '课表同步与手机授权',
+              value: 'Windows',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const DesktopCloudPage(),
+                ),
+              ),
+            ),
+            separator,
+          ],
           if (defaultTargetPlatform == TargetPlatform.android) ...[
             _SettingsRow(
               icon: Icons.cloud_upload_outlined,
@@ -209,15 +234,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             separator,
           ],
-          _SettingsRow(
-            icon: Icons.qr_code_rounded,
-            label: '备份与恢复',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => const BackupPage()),
+          if (!win) ...[
+            _SettingsRow(
+              icon: Icons.qr_code_rounded,
+              label: '备份与恢复',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const BackupPage()),
+              ),
             ),
-          ),
-          separator,
+            separator,
+          ],
           _SettingsRow(
             icon: Icons.cleaning_services_outlined,
             label: '缓存管理',
@@ -239,67 +266,85 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
-          separator,
-          _SettingsRow(
-            icon: Icons.monitor_heart_outlined,
-            label: '后台运行与刷新诊断',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => const DiagnosticsPage()),
+          if (!win) ...[
+            separator,
+            _SettingsRow(
+              icon: Icons.monitor_heart_outlined,
+              label: '后台运行与刷新诊断',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const DiagnosticsPage(),
+                ),
+              ),
             ),
-          ),
+          ],
         ],
       ),
       const SizedBox(height: 14),
-      const Card(
-        clipBehavior: Clip.hardEdge,
-        child: Column(
-          children: [
-            HapticFeedbackTile(),
-            Divider(indent: 16, endIndent: 16),
-            UsagePreferences(),
-          ],
+      if (!win) ...[
+        const Card(
+          clipBehavior: Clip.hardEdge,
+          child: Column(
+            children: [
+              HapticFeedbackTile(),
+              Divider(indent: 16, endIndent: 16),
+              UsagePreferences(),
+            ],
+          ),
         ),
-      ),
-      const SizedBox(height: 22),
-      const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 4),
-        child: SectionLabel(text: '桌面组件'),
-      ),
-      const SizedBox(height: 12),
-      if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) ...[
-        _WidgetPreviews(
-          onScheduleTap: () => _pinWidget(context, schedule: true),
+        const SizedBox(height: 22),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 4),
+          child: SectionLabel(text: '桌面组件'),
         ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            for (final tasks in [true, false])
-              FilledButton.tonalIcon(
-                onPressed: () => _pinWidget(context, tasks: tasks),
-                icon: const Icon(Icons.add_rounded),
-                label: Text(tasks ? '作业与待办' : '校历倒计时'),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
+        if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) ...[
+          _WidgetPreviews(
+            onScheduleTap: () => _pinWidget(context, schedule: true),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final tasks in [true, false])
+                FilledButton.tonalIcon(
+                  onPressed: () => _pinWidget(context, tasks: tasks),
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(tasks ? '作业与待办' : '校历倒计时'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
+        const WidgetPreferences(),
       ],
-      const WidgetPreferences(),
       const SizedBox(height: 22),
       _SettingsPanel(
         title: '应用版本',
         children: [
-          FutureBuilder<String>(
-            future: _versionLabel,
-            builder: (context, snapshot) => _SettingsRow(
-              icon: Icons.system_update_alt_rounded,
-              label: '检查更新',
-              value: snapshot.data ?? '协和',
-              onTap: () => openUpdateEntry(context),
+          if (win)
+            _SettingsRow(
+              icon: Icons.desktop_windows_outlined,
+              label: 'Windows 桌面版',
+              value: AppVersion.displayName,
+              onTap: () => showAboutDialog(
+                context: context,
+                applicationName: '协和',
+                applicationVersion: AppVersion.displayName,
+              ),
+            )
+          else
+            FutureBuilder<String>(
+              future: _versionLabel,
+              builder: (context, snapshot) => _SettingsRow(
+                icon: Icons.system_update_alt_rounded,
+                label: '检查更新',
+                value: snapshot.data ?? '协和',
+                onTap: () => openUpdateEntry(context),
+              ),
             ),
-          ),
           separator,
           _SettingsRow(
             icon: Icons.info_outline_rounded,
@@ -310,7 +355,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               MaterialPageRoute<void>(builder: (_) => const AboutPage()),
             ),
           ),
-          const UpdatePreferences(),
+          if (!win) const UpdatePreferences(),
         ],
       ),
     ];

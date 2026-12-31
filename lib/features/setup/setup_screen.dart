@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
 
 import '../../core/storage/settings_store.dart';
 import '../../core/student/student_profile.dart';
@@ -29,7 +31,9 @@ class _SetupScreenState extends State<SetupScreen> {
     FocusScope.of(context).unfocus();
     final login = _accountController.text.trim();
     final student = await chooseStudent(context, login, initial: _student);
-    if (!mounted || student == null || _accountController.text.trim() != login) {
+    if (!mounted ||
+        student == null ||
+        _accountController.text.trim() != login) {
       return;
     }
     setState(() {
@@ -179,7 +183,9 @@ class _SetupScreenState extends State<SetupScreen> {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                'newclass',
+                                defaultTargetPlatform == TargetPlatform.windows
+                                    ? '协和'
+                                    : 'newclass',
                                 style: theme.textTheme.headlineSmall,
                               ),
                             ),
@@ -206,6 +212,14 @@ class _SetupScreenState extends State<SetupScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               const SectionLabel(text: '教务登录'),
+                              if (defaultTargetPlatform ==
+                                  TargetPlatform.windows)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 8),
+                                  child: Text(
+                                    '请在可信校园网使用。账号和密码保存在当前 Windows 用户的安全存储中，学校登录接口使用 HTTP。',
+                                  ),
+                                ),
                               const SizedBox(height: 14),
                               TextField(
                                 controller: _accountController,

@@ -170,7 +170,7 @@ class _DiagnosticReportPageState extends State<DiagnosticReportPage> {
                       icon: const Icon(Icons.copy),
                       label: const Text('复制报告'),
                     ),
-                    if (_mobile)
+                    if (_mobile||defaultTargetPlatform==TargetPlatform.windows)
                       OutlinedButton.icon(
                         onPressed: _busy ? null : () => _output(copy: false),
                         icon: const Icon(Icons.save_alt),

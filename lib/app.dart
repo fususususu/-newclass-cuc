@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
+
+import 'features/desktop/desktop_cloud.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
@@ -140,6 +143,12 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (!widget.enablePlatformServices &&
+        defaultTargetPlatform == TargetPlatform.windows) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_academic.ensureLoaded());
+      });
+    }
     if (widget.enablePlatformServices) {
       _startingPlatform = _mobile;
       _lastRevision = widget.store.revision;
@@ -359,6 +368,11 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
 /// 位移重绘，老机型拖影）+ 去边缘辉光。
 class _SmoothScrollBehavior extends MaterialScrollBehavior {
   const _SmoothScrollBehavior();
+  @override
+  Set<PointerDeviceKind> get dragDevices =>
+      defaultTargetPlatform == TargetPlatform.windows
+      ? {...super.dragDevices, PointerDeviceKind.mouse}
+      : super.dragDevices;
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>

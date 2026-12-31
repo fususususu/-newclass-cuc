@@ -27,7 +27,7 @@ class _WallpaperPageState extends State<WallpaperPage> {
   bool _changed = false;
   final _supported =
       !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
+      (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
   @override

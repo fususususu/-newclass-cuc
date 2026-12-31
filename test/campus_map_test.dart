@@ -16,6 +16,44 @@ void main() {
   final marker = find.byKey(const ValueKey('campus-marker'));
   final viewer = find.byType(InteractiveViewer);
 
+  test('不同缩放下每个地点仅出现一次且分组保持可点击间距', () {
+    expect(campusPlaces, hasLength(196));
+    for (final scale in [1.0, 2.5, 8.0, 16.0]) {
+      final groups = campusGroups(mapBounds(const Size(390, 600)), scale);
+      expect(groups.values.expand((g) => g), unorderedEquals(campusPlaces));
+      for (final a in groups.keys) {
+        for (final b in groups.keys) {
+          if (a != b) {
+            expect((a - b).distance * scale, greaterThanOrEqualTo(32));
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('点击数字选择附近地点并隐藏和恢复标记', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: CampusMapPage()));
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(viewer);
+    final groups = campusGroups(mapBounds(rect.size), 1);
+    final group = groups.entries.firstWhere(
+      (e) => e.value.length > 1 && e.key.dy > 60,
+    );
+    await tester.tapAt(rect.topLeft + group.key);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('附近的 ${group.value.length} 个地点'), findsOneWidget);
+    await tester.tap(find.text(group.value.first.name).last);
+    await tester.pumpAndSettle();
+    expect(marker, findsOneWidget);
+    await tester.tap(find.byTooltip('隐藏标记'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('显示标记'), findsOneWidget);
+    await tester.tap(find.byTooltip('显示标记'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('隐藏标记'), findsOneWidget);
+  });
+
   test('图面标签位置在图内，名称和别名逐一可查', () {
     expect(campusPlaces.length, greaterThan(120));
     expect(

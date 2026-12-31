@@ -1,3 +1,7 @@
+import '../desktop/files.dart';
+
+import 'package:url_launcher/url_launcher.dart';
+
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -36,7 +40,10 @@ class TaskImages {
 
   bool get supported =>
       !kIsWeb &&
-      (supportDirectory != null || Platform.isAndroid || Platform.isIOS);
+      (supportDirectory != null ||
+          defaultTargetPlatform == TargetPlatform.windows ||
+          Platform.isAndroid ||
+          Platform.isIOS);
   static bool valid(String name) => _image.hasMatch(name);
   static bool validDocument(String name) => _document.hasMatch(name);
   static bool validAttachment(String name) =>
@@ -75,7 +82,9 @@ class TaskImages {
   Future<String?> pick({bool document = false}) async {
     _picking++;
     try {
-      final path = document
+      final path = defaultTargetPlatform == TargetPlatform.windows
+          ? await pickAttachment(document)
+          : document
           ? await filesChannel.invokeMethod<String>('pickDocument')
           : await _channel.invokeMethod<String>('pickTaskImage');
       if (path == null) return null;
@@ -117,6 +126,9 @@ class TaskImages {
   Future<bool> openDocument(String name) async {
     try {
       if (!validDocument(name) || await _file(name) == null) return false;
+      if (defaultTargetPlatform == TargetPlatform.windows) {
+        return await launchUrl((await _file(name))!.uri);
+      }
       return await filesChannel.invokeMethod<bool>('openDocument', name) ??
           false;
     } catch (_) {

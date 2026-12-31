@@ -48,6 +48,7 @@ class _CampusMapState extends State<_CampusMap> {
   bool _onlyFavorites = false;
   PlaceType? _type;
   bool _original = false;
+  bool _showMarkers = true;
   SharedPreferences? _prefs;
   Set<String> _favorites = {};
   bool _saving = false;
@@ -230,6 +231,14 @@ class _CampusMapState extends State<_CampusMap> {
     appBar: AppBar(
       title: const Text('校园地图'),
       actions: [
+        if (!_original && !_searching)
+          IconButton(
+            tooltip: _showMarkers ? '隐藏标记' : '显示标记',
+            icon: Icon(
+              _showMarkers ? Icons.location_on : Icons.location_off_outlined,
+            ),
+            onPressed: () => setState(() => _showMarkers = !_showMarkers),
+          ),
         IconButton(
           tooltip: _original ? '精细地图' : '原手绘图',
           icon: Icon(_original ? Icons.map_outlined : Icons.layers_outlined),
@@ -371,6 +380,7 @@ class _CampusMapState extends State<_CampusMap> {
                       size: constraints.biggest,
                       place: _selected,
                       onSelect: _showMap,
+                      showMarkers: _showMarkers,
                     ),
                   ),
           ),
@@ -380,6 +390,8 @@ class _CampusMapState extends State<_CampusMap> {
               child: Text(
                 _original
                     ? '原手绘图 · 搜索可切回精细地图'
+                    : _showMarkers
+                    ? '点圆点定位，点数字选择附近地点 · 离线示意图'
                     : '旗山 · 河西　${campusPlaces.length} 个地点　离线示意图，非实景导航',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -395,9 +407,11 @@ class _MapView extends StatefulWidget {
     required super.key,
     required this.size,
     required this.onSelect,
+    required this.showMarkers,
     this.place,
   });
   final Size size;
+  final bool showMarkers;
   final ValueChanged<CampusPlace> onSelect;
   final CampusPlace? place;
 
@@ -409,6 +423,39 @@ class _MapViewState extends State<_MapView> {
   final _transform = TransformationController();
   Offset? _anchor;
   final _hits = <CampusPlace, Rect>{};
+  final _markers = <Offset, List<CampusPlace>>{};
+  Future<void> _pick(List<CampusPlace> group) async {
+    if (group.length == 1) {
+      widget.onSelect(group.first);
+      return;
+    }
+    final choice = await showModalBottomSheet<CampusPlace>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: Text('附近的 ${group.length} 个地点'),
+              trailing: IconButton(
+                tooltip: '关闭',
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
+            for (final place in group)
+              ListTile(
+                title: Text(place.name),
+                selected: place == widget.place,
+                onTap: () => Navigator.pop(context, place),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && choice != null) widget.onSelect(choice);
+  }
+
   void _zoom(double ratio, [Offset? focus]) {
     final center = focus ?? widget.size.center(Offset.zero);
     final point = _transform.toScene(center);
@@ -502,6 +549,15 @@ class _MapViewState extends State<_MapView> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) {
+            if (widget.showMarkers) {
+              final radius = 16 / _transform.value.getMaxScaleOnAxis();
+              for (final entry in _markers.entries) {
+                if ((entry.key - d.localPosition).distance <= radius) {
+                  _pick(entry.value);
+                  return;
+                }
+              }
+            }
             for (final entry in _hits.entries) {
               if (entry.value.contains(d.localPosition)) {
                 widget.onSelect(entry.key);
@@ -520,6 +576,7 @@ class _MapViewState extends State<_MapView> {
               widget.place,
               _hits,
               Theme.of(context).textTheme.bodyMedium?.fontFamily,
+              markers: widget.showMarkers ? _markers : null,
             ),
             willChange: true,
             child: const SizedBox.expand(),

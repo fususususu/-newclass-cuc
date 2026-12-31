@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import '../desktop/files.dart';
+
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -11,9 +15,12 @@ import '../../core/models/schedule_data.dart';
 import 'schedule_layout.dart';
 
 Future<bool> saveScheduleExport(String name, Uint8List bytes) async =>
-    await const MethodChannel('newclass/native')
-        .invokeMethod<bool>('saveExport', {'name': name, 'bytes': bytes}) ??
-    false;
+    Platform.isWindows
+    ? saveDesktop(name, bytes)
+    : await const MethodChannel(
+            'newclass/native',
+          ).invokeMethod<bool>('saveExport', {'name': name, 'bytes': bytes}) ??
+          false;
 
 String _date(DateTime d) => '${d.year}${_two(d.month)}${_two(d.day)}';
 String _two(int n) => n.toString().padLeft(2, '0');

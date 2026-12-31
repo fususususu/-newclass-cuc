@@ -1,3 +1,4 @@
+import { setupTools } from "./tools.mjs";
 import ICAL from "./ical.mjs";
 import { setupLogin } from "./login.mjs";
 import { api, localCampus } from "./config.mjs";
@@ -34,7 +35,22 @@ const node = (tag, value) => {
   n.textContent = value;
   return n;
 };
+const tools = setupTools({
+  read: () => ({ state, focus, today: now() }),
+  move(t) {
+    focus = t;
+    render();
+  },
+  store(rows, t) {
+    if (state.code || localCampus) throw Error("请先使用独立本机课表。");
+    save(rows);
+    focus = t;
+    render();
+  },
+  localCampus,
+});
 function render() {
+  tools.draw();
   const d = new Date(focus),
     monday = focus - ((d.getUTCDay() + 6) % 7) * day;
   $("#month").textContent =
@@ -60,6 +76,7 @@ function render() {
   $("#full").hidden = $("#share").hidden = !state.code?.split(".")[2];
   $("#publish").hidden =
     !state.rows || (!!state.code && !state.code.split(".")[2]);
+  $("#backupLabel").hidden = $("#publish").hidden;
   if (!state.rows) return;
   const courses = state.rows.filter((r) => r.date === iso(focus));
   if (!courses.length) {
@@ -84,6 +101,7 @@ function render() {
       node("p", [c.room, c.period].filter(Boolean).join(" · ")),
     );
     el.append(node("time", c.time.replace("-", "\n") || "全天"), body);
+    tools.editable(el, c);
     list.append(el);
   }
   status.textContent =
@@ -107,6 +125,7 @@ function save(rows, code = "", etag = "") {
     )
   )
     throw Error();
+  if (state.code !== code || !code) $("#backupStudent").value = "";
   const data = { rows, code, etag };
   localStorage.setItem("cucSchedule", JSON.stringify(data));
   state = data;
@@ -179,6 +198,7 @@ $("input[type=file]").onchange = async (e) => {
         (rows.find((r) => r.date >= iso(now())) || rows[0]).date,
       );
     render();
+    tools.home();
     dialog.close();
   } catch {
     (dialog.open ? feedback : status).textContent =
@@ -186,10 +206,12 @@ $("input[type=file]").onchange = async (e) => {
   }
 };
 $("#clear").onclick = () => {
-  if (confirm("清除本机课表和配对信息？")) {
+  if (confirm("清除本机课表、学习计划、个性设置和配对信息？")) {
+    tools.clear();
     localStorage.removeItem("cucSchedule");
     generation++;
     state = {};
+    $("#backupStudent").value = "";
     status.textContent = "";
     render();
     dialog.close();
@@ -222,6 +244,7 @@ async function pull(code = state.code, restore = false) {
       )
         return;
       save(rows, restore ? "" : code, result.etag);
+      if (restore || dialog.open) tools.home();
       dialog.close();
     }
     if (g === generation || result)
@@ -283,6 +306,11 @@ $("#share").onclick = async () => {
   }
 };
 $("#publish").onclick = async () => {
+  const studentId = $("#backupStudent").value.trim();
+  if (studentId && !/^[0-9]{5,20}$/.test(studentId)) {
+    feedback.textContent = "学号须为 5 至 20 位数字。";
+    return;
+  }
   if (
     busy ||
     !confirm(
@@ -301,10 +329,24 @@ $("#publish").onclick = async () => {
     const result = await request(
       "/publish",
       write,
-      JSON.stringify({ read, box: await seal(state.rows, k) }),
+      JSON.stringify({
+        read,
+        box: await seal(
+          state.rows.map(({ date, time, name, room, period }) => ({
+            date,
+            time,
+            name,
+            room,
+            period,
+          })),
+          k,
+        ),
+        studentId: studentId || undefined,
+      }),
     );
     if (g !== generation) return;
     save(state.rows, code, result.etag);
+    $("#backupStudent").value = "";
     $("#code").value = code;
     feedback.textContent = "已上传。请保管完整配对码，其他设备可用只读码。";
   } catch (e) {
@@ -349,6 +391,7 @@ if (!localCampus) {
       (rows.find((r) => r.date >= iso(now())) || rows[0]).date,
     );
     render();
+    tools.home();
     return true;
   });
 } else {

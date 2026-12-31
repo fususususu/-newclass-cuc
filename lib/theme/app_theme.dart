@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
+
 import 'palette.dart';
 
 abstract final class AppTheme {
@@ -96,7 +99,13 @@ abstract final class AppTheme {
       brightness,
       AppPalette.lookup(palette) ?? AppPalette.standard,
     );
-    final base = ThemeData(useMaterial3: true, colorScheme: colors);
+    final base = ThemeData(
+      useMaterial3: true,
+      colorScheme: colors,
+      fontFamily: defaultTargetPlatform == TargetPlatform.windows
+          ? 'Microsoft YaHei UI'
+          : null,
+    );
     final text = base.textTheme.apply(
       bodyColor: colors.onSurface,
       displayColor: colors.onSurface,

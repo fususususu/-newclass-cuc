@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform,TargetPlatform;
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -199,7 +200,7 @@ class _ReportViewState extends State<_ReportView> {
                     label: const Text('保存长图'),
                     onPressed: _exporting ? null : () => _export(share: false),
                   ),
-                  FilledButton.icon(
+                  if(defaultTargetPlatform!=TargetPlatform.windows) FilledButton.icon(
                     icon: const Icon(Icons.share_outlined),
                     label: const Text('分享长图'),
                     onPressed: _exporting ? null : () => _export(share: true),

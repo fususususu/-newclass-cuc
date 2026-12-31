@@ -124,6 +124,29 @@ class _MainShellState extends State<_MainShell> {
                   SafeArea(
                     right: false,
                     child: NavigationRail(
+                      leading: defaultTargetPlatform == TargetPlatform.windows
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.auto_stories_rounded,
+                                    size: 28,
+                                  ),
+                                  if (extended) ...[
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      '协和',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            )
+                          : null,
                       extended: extended,
                       labelType: extended
                           ? NavigationRailLabelType.none
@@ -133,6 +156,21 @@ class _MainShellState extends State<_MainShell> {
                         width / 3,
                       ),
                       scrollable: true,
+                      trailing: defaultTargetPlatform == TargetPlatform.windows
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 20),
+                              child: IconButton(
+                                tooltip: '课表同步与手机授权',
+                                icon: const Icon(Icons.devices_rounded),
+                                onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const DesktopCloudPage(),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : null,
                       selectedIndex: tab.index,
                       onDestinationSelected: (index) =>
                           _select(_MainTab.values[index]),
