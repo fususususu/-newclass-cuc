@@ -50,7 +50,36 @@ export function setupImport(save) {
   let job, deadline, rows;
   const archiveStatus = el("archiveStatus"),
     fileInput = el("archiveFile");
+  // The shared import module may be newer than an already-open page.
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const transfer = el("campusTransfer");
+  if (transfer && apple) {
+    for (const id of ["campusStart", "campusLogin", "campusImport", "campusUpdate", "pasteCampus"])
+      el(id).hidden = false;
+    el("pasteCampus").onclick = () => {
+      manual.open = true;
+      el("pasteNow").click();
+    };
+    el("copyCampus").onclick = async () => {
+      if (!rows || !input.value) return;
+      try {
+        await navigator.clipboard.writeText(input.value);
+        el("transferStatus").textContent = "已复制。打开主屏幕版粘贴并核对第一周日期。";
+      } catch {
+        manual.open = true;
+        input.focus();
+        input.select();
+        msg.textContent = "请长按选中的课表文本，选择复制。";
+      }
+    };
+  }
   function reset() {
+    if (transfer) {
+      transfer.open = false;
+      transfer.hidden = true;
+      el("transferStatus").textContent = "";
+    }
     archiveStatus.textContent = "";
     clearTimeout(deadline);
     job?.terminate();
@@ -175,8 +204,10 @@ export function setupImport(save) {
           : "未识别到学期，请核对第一周周一。") +
         (data.review ? " 含调停补课信息，请与学校原表核对。" : "");
       result.hidden = false;
+      if (transfer) transfer.hidden = !apple || !intro.hidden;
       el("weekLabel").hidden = false;
-      modal.scrollTop = modal.scrollHeight;
+      if (intro.hidden) modal.scrollTop = 0;
+      else modal.scrollTop = modal.scrollHeight;
     };
     job.postMessage({ text: input.value, start: date.value, reportReady: true });
   }

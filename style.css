@@ -708,3 +708,26 @@ progress {
   font-size: 13px;
   margin-top: 2px;
 }
+
+.campusLink, #pasteCampus {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  padding: 13px 12px;
+  border-radius: 14px;
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+}
+.campusLink.primary {
+  background: var(--accent);
+  color: white;
+}
+#campusStart:not([hidden]) + #directSchool {
+  background: var(--soft);
+  color: var(--accent);
+}
+#campusTransfer p { font-size: 14px; }
+#campusTransfer summary { padding: 4px 0; }
