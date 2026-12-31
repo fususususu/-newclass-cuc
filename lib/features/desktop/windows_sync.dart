@@ -10,6 +10,18 @@ import 'package:newclass/core/schedule/web_rows.dart';
 
 String randomKey() => base64Encode(List.generate(32, (_) => rng.nextInt(256)));
 final rng = Random.secure();
+final _pairPart = RegExp(r'^[A-Za-z0-9+/]{43}=$');
+
+/// 完整配对码为“加密密钥.只读码.写入凭证”三段；多台设备共用同一份备份。
+/// 只接受单段写入邀请码时，本机生成新的配对材料。
+List<String>? fullPairing(String input) {
+  final parts = input.trim().split('.');
+  if (parts.length != 3 || !parts.every(_pairPart.hasMatch)) return null;
+  return parts;
+}
+
+bool windowsInvite(String input) => _pairPart.hasMatch(input.trim());
+
 String digest(String s) =>
     base64Encode(hash.sha256.convert(utf8.encode(s)).bytes);
 Future<String> encrypt(Object data, String key) async {
@@ -190,15 +202,22 @@ class WindowsSync {
     final sec = now.millisecondsSinceEpoch ~/ 1000;
     switch (path) {
       case '/enable':
-        if (key.isEmpty) {
-          final invite = (input['invite'] as String? ?? '').trim();
-          final writer = invite.isEmpty ? await vault('claim') : invite;
-          if (!RegExp(r'^[A-Za-z0-9+/]{43}=$').hasMatch(writer)) {
-            throw const FormatException('请填写未使用的 Windows 写入邀请码');
+        final fresh = key.isEmpty;
+        if (fresh) {
+          final raw = (input['invite'] as String? ?? '').trim();
+          final value = raw.isEmpty ? await vault('claim') : raw;
+          final shared = fullPairing(value);
+          if (shared != null) {
+            key = shared[0];
+            read = shared[1];
+            write = shared[2];
+          } else if (windowsInvite(value)) {
+            key = randomKey();
+            read = randomKey();
+            write = value;
+          } else {
+            throw const FormatException('请填写写入邀请码，或从已绑定设备复制的完整配对码');
           }
-          key = randomKey();
-          read = randomKey();
-          write = writer;
         }
         enabled = true;
         try {
@@ -206,6 +225,10 @@ class WindowsSync {
           await publish();
         } catch (_) {
           enabled = false;
+          if (fresh) {
+            key = read = write = '';
+            await save().catchError((_) {});
+          }
           rethrow;
         }
         next = now.add(const Duration(minutes: 15));

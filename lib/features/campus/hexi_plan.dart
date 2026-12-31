@@ -7,7 +7,7 @@ import 'campus_places.dart';
 
 abstract final class HexiPlan {
   static const roadWidth = 10.0;
-  static const fieldAngle = -.302;
+  static const fieldAngle = -0.20;
   static const trackWidth = 98.0;
   static const trackLength = 181.0;
   static const blockAngle = -.248;
@@ -51,7 +51,7 @@ abstract final class HexiPlan {
   static const park=<double>[28,462,160,290,135,239,538,125,520,81,640,49,664,84,696,197,718,311,760,429,536,622,474,688,408,701,295,583,209,664];
   static const eastPark=<double>[678,59,754,-6,810,39,868,116,922,203,959,282,977,337,986,413,965,507,928,536,857,496,799,444,773,408,745,345,715,238];
   static const river=<double>[-186,-836,15,-845,100,-837,163,-811,184,-791,201,-727,224,-678,253,-643,266,-580,356,-494,420,-432,462,-413,536,-366,608,-309,660,-264,710,-199,817,-48,862,5,923,79,977,161,1015,229,1040,253,1056,337,1064,367,1053,475,1023,570,998,645,943,725,876,806,845,858,834,925,860,1013,951,1134,850,1134,773,1030,749,977,745,916,749,872,810,814,840,789,890,709,943,593,971,563,995,420,983,337,956,258,914,196,875,148,783,38,704,-70,631,-157,546,-240,486,-305,423,-356,374,-397,296,-461,137,-612,100,-679,83,-720,56,-759,22,-775,-78,-778,-186,-738];
-  static const clusterNames={'A、B楼','C楼','实验楼','荷苑','协和学院'};
+  static const clusterNames={'A、B楼','C楼','实验中心','荷苑','协和学院','创新创业园'};
   static const villas=<Offset>[
     Offset(850,379),Offset(806,407),Offset(900,392),Offset(825,437),Offset(914,427),Offset(839,470),Offset(923,460),Offset(876,504),
   ];
@@ -216,12 +216,13 @@ abstract final class HexiPlan {
       border: 0xffafc3ba,
       cap: StrokeCap.butt,
     );
-    shape([636, 68, 691, 52, 730, 212, 674, 230], 0xffeee6ce);
+    // 星渚广场：手册为竖向白色广场，北接星槎桥、南通藤山大道/正大门。
+    shape([645, 75, 700, 62, 732, 235, 677, 250], 0xfff8f6ee);
     if (detail) {
-      for (int i = 0; i < 6; i++) {
-        final y = 82.0 + 22 * i;
-        final x = 647 + (y - 82) * .235;
-        stroke(path([x, y, x + 47, y - 11]), 1.2, 0xffd6ccb4);
+      for (int i = 0; i < 7; i++) {
+        final y = 88.0 + 22 * i;
+        final x = 654 + (y - 88) * .235;
+        stroke(path([x, y, x + 47, y - 11]), 1.1, 0xffded8c9);
       }
     }
     final whiteRoads = <(List<double>, double)>[
@@ -243,9 +244,10 @@ abstract final class HexiPlan {
     }
     tile(
       _at('星驰广场'),
-      const Size(142, 31),
+      const Size(112, 58),
       blockAngle,
-      0xfff6e6bd,
+      0xfff8f6ef,
+      radius: 5,
       shadow: false,
     );
     if (detail) {
@@ -323,7 +325,7 @@ abstract final class HexiPlan {
     for (final building in villas) {
       tile(building, const Size(33, 15), blockAngle, 0xffb9b4d4);
     }
-    tile(_at('实验幼儿园'), const Size(66, 57), -.52, hall, radius: 19);
+    tile(_at('实验幼儿园'), const Size(66, 57), -.52, 0xfff0d27a, radius: 19);
     tile(
       _at('实验幼儿园'),
       const Size(32, 24),

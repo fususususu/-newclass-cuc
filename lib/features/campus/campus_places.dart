@@ -66,10 +66,15 @@ class CampusPlace {
     for (final room in diningByPlace[name] ?? const <DiningRoom>[])
       ...room.terms,
   ];
-  String get mapLabel => switch (name) {
-    '星魁楼' => '星魁楼·心理中心',
-    _ => diningByPlace[name]?.first.building ?? name,
-  };
+  String get mapLabel {
+    final letter = RegExp(r'^创新创业园([A-H])栋$').firstMatch(name)?.group(1);
+    if (letter != null) return letter;
+    return switch (name) {
+      '星魁楼' => '星魁楼·心理中心',
+      '和熙园餐厅' => '和熙园餐厅',
+      _ => diningByPlace[name]?.first.building ?? name,
+    };
+  }
   String get detail {
     if (diningByPlace[name] case final rooms?) {
       return rooms
@@ -187,34 +192,58 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
       '综合书库',
       '期刊阅览区',
       '教师电子阅览室',
+      '马克思主义学院',
+      '马克思主义学院3F',
+      '马克思学院',
     ],
-    note: '星驰广场南侧，星波湖东岸 · 1–3 楼自习与阅览',
+    note: '星驰广场南侧，星波湖东岸 · 1–3 楼自习与阅览；3F 马克思主义学院',
   ),
   const CampusPlace.hexi(
-    '实验楼',
-    644,
-    334,
-    _study,
-    aliases: ['协和实验楼', '河西实验楼', 'D楼', '河西D楼', '河西D区', '实验楼群'],
-    area: true,
-    note: '建江路东侧的实验楼群，机房请核对教务通知',
-  ),
-  const CampusPlace.hexi(
-    '工程中心',
+    '实验中心',
     625,
     303,
     _study,
-    level: 3,
+    aliases: [
+      '实验楼',
+      '协和实验楼',
+      '河西实验楼',
+      'D楼',
+      '河西D楼',
+      '河西D区',
+      '实验楼群',
+      '河西D1楼',
+      '工程中心',
+      '工科中心',
+    ],
+    level: 2,
     area: true,
-    note: '实验楼区',
+    note: 'D5 南侧、D4 北侧；含实验楼 D 区（D1–D5），机房请核对教务通知',
   ),
   const CampusPlace.hexi(
     '协和行政楼',
     546,
     129,
     _service,
-    aliases: ['河西行政楼', '学院行政楼', '协和学院行政楼'],
+    aliases: [
+      '河西行政楼',
+      '学院行政楼',
+      '协和学院行政楼',
+      '国际商学系',
+      '外语系',
+      '国际教育学院',
+    ],
     level: 2,
+    note: '国际商学系 3F、外语系 2F、国际教育学院 2F',
+  ),
+  const CampusPlace.hexi(
+    '湖前广场',
+    570,
+    190,
+    _service,
+    aliases: ['湖前'],
+    level: 2,
+    area: true,
+    note: '行政楼南侧、星渚广场西侧、藤山大道北侧',
   ),
   const CampusPlace.hexi('星波湖', 325, 463, _lake, aliases: ['协和湖', 'xbh']),
   const CampusPlace.hexi(
@@ -231,8 +260,38 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     476,
     317,
     _service,
-    level: 2,
+    level: 1,
     aliases: ['星驰', '学习资源中心北广场'],
+  ),
+  const CampusPlace.hexi(
+    '若榴园',
+    455,
+    235,
+    _service,
+    level: 3,
+    area: true,
+    aliases: ['若榴'],
+    note: 'A2/A3 楼东侧、星波湖东北侧',
+  ),
+  const CampusPlace.hexi(
+    '智慧园',
+    335,
+    335,
+    _service,
+    level: 3,
+    area: true,
+    aliases: ['智慧'],
+    note: 'B1/A1 楼南侧、星波湖西北侧',
+  ),
+  const CampusPlace.hexi(
+    '丹枫园',
+    270,
+    430,
+    _service,
+    level: 3,
+    area: true,
+    aliases: ['丹枫'],
+    note: 'C1/C2 楼东侧、星波湖西北侧',
   ),
   const CampusPlace.hexi(
     '星樵楼',
@@ -257,8 +316,11 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
       '心理中心',
       '心理咨询中心',
       '星魁楼一楼',
+      '一站式学生社区服务大厅',
+      '一站式服务大厅',
+      '社区服务大厅',
     ],
-    note: '一楼 · 协和学院心理健康教育中心',
+    note: '一楼 · 协和学院心理健康教育中心与一站式学生社区服务大厅',
   ),
   const CampusPlace.hexi(
     '和熙园餐厅',
@@ -279,8 +341,8 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
   ),
   const CampusPlace.hexi(
     '荷苑',
-    412,
-    603,
+    395,
+    510,
     _dorm,
     aliases: ['协和学生公寓', '协和公寓', '协和宿舍', '河西学生公寓', '协和学院学生公寓', '荷苑宿舍', '荷苑学生公寓'],
     area: true,
@@ -330,9 +392,22 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     654,
     181,
     _gate,
-    aliases: ['协和学院东门', '协和学院东北门', '协和学院东1门', '协和东大门', '东1门', '东大门', '河西东门'],
+    aliases: [
+      '协和学院东门',
+      '协和学院东北门',
+      '协和学院东1门',
+      '协和东大门',
+      '东1门',
+      '东大门',
+      '河西东门',
+      '正大门',
+      '正门',
+      '协和学院正大门',
+      '协和学院正门',
+      '东北门',
+    ],
     level: 2,
-    note: '藤山大道东端，正对星渚广场',
+    note: '藤山大道东端，正对星渚广场；校方攻略所称正大门（东北门）',
   ),
   const CampusPlace.hexi(
     '协和田径场',
@@ -381,24 +456,38 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     _study,
     aliases: ['大学生创新创业园', '创和园', '创咖空间', '协和创业园', '创业园', '大学生创业园', '协和创新创业园'],
     area: true,
-    note: '田径场南侧，学府南路与溪源江之间，楼座请核对现场',
+    note: '田径场南侧，学府南路与溪源江之间；共 A–H 八栋，按从上到下、从左往右、逆时针顺序排列',
   ),
-  const CampusPlace.hexi(
-    '实训中心',
-    837,
-    415,
-    _study,
-    level: 3,
-    aliases: ['河西实训中心', '协和实训中心', '协和学院实训中心', '实训楼', '实训中心楼'],
-    area: true,
-    note: '协和学院大学生创新创业园G栋，协和田径场南侧；具体楼座以现场为准',
-  ),
+  // 大学生创新创业园 8 栋：A 最上；B/C/D 沿左侧向下；E 最下；F/G/H 沿右侧向上（逆时针绕一圈）。
+  // 依据 2026 学生手册第 3 页、用户 2027-01-01 的明确说明；院系按手册 callout 绑定。
+  for (final (letter, east, south, aliases, note) in const <
+    (String, double, double, List<String>, String)
+  >[
+    ('A', 850, 379, ['大学生创新创业园A栋', '创业园A栋', 'A栋', 'A座'], '大学生创新创业园 A 栋（最上）'),
+    ('B', 806, 407, ['大学生创新创业园B栋', '创业园B栋', 'B栋', 'B座'], '大学生创新创业园 B 栋（左上）'),
+    ('C', 825, 437, ['大学生创新创业园C栋', '创业园C栋', 'C栋', 'C座', '经济与法学系', '经法系', '经济与法学系C栋'], '经济与法学系 C 栋（左中）'),
+    ('D', 839, 470, ['大学生创新创业园D栋', '创业园D栋', 'D栋', 'D座', '信息技术系', '信技系', '信息技术系D栋'], '信息技术系 D 栋（左下）'),
+    ('E', 876, 504, ['大学生创新创业园E栋', '创业园E栋', 'E栋', 'E座', '管理学系', '管理学系E栋'], '管理学系 E 栋（最下）'),
+    ('F', 923, 460, ['大学生创新创业园F栋', '创业园F栋', 'F栋', 'F座', '马克思主义学院F栋', '马院'], '马克思主义学院 F 栋（右下；手册 callout 此处印作 E 栋，按 A–H 顺序应为 F 栋）'),
+    ('G', 914, 427, ['大学生创新创业园G栋', '创业园G栋', 'G栋', 'G座', '文化产业系', '文化产业系G栋', '河西实训中心', '协和学院实训中心G栋'], '文化产业系 G 栋（右中）；G 栋为原协和学院实训中心'),
+    ('H', 900, 392, ['大学生创新创业园H栋', '创业园H栋', 'H栋', 'H座'], '大学生创新创业园 H 栋（右上）'),
+  ])
+    CampusPlace.hexi(
+      '创新创业园$letter栋',
+      east,
+      south,
+      _study,
+      aliases: aliases,
+      level: 3,
+      area: true,
+      note: note,
+    ),
   const CampusPlace.hexi(
     '实验幼儿园',
     790,
-    180,
+    200,
     _service,
-    level: 2,
+    level: 1,
     aliases: ['幼儿园', '实验幼儿园旗山园区', '福建师范大学实验幼儿园旗山园区', '协和学院正大门对面幼儿园'],
     note: '星渚广场东侧、协和田径场西北侧（协和学院校内，正大门对面）',
   ),
@@ -423,7 +512,7 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     note: '星槎桥主校区桥头（立诚楼西南侧），旧图称星楼门',
   ),
   for (final (name, x, y) in const <(String, double, double)>[
-    ('藤山大道', 610, 201),
+    ('藤山大道', 540, 235),
     ('仓前路', 498, 190),
     ('樵川东路', 513, 150),
     ('樵川西路', 275, 213),
@@ -434,7 +523,14 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     ('魁岐中路', 485, 556),
     ('魁岐西路', 285, 557),
   ])
-    CampusPlace.hexi(name, x, y, _road, area: true, level: 3),
+    CampusPlace.hexi(
+      name,
+      x,
+      y,
+      _road,
+      area: true,
+      level: 3,
+    ),
   const CampusPlace.hexi(
     '学府南路',
     727,
@@ -636,6 +732,16 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     level: 2,
   ),
   const CampusPlace(
+    '实训中心',
+    720,
+    1390,
+    _study,
+    aliases: ['协和实训中心', '协和学院实训中心', '实训楼', '实训中心楼'],
+    level: 1,
+    area: true,
+    note: '立诚楼南侧、音乐楼西侧、星槎门南侧（溪源江东岸）',
+  ),
+  const CampusPlace(
     '美术楼',
     900,
     1381,
@@ -682,7 +788,7 @@ final campusPlaces = List<CampusPlace>.unmodifiable([
     922,
     1019,
     _study,
-    aliases: ['索莱达大楼', '索莱达学院', '国际教育学院'],
+    aliases: ['索莱达大楼', '索莱达学院'],
     level: 2,
   ),
   const CampusPlace('许书典大楼', 1011, 1497, _study, aliases: ['许书典楼'], level: 2),
@@ -963,7 +1069,7 @@ List<CampusPlace> searchCampusPlaces(String text) {
     return [campusPlaces[1]];
   }
   if (RegExp(r'^(?:河西)?d1(?:楼|号楼|[0-9]{3,4})?$').hasMatch(q)) {
-    return [_names['实验楼']!];
+    return [_names['实验中心']!];
   }
   if (_roomNumber.hasMatch(q)) {
     return campusPlaces.where((p) => p.type == _study).toList();

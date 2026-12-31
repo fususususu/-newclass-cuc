@@ -25,12 +25,32 @@ Color mapColor(PlaceType type) => switch (type) {
 };
 
 // Group in screen pixels so the touch area stays constant while zooming.
+/// 大范围地点（田径场、球场、湖、广场、看台、主要区域）不参与数字聚合，
+/// 直接以文字显示，避免数字圆点盖住跑道、幼儿园、湖和广场。
+bool showsMarker(CampusPlace place) {
+  if (place.area) return false;
+  if (place.type == PlaceType.sport ||
+      place.type == PlaceType.landscape ||
+      place.type == PlaceType.road) {
+    return false;
+  }
+  if (place.name.contains('广场') || place.name.contains('看台')) return false;
+  return !const {
+    '实验幼儿园',
+    '星槎桥',
+    '协和学院',
+    '实训中心',
+    '创新创业园',
+  }.contains(place.name);
+}
+
 Map<Offset, List<CampusPlace>> campusGroups(Rect area, double zoom) {
   final groups = <Offset, List<CampusPlace>>{};
-  // 大田径场放在最后分组，让数字标记落在看台/球场一侧，不压住跑道。
+  // 大田径场和主要地标放在最后分组，让数字标记落在大楼/球场一侧，不压住跑道。
+  final marked = campusPlaces.where(showsMarker).toList();
   final ordered = [
-    ...campusPlaces.where((p) => !p.name.contains('田径场')),
-    ...campusPlaces.where((p) => p.name.contains('田径场')),
+    ...marked.where((p) => !p.name.contains('田径场')),
+    ...marked.where((p) => p.name.contains('田径场')),
   ];
   for (final place in ordered) {
     final point = mapPoint(area, place);
@@ -558,65 +578,56 @@ class CampusVector extends CustomPainter {
       dots
         ..clear()
         ..addAll(campusGroups(area, zoom));
+      final viewport = (Offset.zero & size).inflate(16);
+      final paint = Paint();
+      for (final entry in dots.entries) {
+        final center = entry.key;
+        if (!viewport.contains(
+          MatrixUtils.transformPoint(controller.value, center),
+        )) {
+          continue;
+        }
+        final count = entry.value.length;
+        final radius = count > 1 ? 12.0 : 5.0;
+        canvas.drawCircle(
+          center,
+          (radius + 2) / zoom,
+          paint..color = Colors.white,
+        );
+        canvas.drawCircle(
+          center,
+          radius / zoom,
+          paint
+            ..color = entry.value.contains(selected)
+                ? const Color(0xffba1538)
+                : const Color(0xff14655e),
+        );
+        if (count > 1) {
+          final number = TextPainter(
+            textDirection: TextDirection.ltr,
+            text: TextSpan(
+              text: '$count',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 12 / zoom,
+              ),
+            ),
+          )..layout();
+          number.paint(
+            canvas,
+            center - Offset(number.width / 2, number.height / 2),
+          );
+          number.dispose();
+        }
+      }
     }
     _labels(canvas, size, area, zoom, level);
-    if (dots == null) return;
-    final viewport = (Offset.zero & size).inflate(16);
-    final paint = Paint();
-    for (final entry in dots.entries) {
-      final center = entry.key;
-      if (!viewport.contains(
-        MatrixUtils.transformPoint(controller.value, center),
-      )) {
-        continue;
-      }
-      final count = entry.value.length;
-      final radius = count > 1 ? 12.0 : 5.0;
-      canvas.drawCircle(
-        center,
-        (radius + 2) / zoom,
-        paint..color = Colors.white,
-      );
-      canvas.drawCircle(
-        center,
-        radius / zoom,
-        paint
-          ..color = entry.value.contains(selected)
-              ? const Color(0xffba1538)
-              : const Color(0xff14655e),
-      );
-      if (count > 1) {
-        final number = TextPainter(
-          textDirection: TextDirection.ltr,
-          text: TextSpan(
-            text: '$count',
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 12 / zoom,
-            ),
-          ),
-        )..layout();
-        number.paint(
-          canvas,
-          center - Offset(number.width / 2, number.height / 2),
-        );
-        number.dispose();
-      }
-    }
   }
 
   void _labels(Canvas canvas, Size size, Rect area, double zoom, int level) {
     hits.clear();
     final occupied = <Rect>[];
-    markers?.forEach((center, group) {
-      occupied.add(
-        Rect.fromCircle(
-          center: center,
-          radius: (group.length > 1 ? 14 : 7) / zoom,
-        ),
-      );
-    });
     final chosen = selected;
     final localScale = area.width * zoom * hexiScale / campusMapWidth;
     final individual = localScale >= .7;
@@ -626,17 +637,27 @@ class CampusVector extends CustomPainter {
       if (chosen != null && !(individual && cluster(chosen))) chosen,
       for (final name in [
         '协和田径场',
-        '星渚广场',
+        '西区田径场',
+        '东区田径场',
+        '南区田径场',
         '实验幼儿园',
+        '星渚广场',
+        '湖前广场',
+        '实验中心',
         '创新创业园',
         '协和图书馆',
         '星波湖',
         '河西篮球场',
         '星槎桥',
+        '和熙园餐厅',
+        '荷苑',
+        '藤山大道',
       ])
-        if (HexiPlan.places[name] case final spot?
-            when spot != chosen && spot.level <= level)
-          spot,
+        for (final spot in campusPlaces)
+          if (spot.name == name &&
+              spot != chosen &&
+              spot.level <= level)
+            spot,
       for (int l = 1; l <= level; l++)
         for (final place in campusPlaces)
           if (place != chosen &&

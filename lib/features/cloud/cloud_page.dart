@@ -93,6 +93,10 @@ class _CloudPageState extends State<CloudPage> {
               const Text(
                 '仅上传课程名、日期、时间、节次和地点。课表在本机加密，备份不会自动删除。教务账号、密码、登录状态与备注不上传。',
               ),
+              const SizedBox(height: 8),
+              const Text(
+                '多设备：复制完整配对码，在另一台 Android 或 Windows 粘贴绑定同一份备份，设备数量不限；网页只读码也可同时在多个浏览器使用。邀请码只用于第一台设备。',
+              ),
               if (cloud.bound) ...[
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -125,7 +129,9 @@ class _CloudPageState extends State<CloudPage> {
                 enableSuggestions: false,
                 decoration: InputDecoration(
                   border: const OutlineInputBorder(),
-                  labelText: cloud.bound ? '网页登录码' : '邀请码或完整配对码',
+                  labelText: cloud.bound
+                      ? '网页登录码'
+                      : '邀请码（首台）或完整配对码（多设备）',
                 ),
               ),
               const SizedBox(height: 10),
@@ -153,7 +159,7 @@ class _CloudPageState extends State<CloudPage> {
                         }
                         await cloud.bind(input.text);
                         input.clear();
-                        info = '请复制并保管完整配对码，丢失后无法解密。';
+                        info = '请复制并保管完整配对码；其他 Android/Windows 用完整配对码绑定，数量不限。丢失后无法解密。';
                       }),
                 child: Text(cloud.bound ? '授权网页登录' : '绑定并开启自动上传'),
               ),

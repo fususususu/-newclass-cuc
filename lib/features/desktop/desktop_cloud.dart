@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -233,6 +234,10 @@ class _DesktopCloudPageState extends State<DesktopCloudPage> {
                 const Text(
                   '开启后，桌面端运行期间每 15 分钟检查一次教务课表，课表变更后加密上传。学号明文用于备份目录，课表只含课程名、日期、时间、节次和地点，不上传教务密码。云端备份不会自动删除。',
                 ),
+                const SizedBox(height: 8),
+                const Text(
+                  '多设备：在任意已绑定设备复制完整配对码，粘贴到另一台 Android 或 Windows 即可绑定同一份备份，设备数量不限。网页使用只读码，可同时在多个浏览器查看。',
+                ),
                 const SizedBox(height: 20),
                 if (!enabled) ...[
                   if (c == null || c.key.isEmpty)
@@ -240,7 +245,7 @@ class _DesktopCloudPageState extends State<DesktopCloudPage> {
                       controller: input,
                       obscureText: true,
                       decoration: const InputDecoration(
-                        labelText: 'Windows 邀请码（已预置可留空）',
+                        labelText: '写入邀请码（首台）或完整配对码（多设备）',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -265,6 +270,39 @@ class _DesktopCloudPageState extends State<DesktopCloudPage> {
                   OutlinedButton(
                     onPressed: ready ? () => cloud.run('sync') : null,
                     child: const Text('立即同步'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: ready && c!.key.isNotEmpty
+                        ? () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            await Clipboard.setData(
+                              ClipboardData(
+                                text: '${c.key}.${c.read}.${c.write}',
+                              ),
+                            );
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('已复制完整配对码，请仅在本人设备间使用'),
+                              ),
+                            );
+                          }
+                        : null,
+                    icon: const Icon(Icons.copy_rounded),
+                    label: const Text('复制完整配对码（多设备绑定）'),
+                  ),
+                  TextButton(
+                    onPressed: ready && c!.key.isNotEmpty
+                        ? () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            await Clipboard.setData(
+                              ClipboardData(text: '${c.key}.${c.read}'),
+                            );
+                            messenger.showSnackBar(
+                              const SnackBar(content: Text('已复制网页只读码')),
+                            );
+                          }
+                        : null,
+                    child: const Text('复制网页只读码'),
                   ),
                   TextButton(
                     onPressed: ready ? () => cloud.run('pause') : null,

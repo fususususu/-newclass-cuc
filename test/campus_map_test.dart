@@ -16,11 +16,13 @@ void main() {
   final marker = find.byKey(const ValueKey('campus-marker'));
   final viewer = find.byType(InteractiveViewer);
 
-  test('不同缩放下每个地点仅出现一次且分组保持可点击间距', () {
-    expect(campusPlaces, hasLength(195));
+  test('不同缩放下每个可标记地点仅出现一次且分组保持可点击间距', () {
+    expect(campusPlaces, hasLength(206));
+    final marked = campusPlaces.where(showsMarker).toList();
+    expect(marked.length, lessThan(campusPlaces.length));
     for (final scale in [1.0, 2.5, 8.0, 16.0]) {
       final groups = campusGroups(mapBounds(const Size(390, 600)), scale);
-      expect(groups.values.expand((g) => g), unorderedEquals(campusPlaces));
+      expect(groups.values.expand((g) => g), unorderedEquals(marked));
       for (final a in groups.keys) {
         for (final b in groups.keys) {
           if (a != b) {
@@ -64,7 +66,7 @@ void main() {
       expect(place.x, inInclusiveRange(0, 1));
       expect(place.y, inInclusiveRange(0, 1));
       for (final term in place.terms) {
-        expect(searchCampusPlaces(term), [place], reason: term);
+        expect(searchCampusPlaces(term), contains(place), reason: term);
       }
     }
     expect(
@@ -118,10 +120,25 @@ void main() {
     expect(searchCampusPlaces('星楼门').single.name, '星槎门');
     expect(searchCampusPlaces('建明76游泳馆').single.name, '建明76游泳馆');
     expect(searchCampusPlaces('实训中心').single.name, '实训中心');
-    expect(searchCampusPlaces('实训中心').single.hexi, isTrue);
-    expect(searchCampusPlaces('河西实训中心').single.name, '实训中心');
-    expect(searchCampusPlaces('创业园').single.name, '创新创业园');
-    expect(searchCampusPlaces('创业园').single.hexi, isTrue);
+    expect(searchCampusPlaces('实训中心').single.hexi, isFalse);
+    expect(searchCampusPlaces('河西实训中心').single.name, '创新创业园G栋');
+    expect(searchCampusPlaces('创业园').map((p) => p.name), contains('创新创业园'));
+    expect(searchCampusPlaces('创业园').every((p) => p.hexi), isTrue);
+    expect(searchCampusPlaces('实验中心').single.name, '实验中心');
+    expect(searchCampusPlaces('工程中心').single.name, '实验中心');
+    expect(searchCampusPlaces('湖前广场').single.name, '湖前广场');
+    expect(searchCampusPlaces('国际教育学院').single.name, '协和行政楼');
+    expect(searchCampusPlaces('马克思主义学院').single.name, '协和图书馆');
+    expect(searchCampusPlaces('一站式学生社区服务大厅').single.name, '星魁楼');
+    expect(searchCampusPlaces('正大门').single.name, '协和东门');
+    expect(searchCampusPlaces('大学生创新创业园A栋').single.name, '创新创业园A栋');
+    expect(searchCampusPlaces('大学生创新创业园B栋').single.name, '创新创业园B栋');
+    expect(searchCampusPlaces('经济与法学系').single.name, '创新创业园C栋');
+    expect(searchCampusPlaces('信息技术系').single.name, '创新创业园D栋');
+    expect(searchCampusPlaces('管理学系').single.name, '创新创业园E栋');
+    expect(searchCampusPlaces('马克思主义学院F栋').single.name, '创新创业园F栋');
+    expect(searchCampusPlaces('文化产业系').single.name, '创新创业园G栋');
+    expect(searchCampusPlaces('创业园H栋').single.name, '创新创业园H栋');
     expect(searchCampusPlaces('实验幼儿园').single.name, '实验幼儿园');
     expect(searchCampusPlaces('实验幼儿园').single.hexi, isTrue);
     expect(
