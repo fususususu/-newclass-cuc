@@ -345,6 +345,16 @@ button:disabled {
   width: 100%;
   margin: 12px 0 0;
 }
+#importTerm {
+  width: 100%;
+  padding: 10px;
+  margin-bottom: 10px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
 #weekOne {
   max-width: 100%;
   margin: 0;

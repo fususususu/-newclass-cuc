@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>协和 · 安装测试</title>
+<style>body{font:16px system-ui;padding:16px;background:#faf7f3;color:#251d27}a,button{display:block;background:white;color:#ab112c;padding:14px;margin:10px 0;border-radius:14px;text-decoration:none;font:inherit;border:none}p{font-size:14px}</style>
+<h2>协和 · 安装测试</h2><a href="./direct">新版 V3.1 原生验证码</a><a href="./">返回测试课表</a>
+<p>原版「协和取课」回到正式站。以下脚本仅供测试站的 Safari 分享指令使用。</p><button id="copy">复制测试版 Safari 脚本</button><p id="msg"></p>
+<script>
+let script;fetch('./shortcut.txt').then(r=>r.text()).then(s=>script=s);
+copy.onclick=async()=>{if(!script?.startsWith('async function readTimetable()'))return;await navigator.clipboard.writeText(script);msg.textContent='已复制测试脚本'};
+</script>

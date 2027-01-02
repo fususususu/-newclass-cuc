@@ -149,13 +149,14 @@ export function setupLogin(importLocal, connect) {
     try {
       const data = await campus("/login", body);
       if (id === session) {
-        importLocal(data.rows, data);
-        dialog.close();
+        await importLocal(data.rows, data, body);
+        if (id === session) dialog.close();
       }
     } catch (err) {
       if (id === session)
         feedback.textContent = err.message + "。请刷新验证码后再试。";
     } finally {
+      body.password = "";
       if (id === session) el("refreshCode").disabled = false;
     }
   };

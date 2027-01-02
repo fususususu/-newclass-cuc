@@ -1,6 +1,6 @@
 {
-  "name": "协和课表",
-  "short_name": "协和课表",
+  "name": "协和测试",
+  "short_name": "协和测试",
   "scope": "./",
   "start_url": "./",
   "display": "standalone",

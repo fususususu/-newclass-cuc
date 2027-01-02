@@ -1,0 +1,262 @@
+{
+  "is.workflow.actions.alert": {
+    "Output": {
+      "OutputName": "Output"
+    },
+    "Parameters": [
+      {
+        "Key": "WFAlertActionCancelButtonShown"
+      },
+      {
+        "Key": "WFAlertActionMessage"
+      },
+      {
+        "Key": "WFAlertActionTitle"
+      }
+    ]
+  },
+  "is.workflow.actions.downloadurl": {
+    "Output": {
+      "OutputName": "Contents of URL"
+    },
+    "Parameters": [
+      {
+        "Key": "ShowHeaders"
+      },
+      {
+        "Key": "WFFormValues"
+      },
+      {
+        "Key": "WFHTTPBodyType"
+      },
+      {
+        "Key": "WFHTTPHeaders"
+      },
+      {
+        "Key": "WFHTTPMethod"
+      },
+      {
+        "Key": "WFJSONValues"
+      },
+      {
+        "Key": "WFRequestVariable"
+      },
+      {
+        "Key": "WFURL"
+      }
+    ]
+  },
+  "is.workflow.actions.base64encode": {
+    "Output": {
+      "OutputName": "Base64 Encoded"
+    },
+    "Parameters": [
+      {
+        "Key": "WFBase64LineBreakMode"
+      },
+      {
+        "Key": "WFEncodeMode"
+      },
+      {
+        "Key": "WFInput"
+      }
+    ]
+  },
+  "is.workflow.actions.text.match": {
+    "Output": {
+      "OutputName": "Matches"
+    },
+    "Parameters": [
+      {
+        "Key": "ShowWhenRun"
+      },
+      {
+        "Key": "WFMatchTextCaseSensitive"
+      },
+      {
+        "Key": "WFMatchTextPattern"
+      },
+      {
+        "Key": "text"
+      }
+    ]
+  },
+  "is.workflow.actions.conditional": {
+    "Output": {
+      "OutputName": "Output"
+    },
+    "Parameters": []
+  },
+  "is.workflow.actions.exit": {
+    "Output": {
+      "OutputName": "Output"
+    },
+    "Parameters": []
+  },
+  "is.workflow.actions.urlencode": {
+    "Output": {
+      "OutputName": "URL Encoded Text"
+    },
+    "Parameters": [
+      {
+        "Key": "WFEncodeMode"
+      },
+      {
+        "Key": "WFInput"
+      }
+    ]
+  },
+  "is.workflow.actions.text.replace": {
+    "Output": {
+      "OutputName": "Updated Text"
+    },
+    "Parameters": [
+      {
+        "Key": "WFInput"
+      },
+      {
+        "Key": "WFReplaceTextCaseSensitive"
+      },
+      {
+        "Key": "WFReplaceTextFind"
+      },
+      {
+        "Key": "WFReplaceTextRegularExpression"
+      },
+      {
+        "Key": "WFReplaceTextReplace"
+      }
+    ]
+  },
+  "is.workflow.actions.repeat.count": {
+    "Output": {
+      "OutputName": "Repeat"
+    },
+    "Parameters": [
+      {
+        "Key": "WFRepeatCount"
+      }
+    ]
+  },
+  "is.workflow.actions.number.random": {
+    "Output": {
+      "OutputName": "Random Number"
+    },
+    "Parameters": [
+      {
+        "Key": "WFRandomNumberMaximum"
+      },
+      {
+        "Key": "WFRandomNumberMinimum"
+      }
+    ]
+  },
+  "is.workflow.actions.previewdocument": {
+    "Output": {
+      "OutputName": "Output"
+    },
+    "Parameters": [
+      {
+        "Key": "WFInput"
+      },
+      {
+        "Key": "WFQuickLookActionFullScreen"
+      }
+    ]
+  },
+  "is.workflow.actions.ask": {
+    "Output": {
+      "OutputName": "Provided Input"
+    },
+    "Parameters": [
+      {
+        "Key": "ShowWhenRun"
+      },
+      {
+        "Key": "WFAllowsMultilineText"
+      },
+      {
+        "Key": "WFAskActionAllowsDecimalNumbers"
+      },
+      {
+        "Key": "WFAskActionAllowsNegativeNumbers"
+      },
+      {
+        "Key": "WFAskActionDefaultAnswer"
+      },
+      {
+        "Key": "WFAskActionDefaultAnswerDate"
+      },
+      {
+        "Key": "WFAskActionDefaultAnswerDateAndTime"
+      },
+      {
+        "Key": "WFAskActionDefaultAnswerNumber"
+      },
+      {
+        "Key": "WFAskActionDefaultAnswerTime"
+      },
+      {
+        "Key": "WFAskActionDefaultAnswerURL"
+      },
+      {
+        "Key": "WFAskActionPrompt"
+      },
+      {
+        "Key": "WFInputType"
+      },
+      {
+        "Key": "urlAnswer"
+      }
+    ]
+  },
+  "is.workflow.actions.gettext": {
+    "Output": {
+      "OutputName": "Text"
+    },
+    "Parameters": [
+      {
+        "Key": "WFTextActionText"
+      }
+    ]
+  },
+  "is.workflow.actions.setvariable": {
+    "Output": {
+      "OutputName": "Output"
+    },
+    "Parameters": [
+      {
+        "Key": "WFInput"
+      },
+      {
+        "Key": "WFVariableName"
+      }
+    ]
+  },
+  "is.workflow.actions.setclipboard": {
+    "Output": {
+      "OutputName": "Output"
+    },
+    "Parameters": [
+      {
+        "Key": "WFExpirationDate"
+      },
+      {
+        "Key": "WFInput"
+      },
+      {
+        "Key": "WFLocalOnly"
+      }
+    ]
+  },
+  "is.workflow.actions.openurl": {
+    "Output": {
+      "OutputName": "Output"
+    },
+    "Parameters": [
+      {
+        "Key": "WFInput"
+      }
+    ]
+  }
+}

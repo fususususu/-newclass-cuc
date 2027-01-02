@@ -1,10 +1,12 @@
-const name = "cuc-calendar-v24",
+const name = "cuc-calendar-v28",
   base = self.registration.scope;
 const urls = [
   "./",
   "index.html",
   "style.css",
   "app.mjs",
+  "account-sync.mjs",
+  "planner-sync.mjs",
   "tools.mjs",
   "places.mjs",
   "campus.png",
@@ -12,6 +14,7 @@ const urls = [
   "windows.mjs",
   "school.mjs",
   "bookmark.mjs",
+  "direct", "receive", "receive.js",
   "direct.html",
   "shortcut.html",
   "shortcut.txt",
@@ -32,10 +35,11 @@ self.oninstall = (e) =>
   e.waitUntil(caches.open(name).then((c) => c.addAll(urls)));
 self.onactivate = (e) =>
   e.waitUntil(
-    Promise.all(
-      ["v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v18"].map((v) =>
-        caches.delete("cuc-calendar-" + v),
-      ),
+    caches.keys().then(keys =>
+      Promise.all(keys
+        .filter(key => /^cuc-calendar-v\d+$/.test(key) &&
+          Number(key.slice("cuc-calendar-v".length)) < Number(name.slice("cuc-calendar-v".length)))
+        .map(key => caches.delete(key)))
     ).then(() => self.clients.claim()),
   );
 self.onfetch = (e) => {

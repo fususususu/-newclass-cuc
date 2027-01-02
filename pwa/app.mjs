@@ -1,3 +1,5 @@
+import { accountSync } from "./account-sync.mjs";
+import * as deployment from "./config.mjs";
 import { setupTools } from "./tools.mjs";
 import ICAL from "./ical.mjs";
 import { setupLogin } from "./login.mjs";
@@ -35,20 +37,36 @@ const node = (tag, value) => {
   n.textContent = value;
   return n;
 };
+const endpoint = deployment.syncEndpoint || "";
+const account = accountSync({
+  endpoint,
+  selectPlanner:owner=>tools.selectPlanner(owner),
+  planner:()=>tools.planner(),
+  replacePlanner:data=>tools.replacePlanner(data),
+  read: () => ({...state.sync2, rows:state.rows}),
+  apply: (rows, meta) => save(rows, "", "", meta),
+  notice: text => status.textContent = text,
+});
 const tools = setupTools({
+  connected: () => account.active(),
+  onPlanner: () => account.schedule(),
   read: () => ({ state, focus, today: now() }),
   move(t) {
     focus = t;
     render();
   },
   store(rows, t) {
-    if (state.code || localCampus) throw Error("请先使用独立本机课表。");
-    save(rows);
+    if (state.code || (localCampus && !account.active())) throw Error("请先使用独立本机课表。");
+    if(account.active()){
+      save(rows,"","",{...state.sync2,edited:true});
+      account.schedule();
+    }else save(rows);
     focus = t;
     render();
   },
   localCampus,
 });
+if(state.sync2?.owner) tools.selectPlanner(state.sync2.owner);
 function render() {
   tools.draw();
   const d = new Date(focus),
@@ -110,7 +128,7 @@ function render() {
     state.rows.length +
     " 次课";
 }
-function save(rows, code = "", etag = "") {
+function save(rows, code = "", etag = "", sync2) {
   if (
     !Array.isArray(rows) ||
     !rows.length ||
@@ -126,7 +144,9 @@ function save(rows, code = "", etag = "") {
   )
     throw Error();
   if (state.code !== code || !code) $("#backupStudent").value = "";
-  const data = { rows, code, etag };
+  if(!sync2 && account.active())account.stop();
+  if(!sync2 && state.sync2?.owner)tools.selectPlanner(null);
+  const data = { rows, code, etag, ...(sync2?{sync2}:{}) };
   localStorage.setItem("cucSchedule", JSON.stringify(data));
   state = data;
   generation++;
@@ -207,7 +227,14 @@ $("input[type=file]").onchange = async (e) => {
 };
 $("#clear").onclick = () => {
   if (confirm("清除本机课表、学习计划、个性设置和配对信息？")) {
+    account.stop();
+    if(state.sync2?.owner){
+      for(const key of Object.keys(localStorage)){
+        if(key.startsWith('cuc.sync2.'+state.sync2.owner+'.'))localStorage.removeItem(key);
+      }
+    }
     tools.clear();
+    tools.selectPlanner(null);
     localStorage.removeItem("cucSchedule");
     generation++;
     state = {};
@@ -377,15 +404,24 @@ pull();
 if (!localCampus) {
   const { setupImport } = await import("./school.mjs");
   setupImport((rows) => {
-    if (
-      state.rows &&
-      !confirm(
-        state.code
-          ? "替换本机课表并断开原先的云端配对？云端数据会保留。"
-          : "替换当前本机课表？",
-      )
-    )
-      return false;
+    if (state.rows) {
+      const fields = ["date", "time", "name", "period", "room"];
+      const keys = (items) => items.map(r => JSON.stringify(fields.map(k => r[k]))).sort();
+      const prior = keys(state.rows);
+      if (prior.length === rows.length && keys(rows).every((k, i) => k === prior[i])) {
+        status.textContent = "课表没有变化，已保留本机数据和同步设置。";
+        return true;
+      }
+      const label = items => {
+        const days = items.map(r => r.date).sort();
+        return days[0] + " 至 " + days.at(-1) + "（" + items.length + " 次课）";
+      };
+      const warning = state.code
+        ? "替换本机课表并断开原先的云端配对？云端数据会保留。"
+        : "替换当前本机课表？";
+      if (!confirm("本机 " + label(state.rows) + "\n导入 " + label(rows) + "\n" + warning))
+        return false;
+    }
     save(rows);
     focus = Date.parse(
       (rows.find((r) => r.date >= iso(now())) || rows[0]).date,
@@ -401,8 +437,17 @@ if (!localCampus) {
 }
 const windows = await import("./windows.mjs");
 if (!localCampus) windows.receive(pull);
-setupLogin((rows, pc) => {
+setupLogin(async (rows, pc, credentials) => {
   if (!localCampus) return;
+  if(endpoint && credentials){
+    generation++;
+    status.textContent="登录成功，正在检查云端版本…";
+    await account.login(credentials,pc);
+    focus=Date.parse((state.rows.find(r=>r.date>=iso(now()))||state.rows[0]).date);
+    render();
+    tools.home();
+    return;
+  }
   windows.attach(pc, (updated) => {
     save(updated);
     render();

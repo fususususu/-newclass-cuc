@@ -1,0 +1,3 @@
+*.shortcut
+cases.json
+__pycache__/
