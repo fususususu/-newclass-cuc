@@ -63,9 +63,11 @@
           <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
           <h2>把这学期装进口袋</h2>
           <p>
-            iPhone 可用快捷指令直登取课，也可在学校网页分享课表。学校使用 HTTP 明文传输，请连接可信校园网。
+            在可信校园网登录教务，点 Safari「分享 → 协和取课」。学校使用 HTTP 明文传输。
           </p>
-          <a class="campusLink primary" id="campusStart" href="./direct.html" hidden>校园网直登取课</a>
+          <a class="campusLink primary" href="./shortcut.html" id="shareStart" hidden>用 Safari 分享取课</a>
+          <button class="campusLink" id="pasteHome" hidden>从 Safari 粘贴课表</button>
+          <a class="campusLink" id="campusStart" href="./direct.html" hidden>协和直登 · V3.1</a>
           <a
             id="directSchool"
             class="red"
@@ -94,9 +96,25 @@
           <button id="close">完成</button>
         </div>
         <p>课表保存在此浏览器。重新导入会替换当前课表，并断开原来的配对。</p>
-        <a class="campusLink" href="./direct.html" id="campusUpdate" hidden>从教务更新课表　›</a>
+        <a class="campusLink" href="./shortcut.html" id="shareUpdate" hidden>用 Safari 分享取课</a>
+        <button class="campusLink" id="pasteUpdate" hidden>从 Safari 粘贴课表</button>
+        <a class="campusLink" href="./direct.html" id="campusUpdate" hidden>用协和直登更新课表　›</a>
         <button id="import">选择 .ics 文件</button
         ><input type="file" accept=".ics,text/calendar" hidden />
+        <section id="accountSync" hidden>
+          <h3>账号云同步</h3>
+          <p id="syncMessage" role="status">教务登录完成后同步课表</p>
+          <button id="checkSync">立即同步</button>
+          <button id="historySync">历史版本</button>
+          <div id="syncVersions"></div>
+          <div id="resolveSync" hidden><button id="cloudSync">使用云端</button>
+          <button id="localSync">保留本机</button></div>
+          <details><summary>其他同步项目和设备</summary>
+          <p>可选同步不含附件。首次开启前请核对本机数据。</p>
+          <div id="syncOptions"></div>
+          <button id="syncDevices">管理设备</button><div id="deviceList"></div></details>
+          <button id="logoutSync">退出云同步</button>
+        </section>
         <div id="cloud" hidden>
           <hr />
           <h3>云备份与设备配对</h3>
@@ -171,7 +189,8 @@
           <p>
             在可信校园网内，用 iPhone 快捷指令取课，或从学校原网页导入。
           </p>
-          <a class="campusLink primary" href="./direct.html" id="campusLogin" hidden>iPhone 直登取课　›</a>
+          <a class="campusLink primary" href="./shortcut.html" id="shareLogin" hidden>用 Safari 分享取课</a>
+          <a class="campusLink" href="./direct.html" id="campusLogin" hidden>协和直登 · V3.1</a>
           <button class="method" id="schoolOption">
             <b>用本机登录学校教务</b><span>校园网登录 · 网页归档或书签</span>
           </button>
@@ -239,7 +258,7 @@
           <button id="exitSchool">关闭</button>
         </div>
         <div id="takeIntro">
-          <a class="campusLink primary" href="./direct.html" id="campusImport" hidden>iPhone 直登取课　›</a>
+          <a class="campusLink" href="./direct.html" id="campusImport" hidden>协和直登 · V3.1</a>
           <button id="pasteCampus" hidden>粘贴从 Safari 复制的课表</button>
           <a id="shortcutEntry" href="./shortcut.html"
             ><b>苹果快捷指令</b
@@ -336,6 +355,10 @@
           <button class="red" id="analyze">预览课表</button>
         </details>
         <div id="weekLabel" hidden>
+          <div id="chooseTerm" hidden>
+            <label for="importTerm">教务学期</label>
+            <select id="importTerm"><option value="">手动核对第一周日期</option></select>
+          </div>
           <label for="weekOne">第一周的星期一</label
           ><input type="date" id="weekOne" />
         </div>
@@ -345,12 +368,13 @@
           <p id="range"></p>
           <ol id="preview"></ol>
           <button id="useTable" class="red">保存到本机</button>
+          <button id="copyCampus" class="campusLink" hidden>复制课表供主屏幕版粘贴</button>
+          <textarea id="transferText" readonly hidden aria-label="手动复制课表"></textarea>
+          <p id="transferStatus" role="status"></p>
           <details id="campusTransfer" hidden>
-            <summary>在主屏幕版查看课表</summary>
-            <p>若主屏幕版和 Safari 数据不同，先复制课表，再打开主屏幕版，点「教务登录 → 用本机登录学校教务 → 粘贴从 Safari 复制的课表」。请重新核对第一周日期。</p>
+            <summary>如何在主屏幕版查看？</summary>
+            <p>先复制课表，打开主屏幕版，在首页或「我的数据」点「从 Safari 粘贴课表」。核对学期和第一周日期后再保存。</p>
             <p>剪贴板将包含课程、教师和地点，请勿转发。</p>
-            <button id="copyCampus">复制课表文本</button>
-            <p id="transferStatus" role="status"></p>
           </details>
         </section>
         <p>仅在本机解析，不会自动上传。学校调课后，请重新导入。</p>

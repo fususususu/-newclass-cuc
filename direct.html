@@ -31,31 +31,28 @@
 <body>
 <main>
   <header><img src="./180.png" width="34" height="34" alt="">协和课表<a href="./">返回课表</a></header>
-  <h1>校园网直登取课</h1>
-  <p>用 iPhone 快捷指令取回本学期课表。已添加 V3 的同学可直接运行。iPhone 真机兼容性待验证。</p>
-  <aside><strong>请连接可信校园网</strong><br>学校使用 HTTP 明文传输，输入的密码可能可见。仅在快捷指令内输入学号和密码，网页只填写验证码。请勿录屏或分享临时网址。</aside>
+  <h1>协和直登</h1>
+  <p>在 iPhone 快捷指令里获取本学期课表，再到 Safari 核对、保存。</p>
+  <a id="runCampus" class="campusLink primary" href="shortcuts://run-shortcut?name=%E5%8D%8F%E5%92%8C%E7%9B%B4%E7%99%BB">运行「协和直登」</a>
   <section>
-    <div class="step"><span>1</span><h2>首次使用，添加指令</h2></div>
-    <p>用 Safari 下载，在下载列表里打开文件，点「添加快捷指令」。保留默认名称 Xiehe-Campus-V3。</p>
-    <a id="downloadCampus" href="./Xiehe-Campus-V3.shortcut" download="Xiehe-Campus-V3.shortcut" class="campusLink">下载已签名的 V3 指令</a>
+    <div class="step"><span>1</span><h2>首次使用，添加快捷指令</h2></div>
+    <p>用 Safari 下载，在「文件 → 下载」长按「协和直登.shortcut」，选「打开方式 → 快捷指令」，再点「添加快捷指令」。未出现添加页时，先退出快捷指令，再重新打开文件。</p>
+    <a id="downloadCampus" href="./%E5%8D%8F%E5%92%8C%E7%9B%B4%E7%99%BB.shortcut" download="协和直登.shortcut" class="campusLink primary">下载「协和直登」 · V3.1</a>
+    <p>旧版 Xiehe-Campus-V3 或 V31 不能自动更新。请从上方下载新版，保留「协和取课」供 Safari 分享使用。</p>
   </section>
   <section>
-    <div class="step"><span>2</span><h2>登录并更新课表</h2></div>
-    <p>输入学号和密码，在验证码页看图填写，允许返回快捷指令。看不清可换图 4 次。取课前请确保浏览器也能访问互联网。</p>
-    <a id="runCampus" class="campusLink primary" href="shortcuts://run-shortcut?name=Xiehe-Campus-V3">运行直登取课</a>
-    <p>若未打开，请到「快捷指令」App 手动点刚添加的指令。</p>
+    <div class="step"><span>2</span><h2>看图，输入验证码</h2></div>
+    <p>连接可信校园网，运行「协和直登」。记住图中 4 位字符，点左上角关闭或「完成」后输入。看不清就输入数字 0，最多换四次。</p>
+    <p>再按提示输入学号、密码。每次运行最多提交一次。</p>
+    <aside>学校使用 HTTP 明文传输，输入的密码可能可见。只在本人设备及可信校园网使用，请勿录屏、投屏或转发剪贴板内容。</aside>
   </section>
   <section>
-    <div class="step"><span>3</span><h2>核对后保存</h2></div>
-    <p>核对第一周周一、课程和调课记录。保存会替换此浏览器的课表，并断开原有配对。关闭预览可保留旧课表。</p>
-    <details><summary>主屏幕版没看到新课表？</summary>
-      <p>在 Safari 预览底部展开「在主屏幕版查看课表」，复制课表文本。在主屏幕版点「教务登录 → 用本机登录学校教务 → 粘贴从 Safari 复制的课表」，核对日期并保存。</p>
-    </details>
-    <details><summary>登录或取课失败？</summary>
-      <p>01、02 请检查校园网和本地网络权限。04 表示密码含不支持的字符，V3 只支持英文、数字和半角符号，不含空格。07A 为验证码错误，07B 为账号或密码错误。请勿连续尝试。</p>
-      <p>09–12 请检查验证码图片或回跳，建议用 Safari 打开。06A、06B、06AH、06BH 表示会话失效或访问受限。06C、08、08L 表示无法读取完整课表。反馈时仅提供步骤和错误编号。</p>
-    </details>
-    <a href="./shortcut.html" class="campusLink">改用 Safari 分享取课　›</a>
+    <div class="step"><span>3</span><h2>粘贴、核对并保存</h2></div>
+    <p>在接收页点「粘贴并预览」，按系统提示允许粘贴。返回协和课表后核对第一周周一、课程和调停补课，再点「保存到本机」。保存可能替换原课表并断开配对。</p>
+    <a class="campusLink" href="https://xiehe-campus-direct-50609538.pages.dev/import">重新打开接收页</a>
+    <details><summary>主屏幕版没看到课表？</summary><p>先在 Safari 的预览页点「复制课表供主屏幕版粘贴」。打开主屏幕上的「协和课表」，选「从 Safari 粘贴课表」，核对后保存。</p></details>
+    <details><summary>登录或取课失败？</summary><p>01、02、09 请检查校园网和本地网络权限。04 表示密码含不支持的字符，仅支持英文、数字和半角符号，不含空格。07A 为验证码错误，07B 为账号或密码错误。不要连续提交。反馈时只提供步骤和错误编号。</p></details>
+    <a class="campusLink" href="./shortcut.html">改用 Safari 分享「协和取课」</a>
   </section>
 </main>
 </body>
