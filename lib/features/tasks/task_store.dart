@@ -105,6 +105,29 @@ class TaskStore extends ChangeNotifier {
     }
   }
 
+  // Attachments are device-local. Never accept file names from the network.
+  List<Map<String,dynamic>> cloudItems() => [
+    for (final item in items) {...item.toJson(), 'images': <String>[], 'documents': <String>[]},
+  ];
+
+  Future<void> restoreCloud(TaskSession owner, List incoming, String before) =>
+      _update(owner: owner, change: (list) {
+        final current = [for(final t in list) {...t.toJson(),'images':[],'documents':[]}];
+        if(jsonEncode(current)!=before) throw StateError('待办已变化');
+        final byId={for(final t in list)t.id:t};
+        final seen=<String>{};
+        final restored=<TaskItem>[];
+        for(final item in incoming.cast<Map<String,dynamic>>()){
+          final id=item['id'] as String;
+          if(!seen.add(id))throw const FormatException('重复待办');
+          restored.add(TaskItem.fromJson({...item,'images':byId[id]?.images??[], 'documents':byId[id]?.documents??[]}));
+        }
+        if(list.any((t)=>t.attachments.isNotEmpty&&!seen.contains(t.id))){
+          throw StateError('待办含本机附件，请先手动处理');
+        }
+        list..clear()..addAll(restored);
+      });
+
   Future<void> save(TaskSession owner, TaskItem item, {TaskItem? original}) {
     return _update(
       owner: owner,

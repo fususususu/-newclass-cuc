@@ -8,6 +8,7 @@ import 'package:fast_gbk/fast_gbk.dart';
 import 'schedule_cli_version.dart' if (dart.library.ui) '../core/app_version.dart';
 import '../core/models/schedule_data.dart';
 import '../core/schedule/schedule_parser.dart';
+import '../core/schedule/semester_form.dart';
 import '../core/schedule/zhengfang_records.dart';
 import '../core/schedule/sync_window.dart';
 import 'cookie_session.dart';
@@ -261,8 +262,7 @@ class ScheduleApi {
             final picked = pickError(errors);
             finish(
               () => completer.completeError(
-                picked is ScheduleNetworkException ||
-                        picked is ScheduleMaintenanceException
+                picked is ScheduleNetworkException
                     ? ScheduleNetworkException(
                         '${picked.message}；三台结果：'
                         '${_outcomeSummary(candidates, outcomes)}',
@@ -325,6 +325,8 @@ class ScheduleApi {
   String _encodedName = '';
 
   bool get hasCookies => session.exportCookies().isNotEmpty;
+  bool sessionMatches(String account) =>
+      account.isNotEmpty && _username == account && hasCookies;
 
   void close() {
     for (final cancel in _raceCancellers.toList()) {
@@ -480,11 +482,9 @@ class ScheduleApi {
     try {
       if (_hiddenFields.isEmpty) {
         final page = await session.get(Uri.parse('$base$_loginPath'));
-        final pageBytes = TransferableTypedData.fromList([page.bodyBytes]);
-        final pageStatus = page.statusCode;
-        _hiddenFields = await Isolate.run(
-          () =>
-              parseLoginPage(pageBytes.materialize().asUint8List(), pageStatus),
+        _hiddenFields = await _parseLoginPageAsync(
+          page.bodyBytes,
+          page.statusCode,
         );
       }
       final response = await session.post(
@@ -596,6 +596,36 @@ class ScheduleApi {
 
   /// 拉取课表：三台服务器并行竞速（会话只在登录的那台有效，
   /// 其余分支会报会话失效被忽略），硬超时 20 秒。
+  /// Query only the personal timetable, using the postback controls returned
+  /// by the currently authenticated school server. Never change enrollment.
+  Future<ScheduleData> fetchSemester(String target) async {
+    if (!validSemester(target) || _username.isEmpty || !hasCookies) {
+      throw const ScheduleSessionExpiredException();
+    }
+    final uri=Uri.parse('$_base/xskbcx.aspx?xh=${Uri.encodeQueryComponent(_username)}'
+      '${_encodedName.isEmpty?'':'&xm=$_encodedName'}&gnmkdm=N121603');
+    final branch=session.clone();
+    try{
+      var response=await branch.get(uri,headers:{'Referer':'$_base/xs_main.aspx?xh=$_username'},followRedirects:false);
+      for(var attempt=0;attempt<=2;attempt++){
+        if(response.statusCode>=300&&response.statusCode<400)throw const ScheduleSessionExpiredException();
+        if(response.statusCode!=200)throw ScheduleException('学期课表请求失败（HTTP ${response.statusCode}）');
+        final form=SemesterForm.parse(_checkedZhengfangBody(response.bodyBytes,response.statusCode));
+        if(form.doc.querySelector('input[type=password]')!=null)throw const ScheduleSessionExpiredException();
+        if(form.semester==target){
+          final data=decodeAndParseSchedule(response.bodyBytes,200,false);
+          if(data.semester==target&&data.courses.isNotEmpty)return data;
+        }
+        if(attempt==2)break;
+        final payload=form.change(target);
+        response=await branch.post(uri,headers:{'Referer':uri.toString(),'Content-Type':'application/x-www-form-urlencoded'},bodyBytes:gbkFormBytes(payload),followRedirects:false);
+      }
+      throw const ScheduleException('教务系统没有返回对应学期的课表，已保留本机数据');
+    }on FormatException catch(e){throw ScheduleException(e.message);}
+    on TimeoutException{throw const ScheduleNetworkException('学期查询超时，请稍后再试');}
+    finally{branch.close();}
+  }
+
   Future<ScheduleData> fetchSchedule({bool silent = false}) async {
     final result = await _raceBases(
       _fetchScheduleFrom,
@@ -849,6 +879,14 @@ void checkRecordPage(Uint8List bytes, int statusCode, bool landedOnLogin) {
 }
 
 /// 登录页解码+隐藏字段抓取（后台 isolate 执行）。
+// 两次 isolate 任务分开创建闭包，避免处理登录响应时再次传递已转移的首页数据。
+Future<Map<String, String>> _parseLoginPageAsync(Uint8List bytes, int status) {
+  final page = TransferableTypedData.fromList([bytes]);
+  return Isolate.run(
+    () => parseLoginPage(page.materialize().asUint8List(), status),
+  );
+}
+
 /// 抓全部隐藏字段（__VIEWSTATE/__EVENTVALIDATION/
 /// __VIEWSTATEGENERATOR 等）原样回提交；只回 VIEWSTATE 时
 /// 部分正方部署会拒绝登录且只回登录页，表现为静默失败。

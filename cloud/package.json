@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test worker.test.mjs"
+    "test": "node --test worker.test.mjs sync-worker.test.mjs semester-sync.test.mjs"
   },
   "dependencies": {
     "aws4fetch": "1.0.20"

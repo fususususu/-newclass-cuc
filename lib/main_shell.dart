@@ -160,12 +160,14 @@ class _MainShellState extends State<_MainShell> {
                           ? Padding(
                               padding: const EdgeInsets.only(top: 20),
                               child: IconButton(
-                                tooltip: '课表同步与手机授权',
+                                tooltip: syncEndpoint.isEmpty ? '课表同步与手机授权' : '账号云同步',
                                 icon: const Icon(Icons.devices_rounded),
                                 onPressed: () => Navigator.push(
                                   context,
                                   MaterialPageRoute<void>(
-                                    builder: (_) => const DesktopCloudPage(),
+                                    builder: (_) => syncEndpoint.isEmpty
+                                        ? const DesktopCloudPage()
+                                        : const AccountSyncPage(),
                                   ),
                                 ),
                               ),

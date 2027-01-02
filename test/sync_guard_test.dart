@@ -377,7 +377,7 @@ void main() {
     expect(store.passwordRejected, isFalse);
   });
 
-  test('classifies HTML, HTTP status, timeout and CAS failures without leaking response text', () async {
+  test('classifies HTML, HTTP status, timeout and Zhengfang failures without leaking response text', () async {
     late Future<http.Response> Function() respond;
     final api = ScheduleApi(
       clock: () => _day,
@@ -403,19 +403,14 @@ void main() {
       api.fetchSchedule(),
       throwsA(isA<ScheduleNetworkException>()),
     );
-    for (final (code, error) in [
-      ('PASSERROR', isA<PasswordRejectedException>()),
-      ('CODEFALSE', isA<CaptchaRejectedException>()),
-      ('MAINTENANCE', isA<ScheduleMaintenanceException>()),
-      ('UNKNOWN', isA<LoginException>()),
+    for (final (message, error) in [
+      ('密码错误', isA<PasswordRejectedException>()),
+      ('验证码错误', isA<CaptchaRejectedException>()),
+      ('教务系统维护中', isA<ScheduleMaintenanceException>()),
+      ('未知错误', isA<LoginException>()),
     ]) {
-      respond = () async => http.Response(
-        jsonEncode({
-          'data': {'code': code},
-          'meta': {'message': 'private'},
-        }),
-        200,
-      );
+      respond = () async =>
+          http.Response.bytes(utf8.encode('<html>$message private</html>'), 200);
       await expectLater(
         api.login(
           username: 'demo',

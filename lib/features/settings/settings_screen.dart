@@ -1,3 +1,5 @@
+import '../cloud/account_sync.dart';
+import '../cloud/account_sync_page.dart';
 import '../desktop/desktop_cloud.dart';
 import '../desktop/settings_files.dart';
 
@@ -201,6 +203,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsPanel(
         title: '数据与诊断',
         children: [
+          if (syncEndpoint.isNotEmpty) ...[
+            _SettingsRow(
+              icon: Icons.cloud_sync_outlined,
+              label: '账号云同步',
+              value: '自动备份与恢复',
+              onTap: () => Navigator.push(context,
+                MaterialPageRoute<void>(builder: (_) => const AccountSyncPage())),
+            ),
+            separator,
+          ],
           if (win) ...[
             _SettingsRow(
               icon: Icons.settings_backup_restore_rounded,
@@ -209,6 +221,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: () => desktopSettings(context, store),
             ),
             separator,
+          ],
+          if (win && syncEndpoint.isEmpty) ...[
             _SettingsRow(
               icon: Icons.devices_rounded,
               label: '课表同步与手机授权',
@@ -222,7 +236,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             separator,
           ],
-          if (defaultTargetPlatform == TargetPlatform.android) ...[
+          if (syncEndpoint.isEmpty && defaultTargetPlatform == TargetPlatform.android) ...[
             _SettingsRow(
               icon: Icons.cloud_upload_outlined,
               label: '课表云备份',

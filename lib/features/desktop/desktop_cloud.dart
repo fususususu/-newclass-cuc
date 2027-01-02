@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -126,7 +127,7 @@ class DesktopCloud extends ChangeNotifier {
         _failedAt = null;
         c.rows = webRows(store.schedule!, store.semesterStart);
         await c.publish();
-      } else if (task == 'check') {
+      } else if (task == 'check' || task == 'backup') {
         if (c.enabled) await c.publish();
       } else {
         final result = await c.handle('/$task', args);
@@ -135,6 +136,10 @@ class DesktopCloud extends ChangeNotifier {
         return result;
       }
       if (g == generation) state = c.message;
+    } on TimeoutException {
+      if (g == generation) state = '请求超时，未确认上传结果。请稍后重试';
+    } on SocketException {
+      if (g == generation) state = '网络连接失败，已保留本机课表，请联网后重试';
     } on FormatException catch (e) {
       if (g == generation) state = e.message;
     } on ScheduleSessionExpiredException {
@@ -229,7 +234,12 @@ class _DesktopCloudPageState extends State<DesktopCloudPage> {
                     ),
                   ),
                 if (c != null && c.when.isNotEmpty)
-                  Text('上次上传  ${c.when}', textAlign: TextAlign.center),
+                  Text('本机上次上传  ${c.when}', textAlign: TextAlign.center),
+                if (c != null && enabled)
+                  Text(
+                    '本机共 ${c.rows.length} 次课 · ${c.last == c.contentDigest ? "与本机上次上传相同" : "待备份"}',
+                    textAlign: TextAlign.center,
+                  ),
                 const SizedBox(height: 24),
                 const Text(
                   '开启后，桌面端运行期间每 15 分钟检查一次教务课表，课表变更后加密上传。学号明文用于备份目录，课表只含课程名、日期、时间、节次和地点，不上传教务密码。云端备份不会自动删除。',
@@ -269,8 +279,18 @@ class _DesktopCloudPageState extends State<DesktopCloudPage> {
                   ),
                   OutlinedButton(
                     onPressed: ready ? () => cloud.run('sync') : null,
-                    child: const Text('立即同步'),
+                    child: const Text('刷新教务课表并备份'),
                   ),
+                  OutlinedButton.icon(
+                    onPressed: ready ? () => cloud.run('backup') : null,
+                    icon: const Icon(Icons.cloud_upload_outlined),
+                    label: const Text('仅备份本机课表'),
+                  ),
+                  const Text(
+                    '无需登录教务。仅在本机课表有变化时上传，多台设备共享备份时请先核对课表。',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: ready && c!.key.isNotEmpty
                         ? () async {

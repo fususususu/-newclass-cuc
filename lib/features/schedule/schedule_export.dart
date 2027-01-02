@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 
 import '../desktop/files.dart';
 
@@ -15,7 +15,7 @@ import '../../core/models/schedule_data.dart';
 import 'schedule_layout.dart';
 
 Future<bool> saveScheduleExport(String name, Uint8List bytes) async =>
-    Platform.isWindows
+    defaultTargetPlatform == TargetPlatform.windows
     ? saveDesktop(name, bytes)
     : await const MethodChannel(
             'newclass/native',

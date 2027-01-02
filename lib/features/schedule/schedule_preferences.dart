@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/models/course.dart';
+import '../../data/schedule_api.dart';
+import '../../core/schedule/semester_form.dart';
 import '../../core/models/schedule_data.dart';
 import '../../core/schedule/schedule_archive.dart';
 import '../../core/schedule/schedule_lessons.dart';
@@ -151,6 +153,12 @@ class _PreferencesEditorState extends State<_PreferencesEditor> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 heading('学期存档'),
+                ListTile(
+                  title: const Text('多学期课表'),
+                  subtitle: const Text('查询上学期和下学期，不改变当前课表'),
+                  trailing: const Icon(Icons.date_range_outlined),
+                  onTap:()=>Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>const SemesterBrowser())),
+                ),
                 if (store.scheduleArchives.isEmpty)
                   const Text('同步到新学期时，自动保留原课表、开学日和修改记录。')
                 else ...[
@@ -303,7 +311,7 @@ class _HistoryPageState extends State<_HistoryPage> {
       );
     return Scaffold(
       appBar: AppBar(
-        title: const Text('历史课表'),
+        title: const Text('学期课表'),
         actions: [
           IconButton(
             tooltip: '按日期浏览',
@@ -408,4 +416,63 @@ class _HistoryPageState extends State<_HistoryPage> {
       ),
     );
   }
+}
+
+class SemesterBrowser extends StatefulWidget {
+ const SemesterBrowser({super.key});
+ @override State<SemesterBrowser> createState()=>_SemesterBrowserState();
+}
+class _SemesterBrowserState extends State<SemesterBrowser>{
+ String? loading;
+ String? notice;
+ Future<void> query(SettingsStore store,String term)async{
+  if(loading!=null)return;
+  final revision=store.revision;
+  final live=store.schedule?.semester;
+  setState((){loading=term;notice=null;});
+  final api=ScheduleApi();
+  try{
+    final cookies=await store.readScheduleCookies();
+    if(cookies==null||cookies.isEmpty)throw const ScheduleSessionExpiredException();
+    api.importCookiesJson(cookies);
+    if(!api.sessionMatches(store.account))throw const ScheduleSessionExpiredException();
+    final data=await api.fetchSemester(term);
+    if(!mounted||revision!=store.revision||live!=store.schedule?.semester)return;
+    final archive=await store.cacheSemesterPreview(data,revision);
+    if(mounted)open(archive,store);
+  }on ScheduleSessionExpiredException{
+    notice='请在今日课表中登录并同步后，再查询其他学期。';
+  }on ScheduleException catch(e){notice=e.message;}
+  on FormatException catch(e){notice=e.message;}
+  catch(_){notice='查询未完成，原课表保持不变。请确认校园网连接。';}
+  finally{api.close();if(mounted)setState(()=>loading=null);}
+ }
+ void open(ScheduleArchive archive,SettingsStore store){
+  Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>_HistoryPage(archive,store.scheduleArchivesKey)));
+ }
+ @override Widget build(BuildContext context){
+  final store=context.watch<SettingsStore>();
+  final live=store.schedule?.semester??'';
+  final known=validSemester(live);
+  final terms=<String>{if(known)...[adjacentSemester(live,1),live,adjacentSemester(live,-1)],for(final a in store.scheduleArchives)a.semester}.toList()..sort((a,b)=>b.compareTo(a));
+  return Scaffold(appBar:AppBar(title:const Text('多学期课表')),body:SafeArea(child:ListView(padding:const EdgeInsets.all(18),children:[
+    Text(known?'当前课表 · $live':'学期未识别，请先同步教务课表',style:Theme.of(context).textTheme.titleLarge),
+    const SizedBox(height:10),
+    const Text('查看其他学期不会改变当前周次、桌面组件或云备份。查询新课表需要连接校园网。'),
+    if(loading!=null)const LinearProgressIndicator(),
+    if(notice!=null)Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text(notice!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
+    for(final term in terms)Builder(builder:(context){
+      final archive=store.scheduleArchives.where((e)=>e.semester==term).firstOrNull;
+      final current=term==live;
+      final schedule=current?store.schedule:archive?.schedule;
+      final title=current?'当前学期':known&&term==adjacentSemester(live,1)?'下学期':known&&term==adjacentSemester(live,-1)?'上学期':'其他学期';
+      return Card(child:ListTile(
+        title:Text('$title · $term'),
+        subtitle:Text(schedule==null?'点击查询教务课表':'${schedule.courses.map((c)=>c.name).toSet().length} 门课 · ${schedule.maxWeek} 周${current?'':' · 只读'}'),
+        onTap:current?()=>Navigator.pop(context):archive!=null?()=>open(archive,store):loading==null?()=>query(store,term):null,
+        trailing:current?const Icon(Icons.check_circle_outline):IconButton(tooltip:archive==null?'查询该学期':'更新该学期',onPressed:loading==null?()=>query(store,term):null,icon:Icon(archive==null?Icons.cloud_download_outlined:Icons.refresh))
+      ));
+    }),
+  ])));
+ }
 }

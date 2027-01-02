@@ -208,7 +208,7 @@ void main() {
     expect(await restored.readScheduleCookies(), contains('CASTGC'));
   });
 
-  test('a previous attempt at 21:00 Beijing time does not block sync', () {
+  test('night attempts count toward the rolling 24-hour limit', () {
     final now = DateTime.utc(2026, 11, 27, 12);
     expect(
       SettingsStore.scheduleAutoSyncDue(
@@ -216,7 +216,7 @@ void main() {
         fetchedAt: null,
         lastAttempt: now.subtract(const Duration(hours: 23)),
       ),
-      isTrue,
+      isFalse,
     );
   });
 

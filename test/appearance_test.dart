@@ -102,7 +102,13 @@ void main() {
       await loadAppearance();
       expect(appPalette.value, 'sky');
       expect(saved['app_palette'], 'sky');
-      expect(refreshed, hasLength(3));
+      expect(
+        refreshed,
+        unorderedEquals([
+          'TodayScheduleWidgetProvider',
+          'CombinedWidgetProvider',
+        ]),
+      );
       refreshed.clear();
       await tester.pumpWidget(
         MaterialApp(home: Scaffold(body: AppearancePreferences())),
@@ -114,11 +120,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(appPalette.value, 'lavender');
       expect(saved, {'app_palette': 'lavender', 'widget_palette': 'mint'});
-      expect(refreshed, hasLength(3));
+      expect(
+        refreshed,
+        unorderedEquals([
+          'TodayScheduleWidgetProvider',
+          'CombinedWidgetProvider',
+        ]),
+      );
       appPalette.value = 'sky';
       await loadAppearance();
       expect(appPalette.value, 'lavender');
-      expect(refreshed, hasLength(3));
+      expect(
+        refreshed,
+        unorderedEquals([
+          'TodayScheduleWidgetProvider',
+          'CombinedWidgetProvider',
+        ]),
+      );
     },
   );
 

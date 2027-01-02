@@ -77,7 +77,7 @@ void main() {
       'saveWidgetData',
       'updateWidget',
     ]);
-    expect(calls[1].arguments['id'], 'campus_weather_v1');
+    expect(calls[1].arguments['id'], 'campus_weather_cuc_v1');
     expect(
       calls.last.arguments['qualifiedAndroidName'],
       'com.cuc.newclass.widget.CampusWeatherWidgetProvider',

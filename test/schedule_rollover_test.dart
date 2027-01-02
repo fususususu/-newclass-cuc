@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:newclass/core/models/course.dart';
 import 'package:newclass/core/models/schedule_data.dart';
-import 'package:newclass/core/schedule/sync_window.dart';
+import 'package:newclass/data/schedule_api.dart';
 import 'package:newclass/core/storage/settings_store.dart';
 import 'package:newclass/core/widgets/widget_data.dart';
 import 'package:newclass/data/schedule_service.dart';
@@ -11,6 +11,12 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
+
+class _MaintenanceApi extends ScheduleApi {
+  @override
+  Future<CaptchaChallenge> fetchCaptcha({bool retryDead = false}) async =>
+      throw const ScheduleMaintenanceException();
+}
 
 void main() {
   final sunday = DateTime(2026, 12, 13, 23, 59, 50);
@@ -43,6 +49,7 @@ void main() {
           ChangeNotifierProvider.value(value: store),
           Provider.value(
             value: ScheduleService(
+              apiFactory: _MaintenanceApi.new,
               store: store,
               widgets: WidgetPublisher(enabled: false),
               clock: () => DateTime.utc(
@@ -92,7 +99,10 @@ void main() {
       await resumeOnMonday(tester);
       await tester.tap(find.byTooltip('同步课表'));
       await tester.pumpAndSettle();
-      expect(find.text(ScheduleWindow.message), findsOneWidget);
+      expect(
+        find.textContaining(const ScheduleMaintenanceException().message),
+        findsOneWidget,
+      );
       expect(find.text('周一课程'), findsOneWidget);
       expect(find.text('周日课程'), findsNothing);
       expect(find.byTooltip('同步课表'), findsOneWidget);

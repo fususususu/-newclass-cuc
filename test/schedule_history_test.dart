@@ -40,6 +40,16 @@ ScheduleData _term(
   fetchedAt: DateTime(2026, 9, 7, 12, minute),
 );
 
+/// 保存时若触发「学期切换需确认」，自动用返回的确认凭据重存，
+/// 让本组测试聚焦于历史隔离，而不是确认交互。
+Future<void> _saveTerm(SettingsStore store, ScheduleData data) async {
+  try {
+    await store.saveSchedule(data);
+  } on ScheduleReviewRequired catch (review) {
+    await store.saveSchedule(data, confirmation: review);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late SettingsStore store;
@@ -109,9 +119,9 @@ void main() {
       widgets: WidgetPublisher(),
     );
     await worker.load();
-    await store.saveSchedule(_term(3, semester: '2026-2027-2'));
+    await _saveTerm(store, _term(3, semester: '2026-2027-2'));
     expect(store.changeHistory, isEmpty);
-    await store.saveSchedule(_term(4));
+    await _saveTerm(store, _term(4));
     expect(store.changeHistory.single.changes.single.after!.room, 'B');
     await store.updateAccount('other-account');
     expect(store.changeHistory, isEmpty);

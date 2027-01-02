@@ -164,7 +164,7 @@ class WindowsSync {
           'cloud $path HTTP $s id=${response.headers.value("x-request-id")}',
         );
         if (s == 429) throw const FormatException('两次上传需间隔一分钟，请稍后再试');
-        if (s == 403) {
+        if (s == 401 || s == 403) {
           if (path == 'publish' && last.isEmpty) {
             enabled = false;
             key = read = write = '';
@@ -173,28 +173,45 @@ class WindowsSync {
           throw const FormatException('邀请码无效或已绑定其他设备');
         }
         if (s == 413) throw const FormatException('课表超过云端容量限制');
-        throw FormatException('云端请求失败（$s），请稍后再试');
+        if (s >= 400 && s < 500 && s != 408) {
+          throw FormatException('云端拒绝请求（$s），请检查配对信息和客户端版本');
+        }
+        throw FormatException('云端暂时不可用（$s），请稍后再试');
       }
     } finally {
       c.close(force: true);
     }
   }
 
+  String get contentDigest => digest(jsonEncode([studentId, rows]));
   Future<void> publish() async {
     if (!enabled || closed) return;
     // Include the label once when upgrading an existing anonymous backup.
-    final value = digest(jsonEncode([studentId, rows]));
+    if (rows.isEmpty) throw const FormatException('本机课表为空，未上传');
+    final value = contentDigest;
     if (value != last) {
+      final box = await encrypt(rows, key);
+      if (closed || !enabled) return;
       await post('publish', {
         'read': read,
-        'box': await encrypt(rows, key),
+        'box': box,
         'studentId': ?studentId,
       });
+      if (closed) return;
+      final previous = (last, when);
       last = value;
       when = DateTime.now().toString().substring(0, 16);
-      await save();
+      try {
+        await save();
+      } catch (_) {
+        last = previous.$1;
+        when = previous.$2;
+        throw const FormatException('已上传，但本机未能保存备份记录，请检查安全存储');
+      }
+      message = '已加密备份 ${rows.length} 次课';
+    } else {
+      message = '本机课表自上次上传后无变化';
     }
-    message = '本机课表与云端备份一致';
   }
 
   Future<Map<String, Object>> handle(String path, Map input) async {
@@ -222,15 +239,14 @@ class WindowsSync {
         enabled = true;
         try {
           await save();
-          await publish();
         } catch (_) {
           enabled = false;
-          if (fresh) {
-            key = read = write = '';
-            await save().catchError((_) {});
-          }
+          if (fresh) key = read = write = '';
           rethrow;
         }
+        // A timeout can happen after the server has already bound the invite.
+        // Retain the saved pairing so a retry uses the same read channel.
+        await publish();
         next = now.add(const Duration(minutes: 15));
       case '/pause':
         enabled = false;

@@ -398,7 +398,8 @@ void main() {
         expect(cat.scene, CatScene.reading);
       }
       expect((await show(now.add(const Duration(hours: 1)))).weather, isNull);
-      expect((await show(DateTime(2026, 10, 4))).festival, CatFestival.ribbon);
+      expect((await show(DateTime(2026, 10, 4))).festival, isNull);
+      expect((await show(DateTime(2026, 10, 1))).festival, CatFestival.ribbon);
       expect((await show(DateTime(2027, 6, 9))).festival, CatFestival.leaf);
       expect((await show(DateTime(2027, 1, 1))).festival, CatFestival.lantern);
       expect((await show(DateTime(2026, 9, 10))).festival, CatFestival.flower);

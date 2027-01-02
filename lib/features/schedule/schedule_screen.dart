@@ -33,7 +33,7 @@ import 'campus_cat.dart';
 import 'cat_profile.dart';
 import 'home_layout.dart';
 import 'lesson_countdown.dart';
-import 'schedule_preferences.dart' show pickScheduleDate;
+import 'schedule_preferences.dart' show pickScheduleDate, SemesterBrowser;
 import 'captcha_sheet.dart';
 import 'schedule_sync_review.dart';
 import 'schedule_layout.dart'
@@ -723,6 +723,12 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                             tooltip: '撤销上次修改',
                             onPressed: _undo,
                             icon: const Icon(Icons.undo_rounded),
+                          ),
+                        if (hasData)
+                          IconButton(
+                            tooltip: '多学期课表',
+                            icon: const Icon(Icons.date_range_outlined),
+                            onPressed: () => Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>const SemesterBrowser())),
                           ),
                         sync,
                         _HeaderAction(

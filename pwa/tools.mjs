@@ -61,10 +61,11 @@ function exportCalendar(rows) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
-export function setupTools({ read, move, store, localCampus }) {
+export function setupTools({ read, move, store, localCampus, connected=()=>false, onPlanner=()=>{} }) {
   const panel = $("panel"),
     modal = $("editor"),
-    storage = "cucPlanner";
+    defaultStorage = "cucPlanner";
+  let storage=defaultStorage;
   let page = "day",
     items = [],
     theme = "朱红",
@@ -78,12 +79,14 @@ export function setupTools({ read, move, store, localCampus }) {
   const paint = () => (document.body.dataset.theme = theme);
   paint();
   function persist(next, color = theme) {
+    next=next.map(item=>item.uid?item:{...item,uid:crypto.randomUUID()});
     localStorage.setItem(
       storage,
       JSON.stringify({ items: next, theme: color }),
     );
     items = next;
     theme = color;
+    onPlanner();
     paint();
     draw();
   }
@@ -102,7 +105,7 @@ export function setupTools({ read, move, store, localCampus }) {
     home();
   };
   for (const b of $("tabs").children) b.onclick = () => show(b.dataset.page);
-  const canEdit = () => !localCampus && !read().state.code;
+  const canEdit = () => (!localCampus || connected()) && !read().state.code;
   function edit(kind, old, initial) {
     const course = kind === "课程";
     const { state, today, focus } = read();
@@ -153,7 +156,7 @@ export function setupTools({ read, move, store, localCampus }) {
           home();
         } else {
           const next = items.filter((r) => r !== old);
-          if (!remove) next.push({ ...row, kind, done: old?.done || false });
+          if (!remove) next.push({ ...old, ...row, kind, done: old?.done || false });
           filter = "全部";
           persist(next);
         }
@@ -215,7 +218,7 @@ export function setupTools({ read, move, store, localCampus }) {
     panel.append(
       el("h2", "学习计划"),
       group(...types.map((k) => button("＋ " + k, () => edit(k), "tint"))),
-      el("p", "手动记录，保存在本机。点计划可编辑或删除。"),
+      el("p", "点计划可编辑或删除，保存在本机。"),
       group(
         ...["全部", ...types].map((k) =>
           button(
@@ -575,10 +578,10 @@ export function setupTools({ read, move, store, localCampus }) {
         ),
       ),
       el("h2", "本机数据"),
-      el("p", "协和课表 · 网页版 1.0.69"),
+      el("p", "协和课表 · 网页版 1.0.70"),
       el(
         "p",
-        "作业、考试、倒计时和主题只保存在本浏览器。清除本机数据会一并删除。",
+        "倒计时保存在本浏览器。清除本机数据会一并删除。",
       ),
     );
   }
@@ -612,6 +615,14 @@ export function setupTools({ read, move, store, localCampus }) {
     if (page === "campus") campus();
     if (page === "prefs") prefs(rows);
   }
+  function selectPlanner(owner){
+    storage=owner?defaultStorage+"."+owner:defaultStorage;
+    const saved=JSON.parse(localStorage.getItem(storage)||"{}");
+    items=Array.isArray(saved.items)?saved.items:[];
+    theme=saved.theme||"朱红";
+    paint();
+    draw();
+  }
   function clear() {
     localStorage.removeItem(storage);
     items = [];
@@ -619,5 +630,8 @@ export function setupTools({ read, move, store, localCampus }) {
     paint();
     home();
   }
-  return { draw, editable, home, clear };
+  return { draw, editable, home, clear, selectPlanner,
+    planner:()=>({items,theme}),
+    replacePlanner:(value)=>persist(value.items,value.theme)
+  };
 }

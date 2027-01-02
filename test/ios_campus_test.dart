@@ -1,3 +1,5 @@
+import 'student_flow.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -65,11 +67,11 @@ void main() {
       final fields = find.byType(TextField);
       await tester.enterText(fields.at(0), ' sample-user ');
       await tester.enterText(fields.at(1), 'sample-pass');
-      await tester.enterText(fields.at(2), '1234');
       await tester.pump();
       await tester.ensureVisible(find.text('开始使用'));
       await tester.tap(find.text('开始使用'));
       await tester.pumpAndSettle();
+      await confirmSampleStudent(tester);
       expect(store.isConfigured, isTrue);
       await store.saveScheduleCookies('sample-session');
       final restored = SettingsStore(prefs, SecureCredentialStore());
@@ -108,7 +110,7 @@ void main() {
   );
 
   testWidgets(
-    'manual entry survives preview failure, accepts a signed answer and respects cancel',
+    'manual entry survives preview failure, accepts a four-character code and respects cancel',
     (tester) async {
       final calls = <MethodCall>[];
       messenger.setMockMethodCallHandler(_native, (call) async {
@@ -135,17 +137,16 @@ void main() {
       expect(find.text('验证码错误，请重试'), findsOneWidget);
       await tester.tap(find.text('同步'));
       await tester.pumpAndSettle();
-      expect(find.text('请输入计算结果'), findsOneWidget);
+      expect(find.text('请输入验证码'), findsOneWidget);
       await tester.tap(find.text('放大验证码'));
       await tester.pumpAndSettle();
       expect(calls.single.method, 'showCaptchaPreview');
       expect(calls.single.arguments, {'bytes': image});
       expect(find.text('缩小验证码'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '3');
-      await tester.tap(find.text('切换正负号'));
+      await tester.enterText(find.byType(TextField), 'Ab32');
       await tester.tap(find.text('同步'));
       await tester.pumpAndSettle();
-      expect(await response, -3);
+      expect(await response, 'Ab32');
       final cancelled = showCaptchaSheet(context, challenge);
       await tester.pumpAndSettle();
       await tester.tap(find.byType(CloseButton));

@@ -2,6 +2,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../models/course.dart';
+import 'semester_form.dart';
 import '../models/schedule_data.dart';
 
 class ScheduleParseException implements Exception {
@@ -855,15 +856,11 @@ class ScheduleParser {
   }
 
   static String _semester(dom.Document document) {
-    final match = RegExp(r'(\d{4})\s*-\s*(\d{4})\s*学年\s*第\s*([12一二])\s*学期')
-        .firstMatch(document.body?.text ?? '');
-    if (match == null) return '';
-    final term = switch (match.group(3)) {
-      '一' => '1',
-      '二' => '2',
-      final t => t,
-    };
-    return '${match.group(1)}-${match.group(2)}-$term';
+    try {
+      return SemesterForm(document).semester;
+    } on FormatException catch (e) {
+      throw ScheduleParseException(e.message);
+    }
   }
 
   /// 单元格文本按 <br> 拆行，去空白行。

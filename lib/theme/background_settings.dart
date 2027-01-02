@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 
 import '../features/desktop/files.dart' as desktop;
 
@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<T?> _wallpaper<T>(String action, [Object? arg]) => Platform.isWindows
+Future<T?> _wallpaper<T>(String action, [Object? arg]) => defaultTargetPlatform == TargetPlatform.windows
     ? desktop.wallpaper<T>(action, arg)
     : _channel.invokeMethod<T>(action, arg);
 const appBackgroundKey = 'app_background_v1';

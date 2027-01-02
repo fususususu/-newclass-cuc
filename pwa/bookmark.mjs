@@ -63,9 +63,23 @@ export async function takeSchedule() {
     if (locked(doc)) return alert(expired);
     const table = grid(doc);
     if (!table) return alert("未找到个人课表。请打开本学期个人课表后重试。");
-    const term = doc.body.textContent.match(
-      /\d{4}\s*[-—]\s*\d{4}\s*学年\s*第\s*[一二12]\s*学期/,
-    );
+    const selected = pattern => {
+      const fields = Array.from(doc.querySelectorAll("select")).filter(s =>
+        pattern.test((s.name || s.id).split("$").pop()));
+      const option = fields.length === 1 && fields[0].selectedOptions[0];
+      return option ? [option.text.trim(), option.value.trim()] : [];
+    };
+    const year = selected(/^(?:ddl|drop)?(?:xn|xnd|year)$/i)
+      .map(x => x.match(/^((?:19|20)\d{2})\s*[-—–－/]\s*((?:19|20)\d{2})$/)).find(Boolean);
+    const part = selected(/^(?:ddl|drop)?(?:xq|xqd|term|semester)$/i)
+      .map(x => x.match(/^(?:第)?\s*([一二12])\s*(?:学期)?$/)).find(Boolean);
+    const title = doc.body.textContent.match(/((?:19|20)\d{2})\s*[-—–－/]\s*((?:19|20)\d{2})\s*学年(?:度)?\s*第?\s*([一二12])\s*学期/);
+    const label = (y, t) => Number(y[2]) === Number(y[1]) + 1 ?
+      y[1] + "-" + y[2] + "学年第" + ("一1".includes(t) ? "1" : "2") + "学期" : "";
+    const chosen = year && part ? label(year, part[1]) : "";
+    const heading = title ? label(title, title[3]) : "";
+    if (chosen && heading && chosen !== heading)
+      return alert("课表标题和所选学期不一致，请刷新后重试。");
     const tables = [
       table,
       ...Array.from(doc.querySelectorAll("table")).filter(
@@ -85,7 +99,7 @@ export async function takeSchedule() {
       return c.textContent.trim().replace(/\n\s*/g, "\n");
     }
     const text = [
-      term ? term[0] : "",
+      chosen || heading,
       ...tables.map((t) =>
         Array.from(t.rows, (r) => Array.from(r.cells, cell).join("\t")).join(
           "\n",

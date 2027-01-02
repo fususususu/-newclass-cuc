@@ -130,6 +130,10 @@ void main() {
     expect(store.semesterStart, DateTime(2025, 9, 1));
     expect(store.schedule!.coursesFor(week: 2).single.day, 4);
     expect(store.changeHistory, hasLength(1));
+    final restarted = SettingsStore(prefs, credentials);
+    await restarted.load();
+    expect(restarted.semesterStart, DateTime(2025, 9, 1));
+    expect(restarted.schedule!.coursesFor(week: 2).single.day, 4);
   });
 
   test('组件使用作息合并后的跨节时间，手填时间保留，重载和切回教务均不产生变动', () async {

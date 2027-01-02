@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'features/cloud/account_sync.dart';
+import 'features/cloud/account_sync_page.dart';
 import 'features/desktop/desktop_cloud.dart';
 
 import 'package:flutter/foundation.dart';
@@ -142,6 +144,7 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    if (syncEndpoint.isNotEmpty) AccountSync.instance.attach(widget.store, _academic);
     WidgetsBinding.instance.addObserver(this);
     if (!widget.enablePlatformServices &&
         defaultTargetPlatform == TargetPlatform.windows) {
@@ -322,6 +325,7 @@ class _NewClassAppState extends State<NewClassApp> with WidgetsBindingObserver {
       timer.cancel();
     }
     widget.store.removeListener(_onIdentityChanged);
+    if (syncEndpoint.isNotEmpty) AccountSync.instance.detach();
     _academic.dispose();
     _taskShares.dispose();
     widget.usage?.foreground(false);

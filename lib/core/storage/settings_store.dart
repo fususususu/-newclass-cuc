@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../schedule/schedule_archive.dart';
+import '../schedule/semester_form.dart';
 import '../schedule/schedule_changes.dart';
 import '../schedule/schedule_conflicts.dart';
 import '../schedule/schedule_edits.dart';
@@ -102,6 +103,12 @@ class ScheduleReviewRequired implements Exception {
   static bool needed(ScheduleData previous, ScheduleData incoming) {
     if (previous.courses.isEmpty) return false;
     if (incoming.courses.isEmpty) return true;
+    if (validSemester(previous.semester) && validSemester(incoming.semester) &&
+        previous.semester!=incoming.semester) {
+      // Different semesters are not comparable by number of lessons.
+      return incoming.semester.compareTo(previous.semester)<0 ||
+          SemesterCalendar.defaultStart(incoming.semester).isAfter(DateTime.now());
+    }
     // The portal may truncate either entire rows or the weeks in each row.
     int lessons(ScheduleData data) => data.courses.fold(
       0,
@@ -169,6 +176,14 @@ class SettingsStore extends ChangeNotifier {
   bool get isConfigured => account.trim().isNotEmpty && password.isNotEmpty;
 
   bool get hasSchedule => schedule != null;
+
+  bool get cloudLoginVerified => isConfigured && _current && !passwordRejected &&
+      _prefs.getInt('sync2.verified.$studentOwner') == revision;
+  Future<void> confirmCloudLogin(int expected) async {
+    if (expected!=revision || !_current || !isConfigured || schedule==null) return;
+    await _prefs.setInt('sync2.verified.$studentOwner',expected);
+    if(expected==revision)notifyListeners();
+  }
 
   int get maxWeek => schedule?.maxWeek ?? 20;
 
@@ -419,6 +434,24 @@ class SettingsStore extends ChangeNotifier {
 
   // Re-read under the cache lock. A worker started before the user edited a
   // class must archive the last saved edit, not its in-memory copy.
+  Future<ScheduleArchive> cacheSemesterPreview(ScheduleData data, int expectedRevision) async {
+    if (!validSemester(data.semester)||data.courses.isEmpty)throw const FormatException('该学期暂无可用课表');
+    late ScheduleArchive result;
+    await _write(reload:true,() async {
+      if(!_current||revision!=expectedRevision||account.isEmpty)throw StateError('账号已变化');
+      _reloadSchedule();
+      if(data.semester==originalSchedule?.semester)throw StateError('当前学期已切换');
+      final old=scheduleArchives.where((a)=>a.semester==data.semester).firstOrNull;
+      if(old!=null&&(old.original.fetchedAt.isAfter(data.fetchedAt)||ScheduleReviewRequired.needed(old.original,data)))throw const FormatException('新课表可能不完整，保留原存档');
+      result=ScheduleArchive(original:data,semesterStart:old?.semesterStart??SemesterCalendar.defaultStart(data.semester),
+        edits:old?.edits??const ScheduleEdits(),changes:old?.changes??const [],preferences:old?.preferences??schedulePreferences);
+      if(!await _prefs.setString(scheduleArchivesKey,jsonEncode({..._object(scheduleArchivesKey),data.semester:result.toJson()})))throw StateError('保存失败');
+      _loadArchives();
+    });
+    notifyListeners();
+    return result;
+  }
+
   Future<void> _archiveCurrent() async {
     if (account.isEmpty || !_current) return;
     _reloadSchedule();
@@ -538,7 +571,11 @@ class SettingsStore extends ChangeNotifier {
     if (_undo.isNotEmpty) await _saveEdits(_undo.last, undo: true);
   }
 
-  Future<void> _saveEdits(ScheduleEdits value, {required bool undo}) async {
+  Future<void> restoreCloudEdits(ScheduleEdits value,DateTime start,int expectedRevision) =>
+      _saveEdits(value,undo:false,cloudStart:start,cloudRevision:expectedRevision);
+
+  Future<void> _saveEdits(ScheduleEdits value, {required bool undo,DateTime? cloudStart,int? cloudRevision}) async {
+    final previousStart=semesterStart;
     final key = scheduleEditsKey;
     final previous = edits;
     // 冲突校验需跨引擎新鲜度保留 reload；小组件发布移出锁。
@@ -547,6 +584,8 @@ class SettingsStore extends ChangeNotifier {
       if (!_current ||
           key != scheduleEditsKey ||
           previous != edits ||
+          (cloudStart!=null && (revision!=cloudRevision ||
+              previousStart!=semesterStart || previousStart!=readSemesterStart(_prefs))) ||
           _prefs.get(key) != _editsSource ||
           ((previous.adjustments.isNotEmpty || value.adjustments.isNotEmpty) &&
               semesterStart != readSemesterStart(_prefs)) ||
@@ -577,7 +616,10 @@ class SettingsStore extends ChangeNotifier {
         if (_undo.length >= 20) _undo.removeAt(0);
         _undo.add(previous);
       }
-      _mergeSchedule();
+      if(cloudStart!=null && cloudStart!=previousStart){
+        await _prefs.setBool(semesterStartManualKey,true);
+      }
+      _mergeSchedule(startOverride:cloudStart);
       await _persistTerm();
     });
     notifyListeners();
@@ -796,6 +838,9 @@ class SettingsStore extends ChangeNotifier {
         if (latest != null && latest.fetchedAt.isAfter(value.fetchedAt)) {
           return;
         }
+        if(latest!=null&&validSemester(latest.semester)&&!validSemester(value.semester)){
+          throw const FormatException('无法确认学期，已保留原课表');
+        }
         if (confirmation == null && prepared.reviewNeeded) {
           throw ScheduleReviewRequired._(latest!, value, revision);
         }
@@ -813,7 +858,7 @@ class SettingsStore extends ChangeNotifier {
         await _prefs.setString(scheduleKey, prepared.encoded);
         _undo.clear();
         originalSchedule = value;
-        _mergeSchedule();
+        _mergeSchedule(startOverride: returning?.semesterStart);
         if (switching) _loadArchives();
         pending = (
           encoded: prepared.encoded,
@@ -877,6 +922,14 @@ class SettingsStore extends ChangeNotifier {
         2,
       );
       await _bounded(_prefs.setString(semesterStartForKey, value.semester), 2);
+      // Keep the archived calibration when the account or semester changes.
+      await _bounded(
+        _prefs.setBool(
+          semesterStartManualKey,
+          returning.semesterStart != SemesterCalendar.defaultStart(value.semester),
+        ),
+        2,
+      );
       if (returning.edits.isEmpty) {
         await _bounded(_prefs.remove(scheduleEditsKey), 2);
       } else {

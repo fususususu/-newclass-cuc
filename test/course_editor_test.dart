@@ -69,7 +69,7 @@ void main() {
       await tester.enterText(find.byType(TextFormField).at(2), '图书馆');
       await text('保存');
       expect(store.schedule!.courses.single.room, '图书馆');
-      await text('调 · 自习');
+      await text('自习');
       await text('撤销本次调课');
       expect(store.schedule!.courses.single.room, isEmpty);
       await text('自习');

@@ -1,3 +1,5 @@
+import 'student_flow.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -198,7 +200,7 @@ void main() {
           tester.widget<TextField>(fields.at(i)).controller!.text;
       expect(text(0), encrypted ? 'example-user' : '');
       expect(text(1), encrypted ? 'test-login' : '');
-      expect(text(2), isEmpty);
+      expect(fields, findsNWidgets(2));
       expect(store.isConfigured, isFalse);
       expect(fresh.getBool('update.automatic'), isTrue);
       if (encrypted) {
@@ -211,9 +213,9 @@ void main() {
         await tester.enterText(fields.at(0), 'another-user');
         await tester.enterText(fields.at(1), 'new-password');
       }
-      await tester.enterText(fields.at(2), '2002');
       await tester.pump();
       await tap(tester, '开始使用');
+      await confirmSampleStudent(tester);
       expect(store.isConfigured, isTrue);
       expect(fresh.getBool('update.automatic'), isFalse);
       expect(store.originalSchedule, isNull);

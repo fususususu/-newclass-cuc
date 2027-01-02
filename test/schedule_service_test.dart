@@ -86,12 +86,14 @@ void main() {
   group('iOS foreground daily sync', () {
     final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
     final morning = DateTime.utc(2026, 12, 1, 22); // 06:00 Beijing time
-    const cookies = '{"jwgl.nustti.edu.cn":{"session":"sample"}}';
+    final cookies = jsonEncode({
+      for (final url in ScheduleApi.bases)
+        Uri.parse(url).host: {'session': 'sample'},
+    });
     final timetable = http.Response.bytes(
       utf8.encode('''
-        <select name="xnxq01id"><option selected value="2026-2027-1"></option></select>
-        <table id="kbtable"><tr><th>节次</th></tr>
-        <tr><th>1,2节</th><td><div class="kbcontent">示例课程</div></td></tr></table>
+        <div>2026-2027学年第1学期学生个人课程表</div>
+        <table id="Table1"><tr><td>示例课程<br>周一第1-2节{第1-16周}<br>教师<br>A101</td></tr></table>
       '''),
       200,
       headers: {'set-cookie': 'session=refreshed'},
@@ -127,51 +129,73 @@ void main() {
       );
     });
 
-    testWidgets('waits for usable cookies and the morning window', (
+    testWidgets('requires usable cookies and permits night sync', (
       tester,
     ) async {
       for (final raw in [null, '', 'invalid', '{}']) {
         if (raw != null) await store.saveScheduleCookies(raw);
-        expect(await service.maybeDailySilentSync(), isFalse);
+        expect(
+          await tester.runAsync(() => service.maybeDailySilentSync()),
+          isFalse,
+        );
         expect(store.scheduleAutoSyncAttempt, isNull);
       }
       await store.saveScheduleCookies(cookies);
       final night = morning.subtract(const Duration(hours: 9));
-      expect(await service.maybeDailySilentSync(now: night), isFalse);
-      expect(store.scheduleAutoSyncAttempt, isNull);
       expect(requests, isEmpty);
-
-      expect(await service.maybeDailySilentSync(), isTrue);
-      expect(requests.single.url.path, '/jsxsd/xskb/xskb_list.do');
-      expect(requests.single.headers['cookie'], 'session=sample');
+      // Timetable parsing runs in a real isolate outside the widget fake clock.
+      expect(
+        await tester.runAsync(() => service.maybeDailySilentSync(now: night)),
+        isTrue,
+      );
+      expect(requests.map((r) => r.url.path), everyElement('/xskbcx.aspx'));
+      expect(
+        requests.map((r) => r.url.host),
+        unorderedEquals(ScheduleApi.bases.map((b) => Uri.parse(b).host)),
+      );
+      expect(
+        requests.map((r) => r.headers['cookie']),
+        everyElement('session=sample'),
+      );
       expect(store.schedule?.courses.single.name, '示例课程');
       expect(await store.readScheduleCookies(), contains('refreshed'));
-      expect(store.scheduleAutoSyncAttempt, morning);
+      expect(store.scheduleAutoSyncAttempt, night);
     }, variant: ios);
 
     testWidgets(
       'expired cookies never trigger captcha login and attempts are throttled',
       (tester) async {
         await store.saveScheduleCookies(cookies);
-        respond = () async => http.Response('login', 200);
-        expect(await service.maybeDailySilentSync(), isFalse);
-        expect(requests.single.url.path, '/jsxsd/xskb/xskb_list.do');
+        respond = () async => http.Response('login', 401);
+        expect(
+          await tester.runAsync(() => service.maybeDailySilentSync()),
+          isFalse,
+        );
+        expect(requests.map((r) => r.url.path), everyElement('/xskbcx.aspx'));
+        expect(
+          requests.map((r) => r.url.host),
+          unorderedEquals(ScheduleApi.bases.map((b) => Uri.parse(b).host)),
+        );
         expect(store.scheduleAutoSyncAttempt, morning);
         expect(
-          await service.maybeDailySilentSync(
-            now: morning.add(const Duration(hours: 14)),
+          await tester.runAsync(
+            () => service.maybeDailySilentSync(
+              now: morning.add(const Duration(hours: 14)),
+            ),
           ),
           isFalse,
         );
-        expect(requests, hasLength(1));
+        expect(requests, hasLength(ScheduleApi.bases.length));
         respond = () async => timetable;
         expect(
-          await service.maybeDailySilentSync(
-            now: morning.add(const Duration(hours: 24)),
+          await tester.runAsync(
+            () => service.maybeDailySilentSync(
+              now: morning.add(const Duration(hours: 24)),
+            ),
           ),
           isTrue,
         );
-        expect(requests, hasLength(2));
+        expect(requests, hasLength(2 * ScheduleApi.bases.length));
       },
       variant: ios,
     );
@@ -179,11 +203,14 @@ void main() {
     testWidgets('discards the old response after a switch', (tester) async {
       await store.saveScheduleCookies(cookies);
       respond = () async {
-        await store.updateAccount('another-sample');
+        if (requests.length == 1) await store.updateAccount('another-sample');
         return timetable;
       };
-      expect(await service.maybeDailySilentSync(), isFalse);
-      expect(requests, hasLength(1));
+      expect(
+        await tester.runAsync(() => service.maybeDailySilentSync()),
+        isFalse,
+      );
+      expect(requests, hasLength(ScheduleApi.bases.length));
       expect(store.account, 'another-sample');
       expect(store.schedule, isNull);
       expect(await store.readScheduleCookies(), isNull);

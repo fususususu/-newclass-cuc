@@ -365,6 +365,15 @@ class AcademicStore extends ChangeNotifier {
       preferences: {...agenda.preferences, e.id: preference},
     );
   });
+  // Only the personal agenda is portable. The official account matching index stays local.
+  PersonalAgenda get cloudAgenda => _agenda;
+  Future<void> restoreCloud(AcademicSession owner,PersonalAgenda before, PersonalAgenda value) =>
+    _change(owner,(current){
+      if(!identical(before,current)) throw StateError('考试安排已变化');
+      if(value.manual.any((e)=>!e.manual))throw const FormatException('非个人考试');
+      return value;
+    });
+
   Future<void> saveManual(AcademicSession owner, ExamRecord value) =>
       _change(owner, (agenda) {
         if (!value.manual) throw ArgumentError('只能手动保存个人考试');

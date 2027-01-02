@@ -205,6 +205,18 @@ void main() {
         );
         await _capture(tester, frame, '${brightness.name}/today');
         expect(find.byType(CampusCat), findsWidgets);
+        await tester.scrollUntilVisible(
+          find.text('整理实验报告'),
+          300,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+          maxScrolls: 12,
+        );
+        await tester.pumpAndSettle();
         expect(find.text('整理实验报告'), findsOneWidget);
         expect(find.text('今晚 20:00'), findsOneWidget);
         for (final (page, marker) in [

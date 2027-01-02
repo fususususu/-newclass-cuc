@@ -67,8 +67,8 @@ Future<void> pumpCard(
 void main() {
   testWidgets('按课表时钟切换日夜，深色模式始终使用夜景', (tester) async {
     for (final (hour, minute, dark, scene) in [
-      (5, 59, false, 'night'),
-      (6, 0, false, 'day'),
+      (4, 59, false, 'night'),
+      (5, 0, false, 'day'),
       (17, 59, false, 'day'),
       (18, 0, false, 'night'),
       (12, 0, true, 'night'),

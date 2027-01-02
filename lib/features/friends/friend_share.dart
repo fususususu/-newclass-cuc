@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 
 import '../desktop/files.dart';
 
@@ -38,7 +38,7 @@ enum FriendSource {
 }
 
 Future<String?> pickFriend(BuildContext context) async {
-  if (Platform.isWindows) {
+  if (defaultTargetPlatform == TargetPlatform.windows) {
     final f = await selectLocal(['json']);
     if (f == null) return null;
     if (await f.length() > 262144) throw const FormatException('文件过大');
@@ -112,7 +112,7 @@ class _FriendSharePageState extends State<FriendSharePage> {
         });
         if (_png == null) _message = '课表超出二维码容量，请导出完整课表文件，或减少分享字段';
       } else {
-        final saved = Platform.isWindows
+        final saved = defaultTargetPlatform == TargetPlatform.windows
             ? await saveDesktop('好友课表.json', utf8.encode(document))
             : await _channel.invokeMethod<bool>(method, {
                 'bytes': utf8.encode(document),
@@ -174,7 +174,7 @@ class _FriendSharePageState extends State<FriendSharePage> {
                         spacing: 10,
                         runSpacing: 8,
                         children: [
-                          if (!Platform.isWindows)
+                          if (defaultTargetPlatform != TargetPlatform.windows)
                             FilledButton.icon(
                               onPressed: _working ? null : () => _export('qr'),
                               icon: const Icon(Icons.qr_code_rounded),

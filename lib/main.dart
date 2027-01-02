@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'features/cloud/account_sync.dart';
 import 'features/desktop/desktop_cloud.dart';
 import 'features/cloud/cloud_sync.dart';
 import 'core/storage/settings_store.dart';
@@ -30,8 +31,8 @@ Future<void> main() async {
   applyStoredPalette(prefs);
   Future<Widget> loadApp() async {
     await store.load();
-    if (desktop) DesktopCloud.instance.attach(store);
-    if (defaultTargetPlatform == TargetPlatform.android) {
+    if (syncEndpoint.isEmpty && desktop) DesktopCloud.instance.attach(store);
+    if (syncEndpoint.isEmpty && defaultTargetPlatform == TargetPlatform.android) {
       CloudSync.instance.attach(store);
     }
     final scheduleService = ScheduleService(store: store, widgets: widgets);

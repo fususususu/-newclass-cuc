@@ -56,15 +56,23 @@ class _Store extends ChangeNotifier implements SettingsStore {
 }
 
 class _FakeCloud extends WindowsSync {
-  _FakeCloud([String account = 'sample']) : super(ScheduleApi(), account, []) {
+  _FakeCloud([String account = 'sample'])
+    : super(ScheduleApi(), account, [
+        {'name': 'test'},
+      ]) {
     enabled = true;
     key = randomKey();
     write = randomKey();
     read = randomKey();
   }
   int uploads = 0;
+  bool failPost = false;
+  bool failSave = false;
   @override
-  Future<void> save() async {}
+  Future<void> save() async {
+    if (failSave) throw const FormatException('disk');
+  }
+
   @override
   Future<void> post(String path, Map<String, Object> body) async {
     expectSync(path, 'publish');
@@ -76,10 +84,66 @@ class _FakeCloud extends WindowsSync {
     });
     expectSync(body['studentId'], studentId);
     uploads++;
+    if (failPost) throw const FormatException('offline');
   }
 }
 
 void main() {
+  test('keep newly saved pairing after lost acknowledgement and retry once manually', () async {
+    final c = _FakeCloud()
+      ..key = ''
+      ..enabled = false
+      ..failPost = true;
+    final invite = randomKey();
+    await expectLater(
+      c.handle('/enable', {'invite': invite}),
+      throwsFormatException,
+    );
+    expect(c.write, invite);
+    expect(c.enabled, isTrue);
+    final read = c.read;
+    expect(c.last, isEmpty);
+    c.failPost = false;
+    await c.publish();
+    await c.publish();
+    expect(c.read, read);
+    expect(c.uploads, 2);
+    expect(c.message, contains('无变化'));
+    c.close();
+  });
+  test(
+    'empty schedule and failed local save cannot mark backup as complete',
+    () async {
+      final c = _FakeCloud()..rows = [];
+      await expectLater(c.publish(), throwsFormatException);
+      expect(c.uploads, 0);
+      c.rows = [
+        {'name': 'test'},
+      ];
+      c.failSave = true;
+      await expectLater(c.publish(), throwsFormatException);
+      expect(c.last, isEmpty);
+      expect(c.when, isEmpty);
+      c.close();
+    },
+  );
+  testWidgets(
+    'backup works without a school session and preserves the warning',
+    (tester) async {
+      final s = _Store()..update();
+      final cloud = DesktopCloud()..attach(s);
+      final backend = _FakeCloud();
+      cloud.pc = backend;
+      await cloud.run('sync');
+      expect(cloud.schoolNotice, isNotNull);
+      await cloud.run('backup');
+      await cloud.run('backup');
+      expect(backend.uploads, 1);
+      expect(s.checks, 1);
+      expect(cloud.schoolNotice, isNotNull);
+      cloud.dispose();
+    },
+  );
   test('upgrade labels one snapshot and keeps leading zeros', () async {
     final cloud = _FakeCloud(' 00123456 ')..last = digest('[]');
     expect(cloud.studentId, '00123456');
@@ -135,6 +199,17 @@ void main() {
     final c = DesktopCloud.instance..attach(s);
     c.pc = _FakeCloud()..last = 'fixture';
     await tester.pumpWidget(const MaterialApp(home: DesktopCloudPage()));
+    expect(find.text('刷新教务课表并备份'), findsOneWidget);
+    await tester.ensureVisible(find.text('仅备份本机课表'));
+    await tester.tap(find.text('仅备份本机课表'));
+    await tester.pumpAndSettle();
+    expect(s.checks, 0);
+    expect((c.pc! as _FakeCloud).uploads, 1);
+    expect(c.state, '已加密备份 1 次课');
+    await tester.drag(find.byType(ListView), const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已加密备份 1 次课'), findsOneWidget);
+    await tester.ensureVisible(find.text('授权其他设备'));
     await tester.tap(find.text('授权其他设备'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

@@ -9,6 +9,8 @@ import 'dart:math';
 import 'package:newclass/data/schedule_api.dart';
 import 'package:newclass/data/cookie_session.dart';
 import 'package:newclass/core/schedule/web_rows.dart';
+import 'package:newclass/core/models/schedule_data.dart';
+const syncEndpoint=String.fromEnvironment('CUC_SYNC_ENDPOINT');
 
 /// Listen only on this computer. No shared proxy or server-side account store.
 Future<void> serve(Map<String, String> assets) async {
@@ -41,7 +43,7 @@ Future<void> serve(Map<String, String> assets) async {
       ..set('Referrer-Policy', 'no-referrer')
       ..set(
         'Content-Security-Policy',
-        "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'",
+        "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'; connect-src 'self' $syncEndpoint",
       );
     void json(int status, Object obj) {
       res.statusCode = status;
@@ -184,7 +186,7 @@ Future<void> serve(Map<String, String> assets) async {
       desktop = pc;
       current = null;
       try {
-        await pc.load();
+        if(syncEndpoint.isEmpty) await pc.load();
         if (pc.enabled) {
           await pc.publish();
           pc.next = DateTime.now().add(const Duration(minutes: 15));
@@ -192,7 +194,7 @@ Future<void> serve(Map<String, String> assets) async {
       } catch (_) {
         pc.message = '自动同步未完成，请检查安全存储或网络';
       }
-      json(200, {'rows': pc.rows, 'session': pc.session, ...pc.status()});
+      json(200, {'term':data.semester,'start':SemesterCalendar.defaultStart(data.semester).toIso8601String().substring(0,10),'rows': pc.rows, 'session': pc.session, ...pc.status()});
     } on PasswordRejectedException {
       json(401, {'error': '学号或密码错误，请重新输入'});
     } on CaptchaRejectedException {

@@ -47,30 +47,73 @@ export function setupImport(save) {
     msg = el("notice"),
     result = el("result"),
     preview = el("preview");
-  let job, deadline, rows;
+  let job, deadline, rows, previewDate;
+  // Older signed shortcuts send just the table. A chosen term travels with
+  // the copied table, but never overrides a heading supplied by the school.
+  const term = el("importTerm");
+  const source = () => term?.value ? term.value + "\n" + input.value : input.value;
+  if (term) {
+    const now = new Date();
+    const year = now.getFullYear() - (now.getMonth() < 7 ? 1 : 0);
+    for (const y of [year - 1, year, year + 1]) {
+      for (const n of [1, 2]) {
+        const label = y + "-" + (y + 1) + "学年第" + n + "学期";
+        term.add(new Option(label, label));
+      }
+    }
+    term.onchange = () => {
+      date.value = "";
+      start();
+    };
+  }
   const archiveStatus = el("archiveStatus"),
     fileInput = el("archiveFile");
   // The shared import module may be newer than an already-open page.
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const transfer = el("campusTransfer");
+  const quick = el("copyCampus");
+  const transferText = el("transferText");
+  const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   if (transfer && apple) {
     for (const id of ["campusStart", "campusLogin", "campusImport", "campusUpdate", "pasteCampus"])
       el(id).hidden = false;
+    for (const id of ["shareStart", "shareUpdate", "shareLogin"]) {
+      if (el(id)) el(id).hidden = false;
+    }
+    for (const id of ["pasteHome", "pasteUpdate"]) {
+      const button = el(id);
+      if (!button) continue;
+      button.hidden = false;
+      button.onclick = () => {
+        button.closest("dialog")?.close();
+        show();
+        el("pasteCampus").click();
+      };
+    }
     el("pasteCampus").onclick = () => {
       manual.open = true;
       el("pasteNow").click();
     };
     el("copyCampus").onclick = async () => {
       if (!rows || !input.value) return;
+      const text = "协和课表 · 第一周 " + date.value + "\n" + source();
+      if (text.length > 100000) {
+        el("transferStatus").textContent = "课表过长，无法复制。请改用网页归档。";
+        return;
+      }
       try {
-        await navigator.clipboard.writeText(input.value);
+        await navigator.clipboard.writeText(text);
         el("transferStatus").textContent = "已复制。打开主屏幕版粘贴并核对第一周日期。";
       } catch {
-        manual.open = true;
-        input.focus();
-        input.select();
-        msg.textContent = "请长按选中的课表文本，选择复制。";
+        const field = transferText || input;
+        if (transferText) {
+          field.value = text;
+          field.hidden = false;
+        } else manual.open = true;
+        field.focus();
+        field.select();
+        el("transferStatus").textContent = "请长按选中内容，点「复制」。";
       }
     };
   }
@@ -78,6 +121,11 @@ export function setupImport(save) {
     if (transfer) {
       transfer.open = false;
       transfer.hidden = true;
+      if (quick) quick.hidden = true;
+      if (transferText) {
+        transferText.value = "";
+        transferText.hidden = true;
+      }
       el("transferStatus").textContent = "";
     }
     archiveStatus.textContent = "";
@@ -179,7 +227,8 @@ export function setupImport(save) {
       }
       if (intro.hidden) setup.open = false;
       rows = data.rows;
-      date.value = data.start;
+      previewDate = date.value = data.start;
+      if (term) el("chooseTerm").hidden = !!data.semester && !term.value;
       const names = [...new Set(rows.map((r) => r.name))];
       const first = rows[0].date,
         last = rows.at(-1).date;
@@ -200,16 +249,19 @@ export function setupImport(save) {
       }
       msg.textContent =
         (data.semester
-          ? "请核对第一周周一和课程。"
-          : "未识别到学期，请核对第一周周一。") +
+          ? (term?.value ? "已选学期" : data.semester) + "，请核对第一周周一和课程。"
+          : "课表未注明学期，请选择教务学期或手动核对第一周周一。") +
         (data.review ? " 含调停补课信息，请与学校原表核对。" : "");
       result.hidden = false;
-      if (transfer) transfer.hidden = !apple || !intro.hidden;
+      if (transfer) {
+        transfer.hidden = !apple || !intro.hidden || standalone;
+        if (quick) quick.hidden = transfer.hidden;
+      }
       el("weekLabel").hidden = false;
       if (intro.hidden) modal.scrollTop = 0;
       else modal.scrollTop = modal.scrollHeight;
     };
-    job.postMessage({ text: input.value, start: date.value, reportReady: true });
+    job.postMessage({ text: source(), start: date.value, reportReady: true });
   }
   const setup = el("setupBookmark"),
     intro = el("takeIntro"),
@@ -281,15 +333,19 @@ export function setupImport(save) {
     manual.open = false;
     el("copyStatus").textContent = "";
     input.value = "";
+    if (term) term.value = "";
     date.value = "";
     el("weekLabel").hidden = true;
   };
   input.oninput = () => {
     reset();
+    if (term) term.value = "";
     date.value = "";
     el("weekLabel").hidden = true;
   };
-  date.onchange = start;
+  date.onchange = () => {
+    if (!rows || date.value !== previewDate) start();
+  };
   el("pasteNow").onclick = async () => {
     try {
       const text = await navigator.clipboard.readText();
@@ -300,8 +356,12 @@ export function setupImport(save) {
         !/星期|周[一二三四五六日天]|课程表/.test(text)
       )
         throw Error();
-      input.value = text;
+      const stamp = /^协和课表 · 第一周 (\d{4}-\d\d-\d\d)\r?\n/.exec(text);
+      input.value = stamp ? text.slice(stamp[0].length) : text;
       input.oninput();
+      if (stamp) date.value = stamp[1];
+      manual.open = false;
+      intro.hidden = true;
       start();
     } catch {
       msg.textContent = "请复制学校个人课表，长按下方输入框粘贴后点预览。";

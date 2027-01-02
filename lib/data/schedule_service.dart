@@ -172,6 +172,11 @@ class ScheduleService {
       cookies: run.cookies,
       publisher: widgets,
     );
+    if (identical(_verifiedLogin, review.incoming) &&
+        identical(store.originalSchedule, review.incoming)) {
+      _verifiedLogin = null;
+      await store.confirmCloudLogin(revision);
+    }
     return true;
   }
 
@@ -329,6 +334,8 @@ class ScheduleService {
     return api.fetchCaptcha(retryDead: lastSilentError != null);
   }
 
+  ScheduleData? _verifiedLogin;
+
   Future<ScheduleData> _login(
     ScheduleApi api,
     RefreshLease lease,
@@ -346,7 +353,9 @@ class ScheduleService {
       answer: answer,
     );
     await _checkSession(lease);
-    return api.fetchSchedule();
+    final result=await api.fetchSchedule();
+    _verifiedLogin = result;
+    return result;
   }
 
   Future<ScheduleData> loginAndSync({
@@ -424,6 +433,10 @@ class ScheduleService {
     }
     if (!identical(store.originalSchedule, data)) {
       throw const ScheduleException('已有更新课表，已保留当前课表');
+    }
+    if (identical(_verifiedLogin, data) || api.sessionMatches(store.account)) {
+      _verifiedLogin = null;
+      await store.confirmCloudLogin(lease.revision);
     }
   }
 }

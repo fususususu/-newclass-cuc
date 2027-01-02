@@ -107,7 +107,13 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(await orbitEnabled(), isFalse);
-    await tester.tap(find.textContaining('当前').last);
+    final current = find.ancestor(
+      of: find.textContaining('·  当前'),
+      matching: find.byType(Stack),
+    ).first;
+    final preview = find.descendant(of: current, matching: find.byType(InkWell));
+    await tester.ensureVisible(preview);
+    await tester.tap(preview);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(OrbitOpening), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
